@@ -3068,14 +3068,15 @@ const IS_LOCAL_DEV=(location.protocol==='file:'||/^(localhost|127\.0\.0\.1|\[::1
 // a bitmask). The server is the real gate; can() only shapes the UI. Fed by /api/me at boot.
 const CC_PERM_KEYS=['todo','viewTeamTodo','viewJobs','checkin','editTeamTodo','viewFinancials','editJobs','team','viewCheckinSummary',
   'company','userPermissions','masterSettings','contacts','reporting','accountSettings','teamCostRates','export',
-  'createJobs','editJobDetails','editJobPlan','jobStatus','jobLabels','archiveJobs'];
+  'createJobs','editJobDetails','editJobPlan','jobStatus','jobLabels','archiveJobs','jobComments'];
 // editJobs is the group of these six (lib/perms.js JOB_PERMS): true when all six are. A list
 // with editJobs and none of the six (older cookie, ?perms=editJobs) gets all six.
 const CC_JOB_PERMS=['createJobs','editJobDetails','editJobPlan','jobStatus','jobLabels','archiveJobs'];
 const CC_ESSENTIALS=['todo','viewTeamTodo','viewJobs','checkin'];
 function _ccPermsOf(keys){const o={};CC_PERM_KEYS.forEach(k=>o[k]=keys.includes(k));o.todo=true;
   if(!CC_JOB_PERMS.some(k=>keys.includes(k)))CC_JOB_PERMS.forEach(k=>o[k]=keys.includes('editJobs'));
-  o.editJobs=CC_JOB_PERMS.every(k=>o[k]);return o;}
+  o.editJobs=CC_JOB_PERMS.every(k=>o[k]);
+  if(!keys.includes('jobComments')&&!CC_JOB_PERMS.some(k=>keys.includes(k)))o.jobComments=o.editJobDetails;return o;}
 function _ccPermsFromMask(x){return _ccPermsOf(CC_PERM_KEYS.filter((k,i)=>x&(1<<i)));}
 const AUTH=(()=>{
   if(IS_LOCAL_DEV)return null;
@@ -3249,7 +3250,8 @@ let people=(function(){
 // account is active — users.json `userStatus.name === 'Active'`, kept as stUsersById[id].active.
 // Hibernated / Deleted Streamtime users (people who've left, old duplicate accounts such as Harry
 // Ross's 115477 next to his active 184734) are left out even if a published config un-archived them.
-// (A manual Restore in Settings → Team sets _keepActive and is honoured, as at load — L9.)
+// Streamtime decides for anyone with a Streamtime account until the move off it (Nov 2026): a
+// manual Restore no longer overrides a Hibernated account.
 // One entry per name: duplicates (two ST accounts, or a platform copy + the ST copy) collapse to the
 // best one (you > active ST account > any ST account > newest id). Past data keeps showing whoever
 // did the work: only lists for CHOOSING people use this. `keep` adds keys already selected (e.g. a
@@ -3258,7 +3260,7 @@ function _isCurrentStaff(k){
   const p=people&&people[k];if(!p||p._archived)return false;
   if(k===MY_PERSON)return true;
   const sid=p._stId!=null?p._stId:(String(k).match(/^st_(\d+)$/)||[])[1];
-  if(sid!=null&&typeof stUsersById!=='undefined'){const u=stUsersById[sid];if(u&&!u._fromCache&&u.active===false&&!p._keepActive)return false;}
+  if(sid!=null&&typeof stUsersById!=='undefined'){const u=stUsersById[sid];if(u&&!u._fromCache&&u.active===false)return false;}
   return true;
 }
 function activePeople(opts){
@@ -4558,9 +4560,9 @@ async function initStreamtime(silent){
             _fromStreamtime:true,
           };
         }
-        // Hibernated/Deleted in Streamtime → archived here, so they leave the Dashboard,
-        // Schedule, reassign menus and switcher (L9). Restoring in Settings → Team sticks.
-        if(userStatus!=='Active'&&people[key]&&!people[key]._keepActive&&key!==MY_PERSON)people[key]._archived=true;
+        // Streamtime is the source of truth for status until the move: Hibernated/Deleted →
+        // archived here (off the Dashboard, Schedule, menus, switcher); Active → shown again.
+        if(people[key]&&key!==MY_PERSON){if(userStatus!=='Active')people[key]._archived=true;else if(people[key]._archived)delete people[key]._archived;delete people[key]._keepActive;}
       });
       savePeople();
       // The To Do person switcher is built once at DOMContentLoaded, before Streamtime users
@@ -10583,6 +10585,7 @@ function logActivity(jobId,personKey,action,detail){
 // (a decision, a client call, why something was done a certain way), not just a record of
 // what changed in the UI.
 function addActivityComment(jobId){
+  if(typeof can==='function'&&!can('jobComments')){toast('Commenting on jobs needs the “Comment on jobs” permission','warn');return;}
   const inp=document.getElementById('act-comment-inp');
   const text=(inp?.value||'').trim();
   if(!text)return;
@@ -11815,8 +11818,9 @@ function saveNewPerson(){
 function toggleArchivePerson(key){
   const p=people[key];if(!p||key===MY_PERSON)return;
   if(!_needAdmin('archive team members','team'))return;
+  // Streamtime decides for people with a Streamtime account until the move off it
+  if(p._stId!=null||/^st_\d+$/.test(key)){toast(`${esc(p.name)}’s status comes from Streamtime — change it there and it updates here on the next sync`,'info',5000);return;}
   p._archived=!p._archived;
-  if(p._archived)delete p._keepActive;else p._keepActive=true; // keep a manual restore over ST's Hibernated status (L9)
   savePeople();populatePersonSwitcher();renderSettings();
   toast(`${p.name} ${p._archived?'archived':'restored'}`,'success');
 }
@@ -16515,6 +16519,11 @@ function _bvAddCard(colId,title,pos,extra){
 function _bvMoveCard(b,cardId,toColId,ref){
   const loc=_bvLoc(b,cardId);const to=_bvColOf(b,toColId);if(!loc||!to)return false;
   if(ref&&(ref.before===cardId||ref.after===cardId))return false;
+  // Studio pipeline: moving a job to another stage changes the job, so it needs Job status
+  if(b.studio&&to.stage&&loc.col!==to&&loc.card.jobRef&&typeof can==='function'&&!can('jobStatus')){
+    const j=(typeof jobs!=='undefined'?jobs:[]).find(x=>String(x.id)===String(loc.card.jobRef));
+    if(j&&(j.workflowStatus||'live')!==to.stage){toast('Moving a job to another stage needs the “Job status” permission','warn');return false;}
+  }
   const from=loc.col;from.cards.splice(loc.idx,1);
   let idx=to.cards.length;
   if(ref?.top)idx=0;
@@ -25634,7 +25643,7 @@ body.cc-no-viewfinancials #view-detail .d-tab[onclick*="'quote'"],
 body.cc-no-jobstatus #view-detail .wf-badge .ti-arrow-right,
 body.cc-no-editjobplan #view-detail [onclick*="showAddMilestoneInline"],body.cc-no-editjobplan #view-detail [onclick*="inlineEditMilestone"],
 body.cc-no-editjobplan #view-detail [onclick*="deleteMilestoneRow"],body.cc-no-editjobplan #view-detail [onclick*="openReallocate"],
-body.cc-no-editjobdetails #view-detail .act-add-row,body.cc-no-editjobplan #view-detail .ph-mb,
+body.cc-no-jobcomments #view-detail .act-add-row,body.cc-no-editjobplan #view-detail .ph-mb,
 body.cc-no-viewfinancials .rl-money-hide{display:none!important;}
 body.cc-no-jobstatus #view-detail .wf-badge [onclick],body.cc-no-jobstatus #view-detail .paused-badge[onclick]{pointer-events:none;cursor:default!important;}
 body.cc-no-editjobplan #view-detail .item-note-inp[readonly]{background:transparent;}
@@ -28564,7 +28573,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   // Same groups, keys and order as lib/perms.js PERM_GROUPS (/api/me sends them as permGroups).
   const GROUPS=[
     {key:'essentials',label:'Essentials',perms:[['todo','To Do','Their own To Do and time'],['viewTeamTodo','View team To Do','See other people’s weeks'],['viewJobs','View jobs','Jobs list and job pages, read only'],['checkin','Weekly check-in','Submit the weekly check-in']]},
-    {key:'plan',label:'Plan & Manage',perms:[['editTeamTodo','Edit team To Do','Add, move and edit other people’s tasks'],['viewFinancials','View financials','Values, budgets, expenses, quotes, invoices'],['editJobs','Edit jobs','All of the job permissions below'],['createJobs','Create jobs','New and duplicate jobs; job templates','editJobs'],['editJobDetails','Job details','Name, client, contacts, lead, dates, PO, billable, notes','editJobs'],['editJobPlan','Job plan','Phases, items, hours, rates, team on items, milestones','editJobs'],['jobStatus','Job status','In play / Paused / Complete for jobs, phases and items','editJobs'],['jobLabels','Job labels','Add and remove labels on jobs','editJobs'],['archiveJobs','Archive jobs','Archive and delete jobs; bulk actions','editJobs'],['team','Team & Schedule','Team page and Schedule'],['viewCheckinSummary','Check-in summary','The team happiness report']]},
+    {key:'plan',label:'Plan & Manage',perms:[['editTeamTodo','Edit team To Do','Add, move and edit other people’s tasks'],['viewFinancials','View financials','Values, budgets, expenses, quotes, invoices'],['editJobs','Edit jobs','All of the job permissions below'],['createJobs','Create jobs','New and duplicate jobs; job templates','editJobs'],['editJobDetails','Job details','Name, client, contacts, lead, dates, PO, billable, notes','editJobs'],['editJobPlan','Job plan','Phases, items, hours, rates, team on items, milestones','editJobs'],['jobStatus','Job status','In play / Paused / Complete for jobs, phases and items','editJobs'],['jobLabels','Job labels','Add and remove labels on jobs','editJobs'],['archiveJobs','Archive jobs','Archive and delete jobs; bulk actions','editJobs'],['jobComments','Comment on jobs','Post notes in a job’s Activity (everyone who can see a job can read them)'],['team','Team & Schedule','Team page and Schedule'],['viewCheckinSummary','Check-in summary','The team happiness report']]},
     {key:'admin',label:'Admin',perms:[['company','Company settings','Workspace sync and company setup'],['userPermissions','User permissions','Approve access requests and set permissions'],['masterSettings','Master settings','Rates, labels and task types'],['contacts','Clients & contacts','Clients and their contacts'],['reporting','Reporting','The Reporting screen']]},
     {key:'finances',label:'Finances',perms:[['accountSettings','Account settings','Data connections and backups'],['teamCostRates','Team cost rates','See and change cost rates'],['export','Export','CSV and print exports']]},
   ].map(g=>({key:g.key,label:g.label,perms:g.perms.map(([key,label,hint,parent])=>({key,label,hint,parent}))}));
@@ -29588,7 +29597,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     }
     const counts={all:events.length,changes:0,notes:0,time:0};events.forEach(a=>counts[KIND(a)]++);
     const shown=_actFilter==='all'?events:events.filter(a=>KIND(a)===_actFilter);
-    const composerHTML=canEdit()?`<div class="act-add-row">
+    const composerHTML=canEdit('jobComments')?`<div class="act-add-row">
       <textarea id="act-comment-inp" rows="1" placeholder="Add a note for the team to reference later…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();addActivityComment('${esc(j.id)}');}"></textarea>
       <button class="d-action primary" onclick="addActivityComment('${esc(j.id)}')"><i class="ti ti-send" style="font-size:12px;"></i> Add</button>
     </div>`:'';

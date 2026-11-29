@@ -35,8 +35,8 @@ const on = (...keys) => Object.fromEntries(P.PERM_KEYS.map((k) => [k, keys.inclu
 
 // ── 1. derivation ───────────────────────────────────────────────────────────────────────────
 console.log('derivation');
-await t('23 permissions in four groups; todo is always on', async () => {
-  assert.equal(P.PERM_KEYS.length, 23);
+await t('24 permissions in four groups; todo is always on', async () => {
+  assert.equal(P.PERM_KEYS.length, 24);
   assert.deepEqual(P.PERM_GROUPS.map((g) => g.label), ['Essentials', 'Plan & Manage', 'Admin', 'Finances']);
   assert.deepEqual(P.ESSENTIALS, ['todo', 'viewTeamTodo', 'viewJobs', 'checkin']);
 });
@@ -81,19 +81,20 @@ await t('redaction cuts money and cost fields, keeps ids, dates, minutes and nam
 console.log('job permissions');
 const base0 = () => ({ users: [{ email: 'owner@cc.test', pw: 'h0' }, { email: 'boss@cc.test', pw: 'h1', admin: true }, { email: 'ann@cc.test', pw: 'h2' }], requests: [] });
 const JOB = ['createJobs', 'editJobDetails', 'editJobPlan', 'jobStatus', 'jobLabels', 'archiveJobs'];
+const JOBC = [...JOB, 'jobComments']; // commenting follows job details on records that predate it
 await t('the six job permissions sit under Edit jobs in Plan & Manage; bitmask order keeps the old 17 first', async () => {
   assert.deepEqual(P.JOB_PERMS, JOB);
   const plan = P.PERM_GROUPS.find((g) => g.key === 'plan');
   assert.deepEqual(plan.perms.filter((p) => p[3] === 'editJobs').map((p) => p[0]), JOB);
   assert.ok(plan.perms.some((p) => p[0] === 'editJobs' && !p[3]));
-  assert.deepEqual(P.PERM_KEYS.slice(17), JOB, 'new keys appended, so an older cc_who mask still decodes');
+  assert.deepEqual(P.PERM_KEYS.slice(17, 23), JOB, 'new keys appended, so an older cc_who mask still decodes');
   assert.equal(P.PERM_KEYS.indexOf('editJobs'), 6);
   assert.equal(P.PERM_KEYS.indexOf('export'), 16);
 });
 await t('alias: a stored record with editJobs and none of the six gets all six (derived, not written)', async () => {
   const rec = { email: 'e@x.y', perms: { todo: true, viewJobs: true, editJobs: true } };
   const p = P.derivePerms(rec, admins);
-  assert.deepEqual(p, on('todo', 'viewJobs', 'editJobs', ...JOB));
+  assert.deepEqual(p, on('todo', 'viewJobs', 'editJobs', ...JOBC));
   assert.deepEqual(rec.perms, { todo: true, viewJobs: true, editJobs: true }, 'the record is not changed');
   assert.deepEqual(P.derivePerms({ email: 'e@x.y', perms: { viewJobs: true, editJobs: false } }, admins), on('todo', 'viewJobs'));
 });
@@ -112,9 +113,9 @@ await t('once any of the six is stored they decide; editJobs is true only when a
 });
 await t('cleanPerms: new keys accepted; editJobs alone (an older page) expands; editJobs follows the six', async () => {
   assert.deepEqual(P.cleanPerms({ jobStatus: true, jobLabels: true }), on('todo', 'jobStatus', 'jobLabels'));
-  assert.deepEqual(P.cleanPerms({ editJobs: true }), on('todo', 'editJobs', ...JOB));
+  assert.deepEqual(P.cleanPerms({ editJobs: true }), on('todo', 'editJobs', ...JOBC));
   assert.deepEqual(P.cleanPerms({ editJobs: true, createJobs: false }), on('todo'), 'explicit parts win over the group flag');
-  assert.deepEqual(P.cleanPerms(Object.fromEntries(JOB.map((k) => [k, true]))), on('todo', 'editJobs', ...JOB));
+  assert.deepEqual(P.cleanPerms(Object.fromEntries(JOB.map((k) => [k, true]))), on('todo', 'editJobs', ...JOBC));
   assert.throws(() => P.cleanPerms({ editJobStuff: true }), /Unknown permission/);
   assert.throws(() => P.cleanPerms({ jobStatus: 1 }), /true or false/);
 });
@@ -123,7 +124,7 @@ await t('setPerms with the new keys stores them; admin flag unaffected', async (
   assert.deepEqual(d.users[2].perms, on('todo', 'viewJobs', 'jobStatus'));
   assert.equal(d.users[2].admin, false);
   const d2 = A.applyAccessAction(base0(), { action: 'setPerms', email: 'ann@cc.test', perms: { viewJobs: true, editJobs: true } }, 'boss@cc.test', admins);
-  assert.deepEqual(d2.users[2].perms, on('todo', 'viewJobs', 'editJobs', ...JOB), 'old key still accepted');
+  assert.deepEqual(d2.users[2].perms, on('todo', 'viewJobs', 'editJobs', ...JOBC), 'old key still accepted');
 });
 await t('the page uses the same keys, mask order and alias (index.html _ccPermsOf)', async () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -285,7 +286,7 @@ await t('job permissions through /api/me and the guard: status only ≠ plan; ed
   const s = await (await meHandle(req('/api/me', { cookie: ck.sta }), O)).json();
   assert.deepEqual(s.perms, on('todo', 'viewJobs', 'jobStatus'));
   const e = await (await meHandle(req('/api/me', { cookie: ck.ej }), O)).json();
-  assert.deepEqual(e.perms, on('todo', 'viewJobs', 'editJobs', ...JOB));
+  assert.deepEqual(e.perms, on('todo', 'viewJobs', 'editJobs', ...JOBC));
   assert.equal(stored().users.find((u) => u.email === 'ej@cc.test').perms.jobStatus, undefined, 'derived on read, never written');
   const gate = async (c, perm) => { const r = await requireUser(req('/api/x', { cookie: ck[c] }), { ...O, perm }); return r.response ? r.response.status : 200; };
   assert.equal(await gate('sta', 'jobStatus'), 200, 'a member with only jobStatus can change status');
@@ -362,6 +363,18 @@ await t('boards: admins-only means userPermissions', async () => {
   assert.equal((await boards({ method: 'PUT', cookie: ck.fin, body: { board: board('fin', { visibility: 'admins' }) } })).status, 403);
   assert.equal((await boardsHandle(req('/api/boards?removed=1', { cookie: ck.fin }), O)).status, 403);
   assert.equal((await boardsHandle(req('/api/boards?removed=1', { cookie: ck.mgr }), O)).status, 200);
+});
+
+await t('jobComments: older records keep commenting through job details; it can be set on its own', async () => {
+  const old = P.derivePerms({ email: 'a@x.nz', perms: { viewJobs: true, editJobDetails: true } }, new Set());
+  assert.equal(old.jobComments, true);
+  const none = P.derivePerms({ email: 'b@x.nz', perms: { viewJobs: true } }, new Set());
+  assert.equal(none.jobComments, false);
+  const only = P.cleanPerms({ viewJobs: true, jobComments: true });
+  assert.equal(only.jobComments, true); assert.equal(only.editJobDetails, false);
+  const off = P.cleanPerms({ viewJobs: true, editJobDetails: true, jobComments: false });
+  assert.equal(off.jobComments, false);
+  assert.equal(P.PERM_KEYS[P.PERM_KEYS.length - 1], 'jobComments');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
