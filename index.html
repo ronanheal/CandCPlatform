@@ -18475,6 +18475,18 @@ const _rvIsPaid=i=>_rvInvSt(i)==='paid';
 const _rvInvDate=i=>((i.invoiceDate||i.sentDate||'')+'').slice(0,10);
 const _rvInvCo=i=>i.company?.name||i.companyName||'';
 const _rvEx=i=>+i.totalAmountExTax||0;
+// Paid, ex GST: the whole invoice once it's Paid; otherwise what has been received so far (part
+// payments are recorded incl. GST, so scale them by the invoice's own ex/inc split).
+const _rvPaidEx=i=>{const ex=_rvEx(i);if(_rvIsPaid(i))return ex;const inc=+i.totalAmountIncTax||0,p=+i.amountPaidIncTax||0;
+  return p>0&&inc>0&&ex>0?Math.min(ex,ex*p/inc):0;};
+// One row per invoice: drop a repeated Streamtime id (a page can repeat when the list shifts
+// mid-sync), and a platform invoice that also exists in Streamtime (same job, same number).
+function _rvInvDedup(list){
+  const seen=new Set(),st=new Set(),key=i=>String(i.jobId??'')+'|'+String(i.number||'').trim().toLowerCase();
+  const out=[];(list||[]).forEach(i=>{if(!i||i._native)return;if(i.id!=null){const k=String(i.id);if(seen.has(k))return;seen.add(k);}if(i.number)st.add(key(i));out.push(i);});
+  (list||[]).forEach(i=>{if(i&&i._native&&!(i.number&&st.has(key(i))))out.push(i);});
+  return out;
+}
 function _rvOwed(i){
   if(!_rvIssued(i)||_rvIsPaid(i))return 0;
   if(i.balance!=null&&isFinite(+i.balance))return Math.max(0,+i.balance);
@@ -18606,10 +18618,10 @@ function _rvBusiness(el){
   const tasks=getFilteredTasks().filter(forCo);
   const ptasks=R.prev?getFilteredTasks(R.prev).filter(forCo):null;
   const cur=hrs(tasks),prv=ptasks?hrs(ptasks):null;
-  const inv=(stInvoices||[]).filter(i=>_rvIssued(i)&&(co==='all'||_rvInvCo(i)===co));
+  const inv=_rvInvDedup(stInvoices).filter(i=>_rvIssued(i)&&(co==='all'||_rvInvCo(i)===co));
   const invIn=inv.filter(i=>R.in(_rvInvDate(i)));
   const invPrev=R.prev?inv.filter(i=>R.prev.in(_rvInvDate(i))):null;
-  const invoiced=_rvSum(invIn,_rvEx),paid=_rvSum(invIn.filter(_rvIsPaid),_rvEx);
+  const invoiced=_rvSum(invIn,_rvEx),paid=_rvSum(invIn,_rvPaidEx);
   const prevInvoiced=invPrev?_rvSum(invPrev,_rvEx):null;
   const today=_localISO();
   const owedInv=inv.filter(i=>_rvOwed(i)>0.004);
@@ -18650,13 +18662,19 @@ function _rvBusiness(el){
 
   // Revenue by month — 12 months to the end of the period, by invoice date
   const months=_rvMonths(R.to,12);const mInv={},mPaid={};
-  inv.forEach(i=>{const k=_rvInvDate(i).slice(0,7);mInv[k]=(mInv[k]||0)+_rvEx(i);if(_rvIsPaid(i))mPaid[k]=(mPaid[k]||0)+_rvEx(i);});
+  inv.forEach(i=>{const k=_rvInvDate(i).slice(0,7);mInv[k]=(mInv[k]||0)+_rvEx(i);mPaid[k]=(mPaid[k]||0)+_rvPaidEx(i);});
 
   // Revenue by year (all time)
   const byYear={};
-  inv.forEach(i=>{const y=_rvInvDate(i).slice(0,4);if(!/^20\d\d$/.test(y))return;const Y=byYear[y]||(byYear[y]={y,n:0,inv:0,paid:0});Y.n++;Y.inv+=_rvEx(i);if(_rvIsPaid(i))Y.paid+=_rvEx(i);});
+  // The first and the current year are part-years: say so, or they read as a slump.
+  let yMin='',yMax='';
+  inv.forEach(i=>{const d=_rvInvDate(i);const y=d.slice(0,4);if(!/^20\d\d$/.test(y))return;if(!yMin||d<yMin)yMin=d;if(!yMax||d>yMax)yMax=d;
+    const Y=byYear[y]||(byYear[y]={y,n:0,inv:0,paid:0});Y.n++;Y.inv+=_rvEx(i);Y.paid+=_rvPaidEx(i);});
+  const yNote=r=>{const cy=today.slice(0,4);
+    if(yMin&&r.y===yMin.slice(0,4)&&yMin.slice(5,7)!=='01'&&r.y!==cy)return`from ${_FMT_MONTHS[+yMin.slice(5,7)-1]}`;
+    if(r.y===cy)return'to date';return'';};
   const yearTbl=_rvTable('biz-year',{file:'revenue_by_year',sort:'y',dir:-1,unit:'year',rows:Object.values(byYear),empty:'No invoices yet.',cols:[
-    {k:'y',l:'Year',v:r=>r.y},
+    {k:'y',l:'Year',v:r=>r.y,h:r=>{const n=yNote(r);return esc(r.y)+(n?` <span class="rv-m" style="font-size:11px;">${n}</span>`:'');},cv:r=>r.y+(yNote(r)?' ('+yNote(r)+')':'')},
     {k:'n',l:'Invoices',num:1,v:r=>r.n,f:_rvN,sum:1},
     {k:'inv',l:'Invoiced',num:1,v:r=>r.inv,f:_rvMoney,sum:1},
     {k:'paid',l:'Paid',num:1,v:r=>r.paid,f:_rvMoney,sum:1},
@@ -18746,7 +18764,7 @@ function _rvBusiness(el){
       ${_rvChartSec('rc-month','Revenue by month',`Invoiced and paid, ex GST, by invoice date · 12 months to ${esc(fmtDate(R.to))}${coTxt}`)}
     </div>
     <div class="rv-grid2">
-      ${_rvSec('Revenue by year',`Issued invoices, ex GST, all time${coTxt}`,yearTbl,_rvCsvBtn('biz-year'))}
+      ${_rvSec('Revenue by year',`Issued invoices (not draft or voided), ex GST, by invoice date, all time. Streamtime and platform invoices; Paid includes part payments${coTxt}`,yearTbl,_rvCsvBtn('biz-year'))}
       ${_rvSec('Quotes',`Quotes dated in the period${coTxt}. Win rate = approved ÷ decided.`,qStats+qTbl,_rvCsvBtn('biz-quotes'))}
     </div>
     ${_rvSec('Aged receivables',`What clients owe today, incl. GST, by days past the due date${coTxt}`,agedStats+agedTbl,_rvCsvBtn('biz-aged'))}
@@ -19046,7 +19064,7 @@ function _rvClients(el){
     C.jobs.add(jid);C.h+=t.hours||0;if(t.billable!==false)C.b+=t.hours||0;if(t.billable!==false)C.sell+=t.sell||0;C.cost+=t.cost||0;if(t.costEst)C.est=true;
   });return by;};
   const by=agg(getFilteredTasks());const pby=R.prev?agg(getFilteredTasks(R.prev)):null;
-  const inv=(stInvoices||[]).filter(i=>_rvIssued(i)&&(clientSel==='all'||_rvInvCo(i)===clientSel));
+  const inv=_rvInvDedup(stInvoices).filter(i=>_rvIssued(i)&&(clientSel==='all'||_rvInvCo(i)===clientSel));
   let pInv=null;
   inv.forEach(i=>{const co=_rvInvCo(i)||'Unknown';const ds=_rvInvDate(i);
     if(R.in(ds))(by[co]||(by[co]={co,jobs:new Set(),h:0,b:0,sell:0,cost:0,est:false,inv:0})).inv+=_rvEx(i);
@@ -28811,7 +28829,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     const js=jobs.filter(j=>co==='all'||j.company===co);
     const live=js.filter(j=>j.status==='inplay');
     const done=js.filter(j=>j.status==='complete'||(j.status==='archived'&&/completed|invoiced/.test(j.workflowStatus||'')));
-    const inv=(stInvoices||[]).filter(i=>_rvIssued(i)&&(co==='all'||_rvInvCo(i)===co));
+    const inv=_rvInvDedup(stInvoices).filter(i=>_rvIssued(i)&&(co==='all'||_rvInvCo(i)===co));
     const paid=inv.filter(_rvIsPaid);
     const jv=j=>+(j._plannedSell||j._sellUsed||0);
     const tk=CV.t();
@@ -31405,5 +31423,160 @@ document.addEventListener('keydown',e=>{
 .qt2-hint{margin-top:6px;font-size:11px;color:var(--muted);}
 .qt2-hint strong{color:var(--ink);font-weight:500;}
 </style>
+<style id="cal2-style">
+/* ═══ One date picker look (Nov 2026) ════════════════════════════════════════════════════
+   The To Do week picker (.cal-popup) is the reference: 256px card, 14px radius, --e-3 shadow,
+   month label between bordered ‹ › buttons over a hairline, M–S header, 12px day cells
+   (r8, wash on hover), footer button. Every other picker takes the same box:
+   · task form Scheduled (#td-mini-cal) and Due (#vf-due-cal) calendars: restyled below
+   · date fields across the site (Reporting range, job dates, card due, invoices, leave…) open
+     #cal2-pop, built from the week picker's own classes (cal2-script)
+   Single-date pickers: chosen day = ink fill (the week picker's strongest chip), today = ink
+   ring, weekends muted. :is(html,#cal2…) only raises specificity (always matches <html>). */
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal){width:256px!important;padding:0!important;overflow:hidden;
+  border-radius:14px!important;border:1px solid var(--border)!important;background:var(--white)!important;box-shadow:var(--e-3)!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-nav{display:flex;align-items:center;justify-content:space-between;
+  margin:0!important;padding:10px 12px 8px!important;border-bottom:1px solid var(--border)!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-month{font:500 13px/normal var(--font)!important;color:var(--ink)!important;letter-spacing:0!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-nav-btn{display:inline-flex;align-items:center;justify-content:center;
+  width:auto!important;height:auto!important;min-height:0!important;padding:3px 7px!important;margin:0!important;line-height:1!important;font-size:13px!important;
+  background:none!important;border:1px solid var(--border)!important;border-radius:8px!important;color:var(--ink)!important;box-shadow:none!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-nav-btn:hover{border-color:var(--ink)!important;background:none!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-nav-btn i{font-size:11px!important;pointer-events:none;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-days-hd{display:grid;grid-template-columns:repeat(7,1fr);gap:0!important;margin:0!important;padding:6px 8px 2px!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-days-hd span{font:500 10px/normal var(--font)!important;letter-spacing:.04em;color:var(--muted)!important;text-align:center;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mini-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px!important;padding:4px 8px 8px!important;margin:0!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mc-day{padding:4px 0!important;font:400 12px/normal var(--font)!important;border-radius:8px!important;
+  text-align:center;color:var(--ink)!important;background:none;opacity:1!important;box-shadow:none;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mc-day:not(.mc-empty):not(.mc-sel):hover{background:var(--off)!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mc-day.mc-weekend{color:var(--muted)!important;}
+/* Scheduled can't land on a weekend: muted and not pressable (unchanged rule, same look) */
+:is(html,#cal2#cal2#cal2#cal2) #td-mini-cal .mc-day.mc-weekend{opacity:.5!important;cursor:default!important;}
+:is(html,#cal2#cal2#cal2#cal2) #td-mini-cal .mc-day.mc-weekend:hover{background:none!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mc-day.mc-today{box-shadow:inset 0 0 0 1px var(--ink)!important;font-weight:600!important;color:var(--ink)!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mc-day.mc-sel{background:var(--ink)!important;color:var(--on-ink,#fff)!important;font-weight:500!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(#td-mini-cal,#vf-due-cal) .mc-day.mc-sel:hover{background:color-mix(in srgb,var(--ink) 85%,var(--white))!important;}
+
+/* The shared popover for date fields (built from .cal-popup's classes, so it IS the week picker look) */
+:is(html,#cal2#cal2#cal2#cal2) #cal2-pop{z-index:10050!important;}
+#cal2-pop .cal-pop-day.cal2-wk{color:var(--muted);}
+#cal2-pop .cal-pop-day.other-mo{color:var(--muted);opacity:.6;}
+#cal2-pop .cal-pop-day.cal2-today{box-shadow:inset 0 0 0 1px var(--ink);font-weight:600;color:var(--ink);opacity:1;}
+#cal2-pop .cal-pop-day.cal2-sel{background:var(--ink);color:var(--on-ink,#fff);font-weight:500;box-shadow:none;opacity:1;}
+#cal2-pop .cal-pop-day.cal2-sel:hover{background:color-mix(in srgb,var(--ink) 85%,var(--white));}
+#cal2-pop .cal-pop-day[disabled]{opacity:.3;cursor:default;background:none;}
+#cal2-pop .cal-pop-footer{display:flex;gap:6px;}
+#cal2-pop .cal-pop-this-week{flex:1;width:auto;}
+#cal2-pop .cal-pop-this-week[disabled]{opacity:.45;cursor:default;border-color:var(--border);}
+input[type=date]:not([data-native])::-webkit-calendar-picker-indicator{cursor:pointer;}
+
+/* ═══ Primary buttons: the red glow fades in and out ═══════════════════════════════════════
+   The transition was there (box-shadow 260ms) but couldn't run: at rest the 2nd shadow is the
+   inset highlight, on hover it's the red glow, and box-shadow lists only interpolate when each
+   pair matches inset-for-inset, so the browser swapped them in one frame. Rest now carries the
+   glow at 0% in the same slot. Paint-only (box-shadow), no layout properties animated. */
+:is(html,#cal2#cal2#cal2#cal2) :is(.d-action.primary,.tb-btn:not(.ghost),.modal-ok,.modal-save,.tm-btn-save,.save-b,.fup-y,.cal-today-btn,.r-export-btn,.cb-create-btn,.bv-act.primary,.ob-btn.primary){
+  box-shadow:0 1px 2px rgba(28,26,22,.25),0 8px 20px color-mix(in srgb,var(--red) 0%,transparent),inset 0 1px 0 rgba(255,255,255,.12)!important;
+  transition:background-color var(--d-1,160ms) ease,border-color var(--d-1,160ms) ease,color var(--d-1,160ms) ease,
+    box-shadow 200ms cubic-bezier(.22,1,.36,1),transform var(--d-1,160ms) cubic-bezier(.22,1,.36,1)!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(.d-action.primary,.tb-btn:not(.ghost),.modal-ok,.modal-save,.tm-btn-save,.save-b,.fup-y,.cal-today-btn,.r-export-btn,.cb-create-btn,.bv-act.primary,.ob-btn.primary):hover{
+  box-shadow:0 2px 4px rgba(28,26,22,.2),0 8px 20px color-mix(in srgb,var(--red) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.12)!important;}
+:is(html,#cal2#cal2#cal2#cal2) :is(.d-action.primary,.tb-btn:not(.ghost),.modal-ok,.modal-save,.tm-btn-save,.save-b,.fup-y,.cal-today-btn,.r-export-btn,.cb-create-btn,.bv-act.primary,.ob-btn.primary):active{transition-duration:60ms!important;}
+/* dark: no glow (as before), same three-slot list so nothing jumps */
+:is(html,#cal2#cal2#cal2#cal2) body.dark :is(.d-action.primary,.tb-btn:not(.ghost),.modal-ok,.modal-save,.tm-btn-save,.save-b,.fup-y,.cal-today-btn,.r-export-btn,.cb-create-btn,.bv-act.primary,.ob-btn.primary),
+:is(html,#cal2#cal2#cal2#cal2) body.dark :is(.d-action.primary,.tb-btn:not(.ghost),.modal-ok,.modal-save,.tm-btn-save,.save-b,.fup-y,.cal-today-btn,.r-export-btn,.cb-create-btn,.bv-act.primary,.ob-btn.primary):hover{
+  box-shadow:0 1px 2px rgba(0,0,0,.4),0 8px 20px transparent,inset 0 1px 0 transparent!important;}
+@media (prefers-reduced-motion:reduce){:is(html,#cal2#cal2#cal2#cal2) :is(.d-action.primary,.tb-btn:not(.ghost),.modal-ok,.modal-save,.tm-btn-save,.save-b,.fup-y,.cal-today-btn,.r-export-btn,.cb-create-btn,.bv-act.primary,.ob-btn.primary){transition-duration:0s!important;}}
+</style>
+<script id="cal2-script">
+// ═══ Date fields open the week picker's calendar (Nov 2026) ═══════════════════════════════
+// Every <input type=date> (except [data-native] and the task form's hidden due input) opens
+// #cal2-pop, made from the To Do week picker's classes, instead of the browser's own calendar.
+// The input stays the source of truth: picking sets .value and fires input + change, so each
+// field's existing onchange / save logic runs unchanged, and typing a date still works.
+(function(){
+  const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const pad=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const parse=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?new Date(v+'T00:00:00'):null;
+  let pop=null,inp=null,ym=null;
+  const eligible=t=>t&&t.tagName==='INPUT'&&t.type==='date'&&!t.disabled&&!t.readOnly&&!t.matches('[data-native],.vf-due-inp');
+  function ensure(){
+    if(pop)return pop;
+    pop=document.createElement('div');pop.id='cal2-pop';pop.className='cal-popup cal2-pop';
+    pop.setAttribute('role','dialog');pop.setAttribute('aria-label','Choose a date');
+    // keep focus in the field (no blur-to-save firing early) and keep outside-click closers quiet
+    ['mousedown','pointerdown'].forEach(t=>pop.addEventListener(t,e=>{e.preventDefault();e.stopPropagation();}));
+    pop.addEventListener('click',e=>{
+      e.stopPropagation();const b=e.target.closest('button');if(!b||b.disabled)return;
+      if(b.dataset.n){ym.m+=+b.dataset.n;if(ym.m<0){ym.m=11;ym.y--;}if(ym.m>11){ym.m=0;ym.y++;}render();}
+      else if(b.dataset.d)pick(b.dataset.d);
+      else if(b.dataset.a==='today')pick(iso(new Date()));
+      else if(b.dataset.a==='clear')pick('');
+    });
+    document.body.appendChild(pop);return pop;
+  }
+  function render(){
+    const sel=parse(inp.value),t0=new Date();t0.setHours(0,0,0,0);
+    const mn=parse(inp.min),mx=parse(inp.max);
+    const first=new Date(ym.y,ym.m,1),off=(first.getDay()+6)%7,n=new Date(ym.y,ym.m+1,0).getDate(),cells=Math.ceil((off+n)/7)*7;
+    let g='';
+    for(let i=0;i<cells;i++){
+      const d=new Date(ym.y,ym.m,1-off+i),dw=d.getDay(),t=d.getTime(),on=!!sel&&t===sel.getTime();
+      const c='cal-pop-day'+(d.getMonth()!==ym.m?' other-mo':'')+(dw===0||dw===6?' cal2-wk':'')+(on?' cal2-sel':'')+(t===t0.getTime()?' cal2-today':'');
+      const dis=(mn&&t<mn.getTime())||(mx&&t>mx.getTime());
+      g+=`<button type="button" tabindex="-1" class="${c}" data-d="${iso(d)}"${dis?' disabled':''} aria-label="${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}"${on?' aria-pressed="true"':''}>${d.getDate()}</button>`;
+    }
+    const tOk=!((mn&&t0<mn)||(mx&&t0>mx));
+    pop.innerHTML=`<div class="cal-pop-nav-row">
+        <button type="button" tabindex="-1" class="cal-pop-nav-btn" data-n="-1" aria-label="Previous month"><i class="ti ti-chevron-left" style="font-size:11px;pointer-events:none;"></i></button>
+        <span class="cal-pop-month-lbl">${MONTHS[ym.m]} ${ym.y}</span>
+        <button type="button" tabindex="-1" class="cal-pop-nav-btn" data-n="1" aria-label="Next month"><i class="ti ti-chevron-right" style="font-size:11px;pointer-events:none;"></i></button>
+      </div>
+      <div class="cal-pop-day-hd"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+      <div class="cal-pop-grid">${g}</div>
+      <div class="cal-pop-footer">
+        <button type="button" tabindex="-1" class="cal-pop-this-week" data-a="today"${tOk?'':' disabled'}>↩ Today</button>
+        ${inp.required?'':`<button type="button" tabindex="-1" class="cal-pop-this-week" data-a="clear"${inp.value?'':' disabled'}>Clear</button>`}
+      </div>`;
+  }
+  function place(){
+    if(!pop||!inp)return;
+    const r=inp.getBoundingClientRect(),W=pop.offsetWidth||256,H=pop.offsetHeight||300;
+    let left=Math.min(Math.max(8,r.left),innerWidth-W-8),top=r.bottom+6;
+    if(top+H>innerHeight-8&&r.top-H-6>=8)top=r.top-H-6;
+    pop.style.left=Math.round(left)+'px';pop.style.top=Math.round(Math.max(8,top))+'px';
+  }
+  function open(el){
+    ensure();inp=el;const b=parse(el.value)||new Date();ym={y:b.getFullYear(),m:b.getMonth()};
+    render();pop.classList.add('on');place();
+  }
+  function close(){if(pop)pop.classList.remove('on');inp=null;}
+  function pick(v){
+    const el=inp;if(!el)return;close();
+    if(el.value!==v){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
+  }
+  const isOpen=()=>!!(pop&&inp&&pop.classList.contains('on'));
+  window.cal2DatePick={open,close,isOpen};
+  // click opens ours; preventDefault stops the browser's calendar (its indicator acts on click)
+  document.addEventListener('click',e=>{
+    const t=e.target;if(!eligible(t))return;
+    e.preventDefault();
+    if(isOpen()&&inp===t)return; // clicking back into the field to type keeps it open
+    open(t);
+  },true);
+  document.addEventListener('mousedown',e=>{if(isOpen()&&e.target!==inp&&!pop.contains(e.target))close();},true);
+  document.addEventListener('keydown',e=>{
+    const t=e.target;
+    if(eligible(t)&&e.altKey&&e.key==='ArrowDown'){e.preventDefault();open(t);return;}
+    if(!isOpen())return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();close();}
+    else if(e.key==='Tab')close();
+  },true);
+  // typing a date moves the calendar with it
+  document.addEventListener('input',e=>{if(isOpen()&&e.target===inp){const d=parse(inp.value);if(d)ym={y:d.getFullYear(),m:d.getMonth()};render();place();}},true);
+  document.addEventListener('scroll',e=>{if(!isOpen())return;if(e.target&&e.target.nodeType===1&&pop.contains(e.target))return;if(!inp.isConnected)close();else place();},true);
+  window.addEventListener('resize',()=>{if(isOpen())place();});
+})();
+</script>
 </body>
 </html>
