@@ -3237,6 +3237,43 @@ let people=(function(){
   }}catch(e){}
   return {};
 })();
+// ── Current staff: the ONE rule for every people picker / filter / dropdown ──
+// A person is listed when they are not archived here AND (if they have a Streamtime account) that
+// account is active — users.json `userStatus.name === 'Active'`, kept as stUsersById[id].active.
+// Hibernated / Deleted Streamtime users (people who've left, old duplicate accounts such as Harry
+// Ross's 115477 next to his active 184734) are left out even if a published config un-archived them.
+// (A manual Restore in Settings → Team sets _keepActive and is honoured, as at load — L9.)
+// One entry per name: duplicates (two ST accounts, or a platform copy + the ST copy) collapse to the
+// best one (you > active ST account > any ST account > newest id). Past data keeps showing whoever
+// did the work: only lists for CHOOSING people use this. `keep` adds keys already selected (e.g. a
+// job's former lead) so a select doesn't silently change its value.
+function _isCurrentStaff(k){
+  const p=people&&people[k];if(!p||p._archived)return false;
+  if(k===MY_PERSON)return true;
+  const sid=p._stId!=null?p._stId:(String(k).match(/^st_(\d+)$/)||[])[1];
+  if(sid!=null&&typeof stUsersById!=='undefined'){const u=stUsersById[sid];if(u&&!u._fromCache&&u.active===false&&!p._keepActive)return false;}
+  return true;
+}
+function activePeople(opts){
+  const best=new Map(),out=[];
+  const sid=k=>+(people[k]._stId!=null?people[k]._stId:(String(k).match(/^st_(\d+)$/)||[])[1]||0);
+  const score=k=>(k===MY_PERSON?1e12:0)+(sid(k)?1e10:0)+(people[k]._stub?0:1e9)+sid(k);
+  Object.keys(people||{}).forEach(k=>{
+    if(!_isCurrentStaff(k))return;
+    const n=String(people[k].name||'').toLowerCase().replace(/\s+/g,' ').trim();
+    if(!n){out.push(k);return;}
+    const cur=best.get(n);if(!cur||score(k)>score(cur))best.set(n,k);
+  });
+  const keys=[...out,...best.values()];
+  const keep=opts&&opts.keep;
+  (Array.isArray(keep)?keep:keep?[keep]:[]).forEach(k=>{if(k&&people[k]&&!keys.includes(k))keys.push(k);});
+  return keys.sort((a,b)=>String(people[a].name||'').localeCompare(String(people[b].name||'')));
+}
+// <option> list for a person select: current staff, plus the selected key if they've since left.
+function activePeopleOptions(sel,withRole){
+  return activePeople({keep:sel}).map(k=>{const p=people[k];const gone=!_isCurrentStaff(k);
+    return`<option value="${esc(k)}"${k===sel?' selected':''}>${esc(p.name||k)}${withRole&&p.role?' · '+esc(p.role):''}${gone?' (former)':''}</option>`;}).join('');
+}
 function savePeople(){
   try{
     localStorage.setItem('cc_people',JSON.stringify(people));
@@ -4374,6 +4411,15 @@ function _mapStJob(j){
     _stAwaitingPayment:Math.round(j.totalAwaitingPaymentInvoicesExTax||0),
   };
 }
+// Streamtime company address -> one multi-line string: street lines / city region postcode / country.
+function _stCompanyAddress(c){
+  const addr=c&&(c.physicalAddress||c.postalAddress);
+  if(addr&&typeof addr==='object'){
+    const cityLine=[addr.city,addr.region||addr.state,addr.postCode||addr.postcode].filter(Boolean).join(' ');
+    return[addr.line1,addr.line2,addr.line3,cityLine,addr.countryName||addr.country].map(x=>String(x||'').trim()).filter(Boolean).join('\n');
+  }
+  return typeof (c&&c.address)==='string'?c.address.trim():'';
+}
 function _mapStCompany(c,contacts){
   // All contacts for this company (for the read/edit list)
   const coContacts=(contacts||[]).filter(x=>x.companyId===c.id||x.company?.id===c.id||x.company?.name===c.name);
@@ -4383,8 +4429,7 @@ function _mapStCompany(c,contacts){
   const _rank=x=>(x.contactStatus?.name==='Archived'||x.active===false?2:0)+(_isRole(x)?1:0);
   const co=[...coContacts].sort((a,b)=>_rank(a)-_rank(b))[0]||null;
   const name=co?[co.firstName,co.lastName].filter(Boolean).join(' '):'';
-  const addr=c.physicalAddress||c.postalAddress;
-  const addrStr=addr?[addr.line1,addr.line2,addr.line3,addr.city,addr.region,addr.postCode,addr.countryName||addr.country].filter(Boolean).join(', '):'';
+  const addrStr=_stCompanyAddress(c);
   return{id:'st-'+c.id,_stId:c.id,name:c.name,nickname:'',contact:name,contactTitle:co?.position||co?.jobTitle||'',
     email:co?.email||'',phone:co?.phone||co?.phoneNumber||co?.mobile||'',
     website:c.websiteAddress||c.website||'',companyPhone:c.phone1||c.phone2||'',
@@ -4531,6 +4576,7 @@ async function initStreamtime(silent){
       rawCo.forEach(c=>{
         const existing=clientsData.find(x=>x.name===c.name);
         if(existing){
+          if(!existing.address){const a=_stCompanyAddress(c);if(a)existing.address=a;}
           // Backfill contact info if not manually set
           if(!existing.contact||!existing.email||!existing.phone){
             const mapped=_mapStCompany(c,stContacts);
@@ -4976,7 +5022,7 @@ function renderDashboard(){
       <div class="tc-footer"><div class="tc-stat">Done <span>${formatHrs(doneH)||'0h'}</span></div><div class="tc-stat">To do <span>${formatHrs(todoH)||'0h'}</span></div>${urgCnt?`<div class="tc-stat dh-tc-flag urg">${urgCnt} urgent</div>`:'<div class="tc-stat dh-tc-flag">On track</div>'}</div>
     </div>`;
   };
-  let otherKeys=Object.keys(people).filter(k=>k!==MY_PERSON&&!people[k]._archived);
+  let otherKeys=activePeople().filter(k=>k!==MY_PERSON);
   const dashPref=people[MY_PERSON].dashTeams||[];
   if(dashPref.length)otherKeys=otherKeys.filter(k=>dashPref.includes(people[k].team));
   const teamNames=[...new Set(otherKeys.map(k=>people[k].team).filter(Boolean))];
@@ -5279,7 +5325,7 @@ function renderHappinessTrend(personKey){
 // out in place, still draggable/clickable). Drag a card onto another person's day to
 // reassign it, or onto a different day for the same person to reschedule it. ──
 function _getScheduleSelectedPeople(){
-  const all=Object.keys(people).filter(k=>!people[k]._archived);
+  const all=activePeople();
   const saved=JSON.parse(localStorage.getItem('cc_sched_people')||'null');
   if(!saved)return all;
   // Keep selection valid if people were added/removed/archived since it was saved
@@ -5295,7 +5341,7 @@ function toggleSchedulePerson(key){
 }
 document.addEventListener('click',e=>{if(window._schedWhoOpen&&!e.target.closest('.sched-who')){window._schedWhoOpen=false;try{renderSchedule();}catch(_){}}});
 function toggleScheduleAllPeople(){
-  const all=Object.keys(people).filter(k=>!people[k]._archived);
+  const all=activePeople();
   const sel=_getScheduleSelectedPeople();
   _setScheduleSelectedPeople(sel.length===all.length?[]:all);
   renderSchedule();
@@ -5344,7 +5390,7 @@ function renderSchedule(){
   for(let i=0;i<5;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);weekDates.push(d);}
   const weekRange=`${weekDates[0].getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][weekDates[0].getMonth()]} – ${weekDates[4].getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][weekDates[4].getMonth()]}`;
   const todayStr=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
-  const allPeople=Object.keys(people).filter(k=>!people[k]._archived);
+  const allPeople=activePeople();
   const selected=_getScheduleSelectedPeople();
 
   // People filter: one compact row of avatars (names on hover) plus team shortcuts — the old
@@ -6663,7 +6709,7 @@ function tcmShowReassign(btn){
   document.getElementById('tcm-reassign-panel')?.remove();
   const sub=document.createElement('div');sub.id='tcm-reassign-panel';
   sub.style.cssText='padding:4px 0;border-top:1px solid var(--border);';
-  sub.innerHTML=Object.keys(people).filter(k=>k!==currentPerson&&!people[k]._archived).map(k=>{
+  sub.innerHTML=activePeople().filter(k=>k!==currentPerson).map(k=>{
     const p=people[k];
     return`<div class="tcm-person-row" onclick="closeTaskContextMenu();reassignTask(window._ctxTask,window._ctxDay,'${k}')">
       <div class="tcm-pav" style="background:${p.color};">${p.initials}</div>
@@ -7198,7 +7244,7 @@ function renderPSMenu(query){
   menu.querySelectorAll('.ps-person,.ps-co-hd').forEach(el=>el.remove());
   const q=(query||'').toLowerCase();
   const hd=document.createElement('div');hd.className='ps-co-hd';hd.textContent='Content & Co';menu.appendChild(hd);
-  Object.keys(people).filter(k=>!people[k]._archived).forEach(key=>{
+  activePeople().forEach(key=>{
     const p=people[key];
     if(q&&!p.name.toLowerCase().includes(q)&&!(p.role||'').toLowerCase().includes(q))return;
     const el=document.createElement('div');
@@ -7676,7 +7722,7 @@ function openTodoAssignMenu(){
   const menu=document.getElementById('tm-assign-menu');
   if(menu.classList.contains('open')){menu.classList.remove('open');return;}
   menu.innerHTML='';
-  const allKeys=Object.keys(people).filter(k=>!people[k]._archived);
+  const allKeys=activePeople();
   // Group by team
   const teams=[...new Set(allKeys.map(k=>people[k].team||'').filter(Boolean))];
   const noTeam=allKeys.filter(k=>!people[k].team);
@@ -8278,7 +8324,7 @@ function _renderAddMemberRows(jobId,query){
   const box=document.getElementById('amp-rows');if(!box)return;
   const q=(query||'').toLowerCase();
   // Active accounts only, members first
-  const keys=Object.keys(people).filter(k=>!people[k]._archived&&(!q||people[k].name.toLowerCase().includes(q)||(people[k].role||'').toLowerCase().includes(q)))
+  const keys=activePeople().filter(k=>(!q||people[k].name.toLowerCase().includes(q)||(people[k].role||'').toLowerCase().includes(q)))
     .sort((a,b)=>(j.members.includes(b)?1:0)-(j.members.includes(a)?1:0)||people[a].name.localeCompare(people[b].name));
   box.innerHTML=keys.map(k=>{
     const p=people[k];const on=j.members.includes(k);
@@ -8378,7 +8424,7 @@ function openJobSettingsModal(){
           <label>Lead</label>
           <select id="jsett-lead">
             <option value="">— No lead —</option>
-            ${Object.keys(people).map(k=>`<option value="${k}" ${j.lead===k?'selected':''}>${people[k].name} · ${people[k].role}</option>`).join('')}
+            ${activePeopleOptions(j.lead,true)}
           </select>
         </div>
         <div class="field">
@@ -8967,7 +9013,7 @@ function _schedStripDrop(e,dayNum){
 function _showTaskDock(t,day){
   document.getElementById('task-dock')?.remove();
   const cur=people[currentPerson];
-  let keys=Object.keys(people).filter(k=>!people[k]._archived&&k!==currentPerson);
+  let keys=activePeople().filter(k=>k!==currentPerson);
   keys.sort((a,b)=>((people[b].team===cur?.team&&cur?.team)?1:0)-((people[a].team===cur?.team&&cur?.team)?1:0));
   keys=keys.slice(0,8);
   const el=document.createElement('div');el.className='sched-strip';el.id='task-dock';
@@ -10981,15 +11027,15 @@ function openClientDetail(id){
       <div class="micro-lbl">Website</div>
       ${c.website?`<a href="${c.website}" target="_blank" rel="noopener" style="font-size:12px;color:var(--ink);text-decoration:underline;text-underline-offset:2px;word-break:break-all;">${c.website.replace(/^https?:\/\//,'')}</a>`:`<span style="font-size:12px;color:var(--muted);">—</span>`}
     </div>
-    ${c.address?`<div style="flex:1;min-width:160px;">
+    <div style="flex:1;min-width:180px;">
       <div class="micro-lbl">Address</div>
-      <div style="font-size:12px;color:var(--ink);line-height:1.4;">${c.address.replace(/\n/g,'<br>')}</div>
-    </div>`:''}
+      <textarea class="form-inp pp-addr" rows="3" placeholder="Street&#10;City, postcode" aria-label="Address" oninput="updateClientField('${c.id}','address',this.value)">${esc(c.address||'')}</textarea>
+    </div>
     <div style="flex:1;min-width:140px;">
       <div class="micro-lbl">Lead</div>
       <select class="filter-btn" style="width:100%;font-size:12px;" onchange="updateClientField('${c.id}','lead',this.value)">
         <option value="">— No lead —</option>
-        ${Object.keys(people).map(k=>`<option value="${k}" ${c.lead===k?'selected':''}>${people[k].name} · ${people[k].role}</option>`).join('')}
+        ${activePeopleOptions(c.lead,true)}
       </select>
     </div>
     <div style="flex:1;min-width:160px;">
@@ -11112,6 +11158,7 @@ function openNewClientModal(){
           <div class="field"><label>Email</label><input id="nc-email" class="form-inp" placeholder="email@co.nz" style="width:100%;"></div>
         </div>
         <div class="field"><label>Phone</label><input id="nc-phone" class="form-inp" placeholder="+64 …" style="width:100%;"></div>
+        <div class="field"><label for="nc-address">Address</label><textarea id="nc-address" class="form-inp pp-addr" rows="3" placeholder="Street&#10;City, postcode&#10;Country" style="width:100%;"></textarea></div>
       </div>
       <div class="modal-ft"><button class="modal-cancel" onclick="this.closest('.modal-bg').remove()">Cancel</button><button class="modal-ok" onclick="saveNewClient(this)">Add client</button></div>
     </div>`;
@@ -11121,13 +11168,13 @@ function openNewClientModal(){
 
 function saveNewClient(btn){
   const name=document.getElementById('nc-name').value.trim();if(!name)return;
-  clientsData.push({id:uid('cl'),name,nickname:document.getElementById('nc-nickname')?.value.trim()||'',contact:document.getElementById('nc-contact').value.trim(),email:document.getElementById('nc-email').value.trim(),phone:document.getElementById('nc-phone').value.trim(),notes:''});
+  clientsData.push({id:uid('cl'),name,nickname:document.getElementById('nc-nickname')?.value.trim()||'',contact:document.getElementById('nc-contact').value.trim(),email:document.getElementById('nc-email').value.trim(),phone:document.getElementById('nc-phone').value.trim(),address:document.getElementById('nc-address')?.value.trim()||'',notes:''});
   saveClientsData();
   btn.closest('.modal-bg').remove();
   renderClients();
   // Also update the company dropdown in create job modal
   const njco=document.getElementById('nj-co');
-  if(njco&&![...njco.options].find(o=>o.value===name)){const o=document.createElement('option');o.value=name;o.textContent=name;njco.appendChild(o);}
+  if(njco&&njco.options&&![...njco.options].find(o=>o.value===name)){const o=document.createElement('option');o.value=name;o.textContent=name;njco.appendChild(o);}
 }
 // ---- SETTINGS / TEAM MANAGEMENT ----
 let _dcalOffset=0;
@@ -12261,12 +12308,9 @@ function initTimeFilters(){
   const pSel=document.getElementById('tf-person');
   if(pSel){
     // Use Streamtime users if available, otherwise fall back to local people
-    const stUserList=Object.values(stUsersById).sort((a,b)=>a.name.localeCompare(b.name));
-    if(stUserList.length){
-      pSel.innerHTML='<option value="all">All people</option>'+stUserList.map(u=>`<option value="${u.key}">${u.name}</option>`).join('');
-    } else if(pSel.options.length<=1){
-      Object.keys(people).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=people[k].name;pSel.appendChild(o);});
-    }
+    const _cur=pSel.value;
+    pSel.innerHTML='<option value="all">All people</option>'+activePeople().map(k=>`<option value="${esc(k)}">${esc(people[k].name)}</option>`).join('');
+    if(_cur&&[...pSel.options].some(o=>o.value===_cur))pSel.value=_cur;
   }
   const cSel=document.getElementById('tf-client');
   if(cSel){
@@ -12674,7 +12718,7 @@ function _renderFilterBar(mode){
     }else if(def.input==='jobs_label'){
       valInput=`<select style="border:none;outline:none;background:transparent;font-family:var(--font);font-size:12px;cursor:pointer;" onchange="_setFilter('${mode}','${f.id}','value',this.value)"><option value="">Any</option>${globalLabels.map(l=>`<option value="${l.name}"${l.name===f.value?' selected':''}>${l.name}</option>`).join('')}</select>`;
     }else if(def.input==='lead'){
-      valInput=`<select style="border:none;outline:none;background:transparent;font-family:var(--font);font-size:12px;cursor:pointer;" onchange="_setFilter('${mode}','${f.id}','value',this.value)"><option value="">Any</option>${Object.keys(people).filter(k=>!people[k]._archived).map(k=>`<option value="${k}"${k===f.value?' selected':''}>${people[k].name}</option>`).join('')}</select>`;
+      valInput=`<select style="border:none;outline:none;background:transparent;font-family:var(--font);font-size:12px;cursor:pointer;" onchange="_setFilter('${mode}','${f.id}','value',this.value)"><option value="">Any</option>${activePeople({keep:f.value}).map(k=>`<option value="${k}"${k===f.value?' selected':''}>${people[k].name}</option>`).join('')}</select>`;
     }else if(def.input==='date'){
       valInput=`<input type="date" value="${f.value||''}" onchange="_setFilter('${mode}','${f.id}','value',this.value)" style="border:none;outline:none;background:transparent;font-family:var(--font);font-size:12px;min-width:110px;">`;
     }else if(def.input==='number'){
@@ -13341,9 +13385,9 @@ function _buildTabFilters(tab){
     wrap.appendChild(mkSel('r-biz-company','All clients',allCos.map(c=>[c])));
   }
   if(tab==='people'){
-    const stUserList=Object.values(stUsersById).sort((a,b)=>a.name.localeCompare(b.name));
-    const teams=[...new Set(Object.values(people).map(p=>p.team).filter(Boolean))];
-    const opts=[...teams.map(tn=>['team:'+tn,`Team: ${tn}`]),...stUserList.map(u=>[u.key,u.name])];
+    const _ap=activePeople();
+    const teams=[...new Set(_ap.map(k=>people[k].team).filter(Boolean))];
+    const opts=[...teams.map(tn=>['team:'+tn,`Team: ${tn}`]),..._ap.map(k=>[k,people[k].name])];
     wrap.appendChild(mkSel('r-person','All people',opts));
   }
   if(tab==='jobs'){
@@ -15853,7 +15897,7 @@ function _bvColOf(b,id){return(b?.columns||[]).find(c=>c.id===id);}
 function _bvTouch(b,card){const t=Date.now();if(card)card.updatedAt=t;if(b)b.updatedAt=t;saveBoardsData();}
 function _bvLog(card,text){(card.activity=card.activity||[]).push({ts:Date.now(),by:MY_PERSON,text});if(card.activity.length>60)card.activity.splice(0,card.activity.length-60);}
 function _bvJob(id){if(id==null||id==='')return null;id=String(id);if(_bvJM)return _bvJM.get(id)||null;return jobs.find(j=>String(j.id)===id)||null;}
-function _bvPeopleKeys(){return Object.keys(people).filter(k=>!people[k]._archived).sort((a,b)=>(people[a].name||'').localeCompare(people[b].name||''));}
+function _bvPeopleKeys(){return activePeople();}
 function _bvAv(k,cls){const p=people[k];if(!p)return'';return`<span class="bv-av ${cls||''}" style="background:${esc(p.color||'#999')}" title="${esc(p.name||'')}">${esc(p.initials||'?')}</span>`;}
 function _bvFmtD(iso){const d=_pDate(iso);if(!d||isNaN(d))return'';return d.getDate()+' '+_bvMonths[d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'');}
 function _bvAgo(ts){if(!ts)return'';const s=(Date.now()-ts)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';const d=Math.floor(s/86400);if(d<7)return d+'d ago';return _bvFmtD(_localISO(new Date(ts)));}
@@ -17101,7 +17145,7 @@ FE.renderItems=function(keepFocus){
   if(s.client!=='all'&&!clients.includes(s.client))s.client='all';
   cSel.innerHTML='<option value="all">All clients</option>'+clients.map(c=>`<option value="${esc(c)}"${c===s.client?' selected':''}>${esc(c)}</option>`).join('');
   const pSel=document.getElementById('fe-items-person');
-  const pk=Object.keys(people||{}).filter(k=>!people[k]._archived).sort((a,b)=>_personName(a).localeCompare(_personName(b)));
+  const pk=activePeople({keep:s.person!=='all'?s.person:null}).sort((a,b)=>_personName(a).localeCompare(_personName(b)));
   pSel.innerHTML='<option value="all">All people</option>'+pk.map(k=>`<option value="${esc(k)}"${k===s.person?' selected':''}>${esc(_personName(k))}</option>`).join('');
   document.getElementById('fe-items-scope').value=s.scope;
   document.getElementById('fe-items-status').value=s.status;
@@ -19206,7 +19250,7 @@ tr:hover .rf-te-del,.rf-te-del:focus{opacity:1;}
    team config, so the team list is the same for everyone once published. */
 function _rfStoredTeams(){try{const t=JSON.parse(localStorage.getItem('cc_teams')||'[]');return Array.isArray(t)?t.filter(x=>typeof x==='string'&&x.trim()):[];}catch(e){return[];}}
 function _rfSaveTeams(list){try{localStorage.setItem('cc_teams',JSON.stringify([...new Set(list)]));}catch(e){}}
-function _rfActiveKeys(){return Object.keys(people).filter(k=>people[k]&&!people[k]._archived);}
+function _rfActiveKeys(){return activePeople();}
 function _rfTeamList(){
   const fromPeople=Object.values(people).filter(p=>p&&p.team&&!p._archived).map(p=>p.team);
   return [...new Set([..._rfStoredTeams(),...fromPeople])].sort((a,b)=>a.localeCompare(b));
@@ -27601,7 +27645,6 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
     const copyB='<button type="button" class="fb2-ibtn" data-fb2-copy="email" title="Copy email" aria-label="Copy email"><i class="ti ti-copy" aria-hidden="true"></i></button>';
     const row=(v,on,src)=>`<tr>
         <td>${cell(v.name,'Name',on('name'),'nm')}</td>
-        <td>${cell(v.role,'Role',on('role'))}</td>
         <td><div class="fb2-ct-mail">${cell(v.email,'Email',on('email'))}${copyB}</div></td>
         <td>${cell(v.phone,'Phone',on('phone'))}</td>
         <td style="white-space:nowrap;">${src}</td></tr>`;
@@ -27623,7 +27666,7 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
         <div class="ds-sec-lbl" style="margin:0!important;">Contacts${n?` <span style="font:500 12.5px var(--font);color:var(--muted);letter-spacing:0;">${n}</span>`:''}</div>
         ${edit?`<button class="d-action" onclick="addClientContact('${c.id}')" style="margin-left:auto;"><i class="ti ti-plus" style="font-size:11px;"></i> Add contact</button>`:''}
       </div>
-      ${n?`<div style="overflow-x:auto;"><table class="fb2-ct-table"><thead><tr><th style="width:24%">Name</th><th style="width:20%">Role</th><th style="width:30%">Email</th><th style="width:16%">Phone</th><th><span class="sr-only">Source</span></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+      ${n?`<div style="overflow-x:auto;"><table class="fb2-ct-table"><thead><tr><th style="width:30%">Name</th><th style="width:38%">Email</th><th style="width:20%">Phone</th><th><span class="sr-only">Source</span></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`
         :`<div class="fb2-ct-empty">No contacts yet.</div>`}`;
   }
   const _ocd=window.openClientDetail;
@@ -27936,9 +27979,9 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
   function billFilters(){
     const wrap=document.getElementById('r-tab-filters');if(!wrap)return;wrap.innerHTML='';
     const mk=(id,ph,opts)=>{const s=document.createElement('select');s.className='filter-btn cc-select';s.id=id;s.innerHTML=`<option value="all">${esc(ph)}</option>`+opts.map(([v,l])=>`<option value="${esc(v)}">${esc(l||v)}</option>`).join('');s.addEventListener('change',()=>renderReporting());return s;};
-    const users=Object.values(stUsersById||{}).sort((a,b)=>a.name.localeCompare(b.name));
-    const teams=[...new Set(Object.values(people).map(p=>p.team).filter(Boolean))].sort();
-    const ppl=users.length?users.map(u=>[u.key,u.name]):Object.keys(people).filter(k=>!people[k]._archived).map(k=>[k,people[k].name]);
+    const _ap=activePeople();
+    const teams=[...new Set(_ap.map(k=>people[k].team).filter(Boolean))].sort();
+    const ppl=_ap.map(k=>[k,people[k].name]);
     wrap.appendChild(mk('r-person','All people',[...teams.map(t=>['team:'+t,'Team: '+t]),...ppl]));
     wrap.appendChild(mk('r-bill-client','All clients',[...new Set(jobs.map(j=>j.company).filter(Boolean))].sort().map(c=>[c])));
   }
@@ -31349,17 +31392,26 @@ document.addEventListener('keydown',e=>{
   };
 
   // ── @person ──────────────────────────────────────────────────────────────────────────
-  const active=()=>Object.keys(people||{}).filter(k=>people[k]&&!people[k]._archived);
+  const active=()=>activePeople();
+  // "@x" → a current staff member (activePeople), by initials OR first name:
+  //   exact matches on first name, stored initials, initials from the name, nickname or the full
+  //   name run together; one match wins. Several (two Biancas) → the first-name hits alone if
+  //   unique, else the initials hits alone if unique, else no one (ambiguous: type @bb / @bt).
+  //   No exact hit → a unique first-name / full-name prefix ("@ron", "@ronanh").
   window._qt2Who=function(word){
     const s=String(word||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(s.length<2)return null;
     const ks=active();
     const one=a=>a.length===1?a[0]:null;
-    const ini=ks.filter(k=>String(people[k].initials||'').toLowerCase()===s||String(people[k].nickname||'').toLowerCase()===s);
-    if(ini.length)return one(ini);
-    const first=k=>String(people[k].name||'').trim().split(/\s+/)[0].toLowerCase();
-    const exact=ks.filter(k=>first(k)===s);
-    if(exact.length)return one(exact);
-    return one(ks.filter(k=>first(k).startsWith(s)));
+    const parts=k=>String(people[k].name||'').toLowerCase().replace(/[^a-z0-9\s]/g,'').trim().split(/\s+/).filter(Boolean);
+    const first=k=>parts(k)[0]||'';
+    const inis=k=>{const w=parts(k),out=new Set();const st=String(people[k].initials||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(st)out.add(st);
+      if(w.length>1){out.add(w[0][0]+w[w.length-1][0]);out.add(w.map(x=>x[0]).join(''));}
+      const nn=String(people[k].nickname||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(nn)out.add(nn);return out;};
+    const byFirst=ks.filter(k=>first(k)===s||parts(k).join('')===s);
+    const byIni=ks.filter(k=>inis(k).has(s));
+    const all=[...new Set([...byFirst,...byIni])];
+    if(all.length)return one(all)||one(byFirst)||one(byIni);
+    return one(ks.filter(k=>first(k).startsWith(s)||parts(k).join('').startsWith(s)));
   };
   function setPerson(key){
     const p=people[key];if(!p)return;
@@ -31843,6 +31895,23 @@ input[type=date]:not([data-native])::-webkit-calendar-picker-indicator{cursor:po
   document.addEventListener('scroll',e=>{if(!isOpen())return;if(e.target&&e.target.nodeType===1&&pop.contains(e.target))return;if(!inp.isConnected)close();else place();},true);
   window.addEventListener('resize',()=>{if(isOpen())place();});
 })();
+</script>
+<style id="pp-style">
+/* People & clients fixes (Nov 2026): the client Address field (client page + Add new client) */
+textarea.pp-addr{width:100%;font:12px/1.4 var(--font);padding:4px 8px;resize:vertical;min-height:52px;box-sizing:border-box;}
+#cd-info-strip textarea.pp-addr:not(:hover):not(:focus){border-color:transparent;box-shadow:none;background:transparent;resize:none;}
+#new-client-modal textarea.pp-addr{font-size:13px;padding:8px 10px;}
+</style>
+<script id="pp-script">
+// People & clients fixes (Nov 2026). The current-staff rule (activePeople / _isCurrentStaff /
+// activePeopleOptions) sits next to `people` near the top, since pickers built during start-up call
+// it before this block runs; the @mention matcher is _qt2Who in qt2-script. Debug helper:
+// _ppStaffReport() lists who pickers leave out and why.
+window._ppStaffReport=function(){
+  const act=new Set(activePeople());
+  return Object.keys(people||{}).filter(k=>!act.has(k)).map(k=>{const p=people[k];const u=p._stId!=null?stUsersById[p._stId]:null;
+    return{key:k,name:p.name,why:p._archived?'archived':u&&u.active===false?'inactive in Streamtime':'duplicate name'};});
+};
 </script>
 </body>
 </html>
