@@ -9145,19 +9145,25 @@ function _showSplitZones(t,day){
     z.className='split-zone';
     z.style.left=(r.right-18)+'px';
     z.style.top=(r.top+64)+'px';
-    z.style.height=Math.max(120,r.height-72)+'px';
+    // stop at the day bar (the Done area below isn't a drop target for a split)
+    const _bar=document.querySelector('.fb1-daybar')?.getBoundingClientRect();
+    const _bottom=_bar&&_bar.top>r.top+180?_bar.top-8:r.bottom-8;
+    z.style.height=Math.max(120,_bottom-(r.top+64))+'px';
     z.dataset.left=cols[i].dataset.day;z.dataset.right=cols[i+1].dataset.day;
     z.dataset.taskId=t.id;z.dataset.fromDay=day;
     const _h=formatHrs((t.hours||0)/2)||'';
-    z.innerHTML=`<span class="sz-ico"><i class="ti ti-arrows-split-2"></i></span><span class="sz-lbl">Split</span><span class="sz-sub">${_h} + ${_h}</span>`;
-    z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('drop-ok');});
-    z.addEventListener('dragleave',()=>z.classList.remove('drop-ok'));
+    // Quiet seam in the gap + a round split button; hovering opens the label and lights up
+    // the two days the halves land on (sz2 redesign, Nov 2026)
+    z.innerHTML=`<span class="sz-chip"><span class="sz-ico"><i class="ti ti-arrows-split-2"></i></span><span class="sz-lbl">Split ${_h} + ${_h}</span></span>`;
+    const _halves=[cols[i],cols[i+1]];
+    z.addEventListener('dragover',e=>{e.preventDefault();if(!z.classList.contains('drop-ok')){z.classList.add('drop-ok');_halves.forEach(c=>c.classList.add('sz-half'));}});
+    z.addEventListener('dragleave',()=>{z.classList.remove('drop-ok');_halves.forEach(c=>c.classList.remove('sz-half'));});
     z.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();_splitTaskAcross(z);});
     document.body.appendChild(z);
     requestAnimationFrame(()=>z.classList.add('on'));
   }
 }
-function _hideSplitZones(){document.querySelectorAll('.split-zone').forEach(z=>z.remove());}
+function _hideSplitZones(){document.querySelectorAll('.split-zone').forEach(z=>z.remove());document.querySelectorAll('.day-col.sz-half').forEach(c=>c.classList.remove('sz-half'));}
 function _splitTaskAcross(zone){
   const{taskId,fromDay,left,right}=zone.dataset;
   _hideSplitZones();_hideTaskDock();
@@ -33444,5 +33450,20 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
   };
 })();
 </script>
+<style id="sz2-style">
+/* Split seams, redesigned (Nov 2026): the old tall white pills covered card edges and read
+   sideways. Now a dashed hairline in the gap between days, a small round button in the middle,
+   and on hover the button opens to "Split 1h 30m + 1h 30m" while both target days light up. */
+:is(html,#sz#sz) .split-zone{width:36px!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;transform:none!important;display:block!important;transition:opacity .18s cubic-bezier(.22,1,.36,1)!important;}
+:is(html,#sz#sz) .split-zone::before{content:"";position:absolute;left:50%;top:0;bottom:0;margin-left:-.75px;border-left:1.5px dashed color-mix(in srgb,var(--ink) 22%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);pointer-events:none;transition:border-color .15s;}
+:is(html,#sz#sz) .split-zone.drop-ok::before{border-left-style:solid;border-left-width:2px;margin-left:-1px;border-color:var(--ink);}
+:is(html,#sz#sz) .split-zone .sz-chip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:0;height:32px;padding:0 3px;border-radius:999px;background:var(--white);border:1px solid var(--border);box-shadow:var(--shadow-m);white-space:nowrap;pointer-events:none;transition:background .16s,border-color .16s,gap .2s cubic-bezier(.22,1,.36,1),padding .2s cubic-bezier(.22,1,.36,1);}
+:is(html,#sz#sz) .split-zone .sz-ico{width:24px;height:24px;border-radius:50%;background:none!important;color:var(--ink)!important;display:flex;align-items:center;justify-content:center;font-size:15px;}
+:is(html,#sz#sz) .split-zone .sz-lbl{writing-mode:horizontal-tb!important;max-width:0;overflow:hidden;opacity:0;font-size:12px!important;font-weight:500!important;letter-spacing:0!important;text-transform:none!important;color:var(--white)!important;font-variant-numeric:tabular-nums;transition:max-width .22s cubic-bezier(.22,1,.36,1),opacity .16s;}
+:is(html,#sz#sz) .split-zone.drop-ok .sz-chip{background:var(--ink);border-color:var(--ink);gap:6px;padding:0 12px 0 6px;}
+:is(html,#sz#sz) .split-zone.drop-ok .sz-ico{color:var(--white)!important;}
+:is(html,#sz#sz) .split-zone.drop-ok .sz-lbl{max-width:160px;opacity:1;}
+:is(html,#sz#sz) .day-col.sz-half{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:12px;transition:background .15s;}
+</style>
 </body>
 </html>
