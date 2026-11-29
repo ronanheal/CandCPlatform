@@ -7425,6 +7425,10 @@ function showTodoTooltip(t,x,y){
     ${t.job?`<div class="tt-row"><span class="tt-label">Job</span><span>${esc(t.job)}</span></div>`:''}
     ${t.item?`<div class="tt-row"><span class="tt-label">Item</span><span>${esc(t.item)}</span></div>`:''}
     <div class="tt-row"><span class="tt-label">Hours</span><span>${t.hours?formatHrs(t.hours):'—'}</span></div>
+    ${t.due?(()=>{const d=new Date(String(t.due).slice(0,10)+'T00:00:00'),t0=new Date();t0.setHours(0,0,0,0);const n=Math.round((d-t0)/864e5);
+      const lbl=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]+' '+d.getDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+      const rel=t.done?'':n<0?` · ${-n} day${n===-1?'':'s'} over`:n===0?' · today':n===1?' · tomorrow':` · in ${n} days`;
+      return `<div class="tt-row"><span class="tt-label">Due</span><span${!t.done&&n<=0?' style="color:#FF8A80;"':''}>${lbl}${rel}</span></div>`;})():''}
     <div class="tt-row"><span class="tt-label">Status</span><span>${statusTxt} · ${billTxt}</span></div>
     ${t.note&&t.note!==t.title?`<div class="tt-row" style="margin-top:4px;padding-top:4px;border-top:1px solid #333;"><span style="color:#999;">${esc(t.note)}</span></div>`:''}`;
   tt.classList.add('on');
@@ -31055,7 +31059,7 @@ document.addEventListener('keydown',e=>{
 :is(html,#vf#vf#vf) #todo-modal .tm-bd{padding-bottom:20px!important;}
 :is(html,#vf#vf#vf) #todo-modal :is(#td-repeat-config,#fb2-split).on,:is(html,#vf#vf#vf) #todo-modal #fb2-split:not([hidden]):not(:empty){margin-top:8px!important;}
 /* Task form date picker floats under the date chip instead of pushing the form taller */
-:is(html,#vf#vf#vf) #td-mini-cal.vf-float{position:fixed!important;z-index:1300!important;margin:0!important;width:300px!important;
+:is(html,#vf#vf#vf) :is(#td-mini-cal,#vf-due-cal).vf-float{position:fixed!important;z-index:1300!important;margin:0!important;width:300px!important;
   background:var(--white)!important;border:1px solid var(--border)!important;border-radius:14px!important;box-shadow:0 12px 32px rgba(35,28,18,.16)!important;}
 /* Due date chip in the task form, and the due flag on cards */
 :is(html,#vf#vf#vf) #todo-modal .vf-due-wrap{position:relative;display:inline-flex;align-items:center;margin-left:4px;}
@@ -31162,7 +31166,7 @@ document.addEventListener('keydown',e=>{
       b.innerHTML='<button type="button" class="tm-date-btn vf-due-btn" title="Due date: when it has to be finished (the scheduled date is when you\'ll work on it)"><i class="ti ti-flag" aria-hidden="true"></i><span class="vf-due-l"></span></button><button type="button" class="vf-due-x" aria-label="Clear the due date" title="Clear the due date"><i class="ti ti-x"></i></button><input type="date" class="vf-due-inp" tabindex="-1" aria-hidden="true">';
       when.appendChild(b);
       const inp=b.querySelector('.vf-due-inp');
-      b.querySelector('.vf-due-btn').onclick=()=>{inp.value=QT().due||'';try{inp.showPicker();}catch(e){inp.focus();inp.click();}};
+      b.querySelector('.vf-due-btn').onclick=e=>{e.stopPropagation();dueCal();};
       inp.onchange=()=>{QT().due=inp.value||null;chip();};
       b.querySelector('.vf-due-x').onclick=()=>{const q=QT();if(q.applied?.due&&typeof pfmQtUndo==='function')pfmQtUndo('due');q.due=null;chip();};
     }
@@ -31170,6 +31174,32 @@ document.addEventListener('keydown',e=>{
     b.classList.toggle('on',!!v);
     b.querySelector('.vf-due-l').textContent=v?'Due '+nice(v):'Due date';
   }
+  // The due picker uses the same calendar as Scheduled (floating, Mon-first, today outlined)
+  let DM=null; // {y,m}
+  function dueCal(nav){
+    let w=document.getElementById('vf-due-cal');
+    const btn=document.querySelector('#vf-due .vf-due-btn');if(!btn)return;
+    if(!w){w=document.createElement('div');w.id='vf-due-cal';w.className='mini-cal-wrap vf-float';document.body.appendChild(w);
+      w.addEventListener('mousedown',e=>e.stopPropagation());}
+    else if(!nav&&w.style.display!=='none'){w.style.display='none';return;}
+    const cur=QT().due?new Date(QT().due+'T00:00:00'):null,t0=new Date();t0.setHours(0,0,0,0);
+    if(!nav||!DM){const b=cur||t0;DM={y:b.getFullYear(),m:b.getMonth()};}
+    const first=new Date(DM.y,DM.m,1),off=(first.getDay()+6)%7,n=new Date(DM.y,DM.m+1,0).getDate();
+    const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+    let g='';for(let i=0;i<off;i++)g+='<div class="mc-day mc-empty"></div>';
+    for(let d=1;d<=n;d++){const x=new Date(DM.y,DM.m,d),wk=x.getDay()===0||x.getDay()===6,sel=cur&&x.getTime()===cur.getTime(),td=x.getTime()===t0.getTime();
+      g+=`<div class="mc-day${wk?' mc-weekend':''}${sel?' mc-sel':''}${td&&!sel?' mc-today':''}" data-d="${iso(x)}" style="${wk?'cursor:pointer;':''}">${d}</div>`;}
+    w.innerHTML=`<div class="mini-cal-nav"><button type="button" class="mini-cal-nav-btn" data-n="-1" aria-label="Previous month"><i class="ti ti-chevron-left"></i></button><span class="mini-cal-month">${months[DM.m]} ${DM.y}</span><button type="button" class="mini-cal-nav-btn" data-n="1" aria-label="Next month"><i class="ti ti-chevron-right"></i></button></div>
+      <div class="mini-cal-days-hd"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div><div class="mini-cal-grid">${g}</div>`;
+    w.querySelectorAll('.mini-cal-nav-btn').forEach(b=>b.onclick=ev=>{ev.stopPropagation();DM.m+=+b.dataset.n;if(DM.m<0){DM.m=11;DM.y--;}if(DM.m>11){DM.m=0;DM.y++;}dueCal(true);});
+    w.querySelectorAll('.mc-day[data-d]').forEach(c=>c.onclick=()=>{QT().due=c.dataset.d;w.style.display='none';chip();});
+    w.style.display='block';
+    const r=btn.getBoundingClientRect(),W=w.offsetWidth||300,H=w.offsetHeight||320;
+    let left=Math.min(Math.max(12,r.left),window.innerWidth-W-12),top=r.bottom+6;if(top+H>window.innerHeight-12)top=Math.max(12,r.top-H-6);
+    w.style.left=left+'px';w.style.top=top+'px';
+  }
+  document.addEventListener('mousedown',e=>{const w=document.getElementById('vf-due-cal');if(w&&w.style.display!=='none'&&!e.target.closest('#vf-due-cal,#vf-due'))w.style.display='none';},true);
+  if(typeof closeTodoModal==='function'){const _c=closeTodoModal;closeTodoModal=function(){const w=document.getElementById('vf-due-cal');if(w)w.style.display='none';return _c.apply(this,arguments);};}
   // keep the chip in step with typing (the chips box redraws on every parse) and with open/edit
   try{const obs=new MutationObserver(()=>chip());const hook=()=>{const box=document.getElementById('pfm-qt');if(box&&!box._vfObs){box._vfObs=1;obs.observe(box,{childList:true,subtree:true});}};
     document.addEventListener('input',e=>{if(e.target.id==='td-task'){hook();setTimeout(chip,0);}});}catch(e){}
