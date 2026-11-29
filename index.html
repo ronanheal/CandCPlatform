@@ -3066,9 +3066,15 @@ const IS_LOCAL_DEV=(location.protocol==='file:'||/^(localhost|127\.0\.0\.1|\[::1
 // Per-person permissions (lib/perms.js; same keys, same order — the cc_who hint carries them as
 // a bitmask). The server is the real gate; can() only shapes the UI. Fed by /api/me at boot.
 const CC_PERM_KEYS=['todo','viewTeamTodo','viewJobs','checkin','editTeamTodo','viewFinancials','editJobs','team','viewCheckinSummary',
-  'company','userPermissions','masterSettings','contacts','reporting','accountSettings','teamCostRates','export'];
+  'company','userPermissions','masterSettings','contacts','reporting','accountSettings','teamCostRates','export',
+  'createJobs','editJobDetails','editJobPlan','jobStatus','jobLabels','archiveJobs'];
+// editJobs is the group of these six (lib/perms.js JOB_PERMS): true when all six are. A list
+// with editJobs and none of the six (older cookie, ?perms=editJobs) gets all six.
+const CC_JOB_PERMS=['createJobs','editJobDetails','editJobPlan','jobStatus','jobLabels','archiveJobs'];
 const CC_ESSENTIALS=['todo','viewTeamTodo','viewJobs','checkin'];
-function _ccPermsOf(keys){const o={};CC_PERM_KEYS.forEach(k=>o[k]=keys.includes(k));o.todo=true;return o;}
+function _ccPermsOf(keys){const o={};CC_PERM_KEYS.forEach(k=>o[k]=keys.includes(k));o.todo=true;
+  if(!CC_JOB_PERMS.some(k=>keys.includes(k)))CC_JOB_PERMS.forEach(k=>o[k]=keys.includes('editJobs'));
+  o.editJobs=CC_JOB_PERMS.every(k=>o[k]);return o;}
 function _ccPermsFromMask(x){return _ccPermsOf(CC_PERM_KEYS.filter((k,i)=>x&(1<<i)));}
 const AUTH=(()=>{
   if(IS_LOCAL_DEV)return null;
@@ -8140,18 +8146,18 @@ function toggleAdmin(key){
 // change nothing on them except logging time; business views and money are hidden.
 // The old two-role helpers, kept for the code that calls them, now on top of can():
 // a "member" is someone who can't edit jobs (the read-only job experience).
-function _isMember(){return !can('editJobs');}
-function _canEdit(){return can('editJobs');}
+function _isMember(){return !_canEdit();}
+function _canEdit(){return CC_JOB_PERMS.some(k=>can(k));} // can change something on jobs
 function _showMoney(){return can('viewFinancials');}
-// body.cc-no-<perm> for every permission I lack (CSS hides by it); cc-member / not-admin = no editJobs.
+// body.cc-no-<perm> for every permission I lack (CSS hides by it); cc-member / not-admin = none of the job permissions.
 function _applyAdminUi(){
   const b=document.body;if(!b)return;
-  const m=!can('editJobs');b.classList.toggle('not-admin',m);b.classList.toggle('cc-member',m);
+  const m=!_canEdit();b.classList.toggle('not-admin',m);b.classList.toggle('cc-member',m);
   CC_PERM_KEYS.forEach(k=>b.classList.toggle('cc-no-'+k.toLowerCase(),!can(k)));
 }
 function bulkArchiveJobs(){
   const ids=getSelectedJobIds();if(!ids.length)return;
-  if(!_needAdmin('archive jobs','editJobs'))return;
+  if(!_needAdmin('archive jobs','archiveJobs'))return;
   // Through dbUpdateJob (j._native), like single archiveJob — direct writes reverted on refetch
   ids.forEach(id=>dbUpdateJob(id,{status:'archived'}));
   renderJobs();
@@ -8159,7 +8165,7 @@ function bulkArchiveJobs(){
 }
 function bulkDeleteJobs(){
   const ids=getSelectedJobIds();if(!ids.length)return;
-  if(!_needAdmin('delete jobs','editJobs'))return;
+  if(!_needAdmin('delete jobs','archiveJobs'))return;
   ccConfirm(`Delete ${ids.length} job${ids.length!==1?'s':''}? This can't be undone.`,()=>{
     // Tombstone ST-backed jobs (same as deleteJobConfirm) or they return on the next remap
     const st=jobs.filter(j=>ids.includes(j.id)&&j._stId).map(j=>j.id);
@@ -8222,8 +8228,8 @@ function openJobDetail(id){
     _titleEl.replaceWith(_div);_titleEl=_div;
   }
   _titleEl.textContent=j.name;
-  _titleEl.title=_canEdit()?'Click to rename':'';
-  _titleEl.style.cursor=_canEdit()?'pointer':'';
+  _titleEl.title=can('editJobDetails')?'Click to rename':'';
+  _titleEl.style.cursor=can('editJobDetails')?'pointer':'';
   _titleEl.onclick=()=>editJobNameField(id);
   document.getElementById('d-hours-sell').textContent='';
   activeLabels=j.labels?[...j.labels]:[];
@@ -8477,7 +8483,7 @@ function toggleStarJob(id){
 }
 function archiveJob(id){
   const j=jobs.find(x=>x.id===id);if(!j)return;
-  if(!_needAdmin('archive jobs','editJobs'))return;
+  if(!_needAdmin('archive jobs','archiveJobs'))return;
   dbUpdateJob(id,{status:'archived'}).then(()=>{ // durable — was a direct write that reverted on refetch
     navTo('jobs');
     toast('Job archived');
@@ -8485,7 +8491,7 @@ function archiveJob(id){
 }
 function deleteJobConfirm(id){
   const j=jobs.find(x=>x.id===id);if(!j)return;
-  if(!_needAdmin('delete jobs','editJobs'))return;
+  if(!_needAdmin('delete jobs','archiveJobs'))return;
   ccConfirm(`Delete “${esc(j.name)}”? This cannot be undone.`,()=>{
     const idx=jobs.findIndex(x=>x.id===id);
     if(idx>-1)jobs.splice(idx,1);
@@ -9666,7 +9672,7 @@ function _taskMatchesItem(tt,item,allPhases){
 function renderPhases(){
   const c=document.getElementById('phases-wrap');c.innerHTML='';
   const _j=jobs.find(x=>x.id===activeJobId);
-  const _readonly=(_j&&(_j.status==='archived'||_j.status==='complete'))||!_canEdit();
+  const _readonly=(_j&&(_j.status==='archived'||_j.status==='complete'))||!can('editJobPlan');
   phases.forEach(ph=>{
     const el=document.createElement('div');el.className='phase';el.id='pw_'+ph.id;
     const sell=pSell(ph);const hrs=pHrs(ph);const cnt=ph.items.length;
@@ -9701,7 +9707,9 @@ function pSell(ph){
 function renderItems(phId,_readonly){
   const ph=phases.find(p=>p.id===phId);const tbody=document.getElementById('ib_'+phId);tbody.innerHTML='';
   const _job=jobs.find(x=>x.id===activeJobId);
-  if(_readonly===undefined){_readonly=(_job&&(_job.status==='archived'||_job.status==='complete'))||!_canEdit();}
+  if(_readonly===undefined){_readonly=(_job&&(_job.status==='archived'||_job.status==='complete'))||!can('editJobPlan');}
+  // Item status is its own permission (jobStatus); the ⋯ item menu is the plan (editJobPlan)
+  const _stRo=(_job&&(_job.status==='archived'||_job.status==='complete'))||!can('jobStatus');
   // Billability is a job-level setting (default billable). A $0/missing rate just means
   // "no rate set yet" — it must stay editable so a rate can be added when needed.
   const _jobNonBill=_job&&_job.billable===false;
@@ -9779,9 +9787,10 @@ function renderItems(phId,_readonly){
     const rateCell=_readonly
       ?`<td class="i-rate" style="font-size:12px;color:var(--muted);text-align:right;">${_hasRate?item.rate:'—'}</td>`
       :`<td class="i-rate" style="font-size:12px;color:var(--muted);text-align:right;"><span class="item-editable" title="Click to ${_hasRate?'edit':'add a'} rate" onclick="inlineEditItem(event,'${item.id}','${phId}','rate')">${_rateLabel}</span></td>`;
-    const statusCell=_readonly
-      ?`<td style="text-align:right"><span class="i-badge ${iCls}">${iLbl}</span></td><td></td>`
-      :`<td style="text-align:right"><span class="i-badge ${iCls}" style="cursor:pointer;" title="Click to toggle" onclick="toggleItemStatus('${item.id}','${phId}',event)">${iLbl}</span></td><td><i class="ti ti-dots" style="font-size:14px;color:var(--muted);cursor:pointer;" onclick="showCtx(event,'${item.id}','${phId}')"></i></td>`;
+    const statusCell=(_stRo
+      ?`<td style="text-align:right"><span class="i-badge ${iCls}">${iLbl}</span></td>`
+      :`<td style="text-align:right"><span class="i-badge ${iCls}" style="cursor:pointer;" title="Click to toggle" onclick="toggleItemStatus('${item.id}','${phId}',event)">${iLbl}</span></td>`)
+      +(_readonly?`<td></td>`:`<td><i class="ti ti-dots" style="font-size:14px;color:var(--muted);cursor:pointer;" onclick="showCtx(event,'${item.id}','${phId}')"></i></td>`);
     tr.innerHTML=`<td>${_readonly?'':' <i class="ti ti-grip-vertical" style="color:var(--border);font-size:13px;cursor:grab;"></i>'}</td>
 ${nameCell}${teamCell}${hrsCell}${rateCell}
 <td class="i-sell"><span style="font-weight:400;" title="Sell value of logged time">${_hasRate?_usedDisp:'—'}</span> <span class="i-sof">${_hasRate?' / '+item.total:''}</span></td>
@@ -10405,7 +10414,7 @@ async function saveJobDates(jobId){
 function editJobStatusField(jobId){
   const j=jobs.find(x=>x.id===jobId);if(!j)return;
   const el=document.querySelector(`.detail-head [onclick="editJobStatusField('${jobId}')"]`);if(!el)return;
-  const opts=[['inplay','In play'],['complete','Complete'],['archived','Archived']].filter(([v])=>v!=='archived'||can('editJobs')||j.status==='archived');
+  const opts=[['inplay','In play'],['complete','Complete'],['archived','Archived']].filter(([v])=>v!=='archived'||can('archiveJobs')||j.status==='archived');
   const sel=document.createElement('select');
   sel.className='filter-btn';sel.style.cssText='font-size:11px;padding:1px 4px;';
   sel.innerHTML=opts.map(([v,l])=>`<option value="${v}" ${v===j.status?'selected':''}>${l}</option>`).join('');
@@ -25502,32 +25511,35 @@ body.dark #ob-tour{--ob-dim:rgba(0,0,0,.62);}
    body.cc-member is set by _applyAdminUi(). Hiding uses display:none so nothing hidden stays
    in the tab order. */
 /* perms: each rule is keyed to the permission it needs (body.cc-no-<perm>, set by _applyAdminUi).
-   body.cc-member = no editJobs (the read-only job experience). */
+   body.cc-member = none of the job permissions (the read-only job experience). Edit jobs is split
+   into createJobs / editJobDetails / editJobPlan / jobStatus / jobLabels / archiveJobs. */
 body.cc-no-reporting.cc-no-viewcheckinsummary #snav-reporting,body.cc-no-team #snav-schedule,body.cc-no-viewjobs #snav-jobs{display:none!important;}
 body.cc-no-viewfinancials .jsn-tab[data-tab="expenses"],body.cc-no-viewfinancials .jsn-tab[data-tab="quotes"],
 body.cc-no-viewfinancials .jsn-tab[data-tab="invoices"],body.cc-no-contacts .jsn-tab[data-tab="clients"]{display:none!important;}
-body.cc-no-editjobs #jobs-cb-all,body.cc-no-editjobs .job-cb,body.cc-no-editjobs #bulk-bar,body.cc-no-viewfinancials #jobs-footer-bar{display:none!important;}
+body.cc-no-joblabels.cc-no-archivejobs #jobs-cb-all,body.cc-no-joblabels.cc-no-archivejobs .job-cb,body.cc-no-joblabels.cc-no-archivejobs #bulk-bar,
+body.cc-no-joblabels #bulk-bar [onclick*="bulkLabelJobs"],body.cc-no-archivejobs .admin-only,body.cc-no-viewfinancials #jobs-footer-bar{display:none!important;}
 body.cc-no-export [onclick*="exportTimeCSV"],body.cc-no-export [onclick*="itemsCSV"],body.cc-no-export [onclick*="exportReportTab"],
 body.cc-no-export [onclick*="exportWorkspace"],body.cc-no-export [onclick*="printQuote"],body.cc-no-export [onclick*="printInvoice"],
 body.cc-no-export [onclick*="printSplitInvoice"],
 body.cc-no-viewfinancials #jt-deadlines [onclick*="openInvoiceDetail"]{display:none!important;}
 body.cc-no-team #sni-team,body.cc-no-mastersettings #sni-defaults,body.cc-no-mastersettings #sni-items,body.cc-no-mastersettings #sni-labels,
 body.cc-no-company #sni-sync,body.cc-no-accountsettings #sni-data,body.cc-no-userpermissions #sni-access{display:none!important;}
-/* Job detail: read only without editJobs; money parts need viewFinancials */
-body.cc-no-editjobs #view-detail .dt-iconset,
-body.cc-no-editjobs #view-detail .detail-actions>[onclick="openInvoice()"],body.cc-no-viewfinancials #view-detail .detail-actions>[onclick="openInvoice()"],
-body.cc-no-editjobs #create-item-menu>:not([onclick*="openTodoModal"]):not([onclick*="openLogTimeModal"]):not([onclick*="startTimer"]),
-body.cc-no-editjobs #view-detail .label-add-btn,body.cc-no-editjobs #view-detail [onclick*="removeLabel"],
-body.cc-no-editjobs #view-detail [onclick*="openAddMemberPicker"],
-body.cc-no-editjobs #view-detail .plan-actions,body.cc-no-editjobs #view-detail .ph-add,body.cc-no-viewfinancials #view-detail #exp-wrap,body.cc-no-editjobs #view-detail #exp-wrap,
+/* Job detail: each control needs its job permission; money parts also need viewFinancials */
+body.cc-no-editjobdetails #view-detail .dt-iconset [onclick*="openJobSettingsModal"],
+body.cc-no-createjobs.cc-no-archivejobs #view-detail .dt-iconset [onclick*="showJobDotMenu"],
+body.cc-no-editjobplan #view-detail .detail-actions>[onclick="openInvoice()"],body.cc-no-viewfinancials #view-detail .detail-actions>[onclick="openInvoice()"],
+body.cc-no-editjobplan #create-item-menu>:not([onclick*="openTodoModal"]):not([onclick*="openLogTimeModal"]):not([onclick*="startTimer"]),
+body.cc-no-joblabels #view-detail .label-add-btn,body.cc-no-joblabels #view-detail [onclick*="removeLabel"],
+body.cc-no-editjobplan #view-detail [onclick*="openAddMemberPicker"],
+body.cc-no-editjobplan #view-detail .plan-actions,body.cc-no-editjobplan #view-detail .ph-add,body.cc-no-viewfinancials #view-detail #exp-wrap,body.cc-no-editjobplan #view-detail #exp-wrap,
 body.cc-no-viewfinancials #view-detail .d-tab[onclick*="'quote'"],
-body.cc-no-editjobs #view-detail .wf-badge .ti-arrow-right,
-body.cc-no-editjobs #view-detail [onclick*="showAddMilestoneInline"],body.cc-no-editjobs #view-detail [onclick*="inlineEditMilestone"],
-body.cc-no-editjobs #view-detail [onclick*="deleteMilestoneRow"],body.cc-no-editjobs #view-detail [onclick*="openReallocate"],
-body.cc-no-editjobs #view-detail .act-add-row,body.cc-no-editjobs #view-detail .ph-mb,
+body.cc-no-jobstatus #view-detail .wf-badge .ti-arrow-right,
+body.cc-no-editjobplan #view-detail [onclick*="showAddMilestoneInline"],body.cc-no-editjobplan #view-detail [onclick*="inlineEditMilestone"],
+body.cc-no-editjobplan #view-detail [onclick*="deleteMilestoneRow"],body.cc-no-editjobplan #view-detail [onclick*="openReallocate"],
+body.cc-no-editjobdetails #view-detail .act-add-row,body.cc-no-editjobplan #view-detail .ph-mb,
 body.cc-no-viewfinancials .rl-money-hide{display:none!important;}
-body.cc-no-editjobs #view-detail .wf-badge [onclick],body.cc-no-editjobs #view-detail .paused-badge[onclick]{pointer-events:none;cursor:default!important;}
-body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent;}
+body.cc-no-jobstatus #view-detail .wf-badge [onclick],body.cc-no-jobstatus #view-detail .paused-badge[onclick]{pointer-events:none;cursor:default!important;}
+body.cc-no-editjobplan #view-detail .item-note-inp[readonly]{background:transparent;}
 .rl-viewonly{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--r-pill);background:var(--surface-2);border:1px solid var(--border);color:var(--muted);font:600 11px/1 var(--font);letter-spacing:.01em;white-space:nowrap;}
 .rl-viewonly i{font-size:12px;}
 /* Polite "admins only" state */
@@ -25546,8 +25558,9 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
 </style>
 <script id="roles-r10-script">
 // ═══ Roles (r10) ══════════════════════════════════════════════════════════════════════════════
-// perms: every gate here is keyed to one permission (can(), #perms-script): editJobs for changes
-// to jobs (M() = "no editJobs", the read-only job experience), viewFinancials for money,
+// perms: every gate here is keyed to one permission (can(), #perms-script): the job permissions
+// (createJobs, editJobDetails, editJobPlan, jobStatus, jobLabels, archiveJobs — editJobs is their
+// group) for changes to jobs (M() = none of them, the read-only job experience), viewFinancials for money,
 // contacts, team, reporting, export, masterSettings, company, accountSettings, userPermissions.
 // The front end is the gate: there is no job-editing API, platform data lives per browser and
 // Streamtime is read-only, so editing local state only ever affects that person's own browser.
@@ -25561,18 +25574,20 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
   function _viewOnly(silent,perm){
     if(silent)return;
     const n=Date.now();if(n-_lastToast<1200)return;_lastToast=n;
-    try{toast(perm&&perm!=='editJobs'?`That needs the “${_ccPermLabel(perm)}” permission. Ask someone who manages permissions.`:'View only. Ask someone who manages permissions to make changes.','info');}catch(e){}
+    try{toast(perm&&perm!=='editJobs'&&!(M()&&CC_JOB_PERMS.includes(perm))?`That needs the “${_ccPermLabel(perm)}” permission. Ask someone who manages permissions.`:'View only. Ask someone who manages permissions to make changes.','info');}catch(e){}
   }
   // ── 1. One guard for every edit or business entry point ────────────────────────────────
   // Function → the permission(s) it needs (all of them).
   const GUARD={
-    editJobs:'openAddMemberPicker toggleJobMember openJobSettingsModal saveJobSettings showJobDotMenu duplicateJob archiveJob '+
-      'deleteJobConfirm bulkLabelJobs bulkArchiveJobs bulkDeleteJobs openReallocate applyReallocate showAddMilestoneInline saveMilestoneInline '+
-      'inlineEditMilestone deleteMilestoneRow addLabel removeLabel toggleJobLabel openLabelPicker createLabelFromPicker inlineEditItem '+
-      'toggleItemStatus showAddItemForm saveItem addPhase showCtx showPctx pctxDo openCreateJob createJob advanceWorkflow '+
-      'confirmAdvanceWorkflow editJobNameField editJobDates saveJobDates editJobStatusField _cmdPauseJob openSaveJobTemplate '+
-      'saveJobTemplate deleteJobTemplate openManageTemplates _ccApplyTemplate addActivityComment _activityFileDrop',
-    'editJobs viewFinancials':'updateQuoteField cycleQuoteStatus setQuoteStatus sendQuote showAddExpenseInline saveExpenseInline '+
+    // showJobDotMenu and pctxDo mix permissions: wrapped in #pm2-script instead.
+    createJobs:'openCreateJob createJob duplicateJob openSaveJobTemplate saveJobTemplate deleteJobTemplate openManageTemplates _ccApplyTemplate',
+    editJobDetails:'openJobSettingsModal saveJobSettings editJobNameField editJobDates saveJobDates addActivityComment _activityFileDrop',
+    editJobPlan:'openAddMemberPicker toggleJobMember openReallocate applyReallocate showAddMilestoneInline saveMilestoneInline '+
+      'inlineEditMilestone deleteMilestoneRow inlineEditItem showAddItemForm saveItem addPhase showCtx showPctx',
+    jobStatus:'toggleItemStatus advanceWorkflow confirmAdvanceWorkflow editJobStatusField _cmdPauseJob',
+    jobLabels:'addLabel removeLabel toggleJobLabel openLabelPicker createLabelFromPicker bulkLabelJobs',
+    archiveJobs:'archiveJob deleteJobConfirm bulkArchiveJobs bulkDeleteJobs',
+    'editJobPlan viewFinancials':'updateQuoteField cycleQuoteStatus setQuoteStatus sendQuote showAddExpenseInline saveExpenseInline '+
       'showAddExpenseForm saveExpense _setExpSub _addExpSub _removeExpSub cycleExpenseStatus openNewQuoteModal saveNewQuote openInvoice '+
       'saveInvStatus showSplitInvoiceForm saveSplitInvoice cycleSplitInvoiceStatus deleteSplitInvoice openLogExpense openInvoiceForJob '+
       'saveInvStatusForJob openC2QuoteLines saveC2QuoteLines c2SetQuoteStatus openC2InvSource c2ApplyInvSource openC2InvLines '+
@@ -25588,16 +25603,16 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
     'masterSettings viewFinancials':'saveC2RateCard deleteC2RateCard',
     company:'publishConfig saveGhToken',
   };
-  const SILENT=['updateJobNotes','_updateJobNotesNow','saveItemNote'];
+  const SILENT={editJobDetails:['updateJobNotes','_updateJobNotesNow'],editJobPlan:['saveItemNote']};
   function _guard(name,silent,perms){
     const f=window[name];if(typeof f!=='function'||f._rlGuarded)return;
     const g=function(){const miss=perms.find(k=>!C(k));if(miss){_viewOnly(silent,miss);return;}return f.apply(this,arguments);};
     g._rlGuarded=true;window[name]=g;
   }
   Object.entries(GUARD).forEach(([perms,names])=>names.split(/\s+/).forEach(n=>_guard(n,false,perms.split(' '))));
-  SILENT.forEach(n=>_guard(n,true,['editJobs']));
+  Object.entries(SILENT).forEach(([k,names])=>names.forEach(n=>_guard(n,true,[k])));
   // Item menu: members may still add a to-do for an item, nothing else
-  if(typeof ctxDo==='function'){const _cd=ctxDo;window.ctxDo=function(a){if(M()&&a!=='todo'){_viewOnly();return;}return _cd.apply(this,arguments);};}
+  if(typeof ctxDo==='function'){const _cd=ctxDo;window.ctxDo=function(a){if(!C('editJobPlan')&&a!=='todo'){_viewOnly(false,'editJobPlan');return;}return _cd.apply(this,arguments);};}
   if(typeof _fe!=='undefined'&&_fe&&typeof _fe.itemsCSV==='function'){const _ic=_fe.itemsCSV;_fe.itemsCSV=function(){if(!C('export')){_viewOnly(false,'export');return;}return _ic.apply(this,arguments);};}
   if(typeof openStarredItem==='function'){const _os=openStarredItem;window.openStarredItem=function(type){
     const need=type==='job'?'viewJobs':type==='client'?'contacts':'viewFinancials';
@@ -25630,7 +25645,7 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
     const r=_navOrig.apply(this,arguments);
     try{_scrub();}catch(e){}
     if(v==='jobs')try{if(typeof _jobsTab!=='undefined'&&tabLocked(_jobsTab))switchJobsTab('jobs');}catch(e){}
-    if(v==='jobs'&&M()){try{
+    if(v==='jobs'&&!C('createJobs')){try{
       const btn=document.getElementById('jobs-primary-btn');if(btn)btn.style.display=(typeof _jobsTab!=='undefined'&&_jobsTab==='time')?'':'none';
     }catch(e){}}
     return r;
@@ -25643,7 +25658,7 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
     const r=_sjt.apply(this,arguments);
     try{
       const btn=document.getElementById('jobs-primary-btn');
-      if(btn)btn.style.display=M()&&tab!=='time'?'none':'';
+      if(btn)btn.style.display=!C('createJobs')&&tab!=='time'?'none':'';
       // Time: members start on their own entries (they can still pick someone else's hours)
       if(M()&&tab==='time'&&!_timeMine){
         const sel=document.getElementById('tf-person');
@@ -25727,9 +25742,9 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
 
   // ── 5. ⌘K: no quotes, invoices, clients, new jobs or admin areas ───────────────────────
   const GS_CAT={Invoices:['viewFinancials'],Quotes:['viewFinancials'],Clients:['contacts'],Jobs:['viewJobs']};
-  const GS_ACT=[[/^new job/i,['editJobs']],[/^(new quote|add expense)/i,['editJobs','viewFinancials']],[/^add client/i,['contacts']],
+  const GS_ACT=[[/^new job/i,['createJobs']],[/^(new quote|add expense)/i,['editJobPlan','viewFinancials']],[/^add client/i,['contacts']],
     [/^(expenses and purchase orders|quotes|invoices)/i,['viewFinancials']],[/^clients/i,['contacts']],[/^reporting/i,['reporting']],
-    [/^schedule/i,['team']],[/^manage teams/i,['team']],[/^(pause |resume )/i,['editJobs']]];
+    [/^schedule/i,['team']],[/^manage teams/i,['team']],[/^(pause |resume )/i,['jobStatus']]];
   const all_=ks=>ks.every(C);
   const gsOk=x=>{
     if(GS_CAT[x.cat]&&!all_(GS_CAT[x.cat]))return false;
@@ -25751,7 +25766,7 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
   const _ss=window._showShortcuts;
   window._showShortcuts=function(){
     const r=_ss.apply(this,arguments);
-    try{document.querySelectorAll('#kb-modal .modal-bd > div').forEach(row=>{const k=row.querySelector('kbd')?.textContent.trim();if((k==='J'&&M())||(/^(Q|E)$/.test(k||'')&&(M()||NOFIN())))row.remove();});}catch(e){}
+    try{document.querySelectorAll('#kb-modal .modal-bd > div').forEach(row=>{const k=row.querySelector('kbd')?.textContent.trim();if((k==='J'&&!C('createJobs'))||(/^(Q|E)$/.test(k||'')&&(!C('editJobPlan')||NOFIN())))row.remove();});}catch(e){}
     return r;
   };
 
@@ -25760,21 +25775,22 @@ body.cc-no-editjobs #view-detail .item-note-inp[readonly]{background:transparent
   window.openJobDetail=function(){
     if(!C('viewJobs')){_rlShowLocked('Jobs');return;}
     const r=_ojd.apply(this,arguments);
-    if(M())try{_detailReadOnly();}catch(e){console.warn('roles detail',e);}
+    if(M()||!C('editJobDetails'))try{_detailReadOnly();}catch(e){console.warn('roles detail',e);}
     return r;
   };
   function _detailReadOnly(){
     const meta=document.getElementById('d-meta-line');
-    if(meta&&!meta.querySelector('.rl-viewonly'))meta.insertAdjacentHTML('beforeend','<span class="rl-viewonly" title="You can view this job and log time. Editing jobs needs the Edit jobs permission."><i class="ti ti-eye"></i>View only</span>');
+    if(M()&&meta&&!meta.querySelector('.rl-viewonly'))meta.insertAdjacentHTML('beforeend','<span class="rl-viewonly" title="You can view this job and log time. Editing jobs needs the Edit jobs permission."><i class="ti ti-eye"></i>View only</span>');
     const t=document.getElementById('d-title-text');if(t){t.onclick=null;t.style.cursor='';t.title='';}
     const notes=document.getElementById('job-notes-inp');
     if(notes){notes.readOnly=true;notes.tabIndex=-1;const row=document.getElementById('job-notes-row');if(row&&!notes.value.trim())row.style.display='none';}
     _scrub();
   }
-  // Drag in the plan, timeline and job lists does nothing for members
+  // Drag in the plan and timeline needs editJobPlan; in the job lists, any job permission
   ['dragstart','drop'].forEach(type=>document.addEventListener(type,e=>{
-    if(!M())return;
-    if(e.target&&e.target.closest&&e.target.closest('#view-detail,#view-jobs')){e.preventDefault();e.stopPropagation();}
+    if(!e.target||!e.target.closest)return;
+    const sel=M()?'#view-detail,#view-jobs':C('editJobPlan')?null:'#view-detail';
+    if(sel&&e.target.closest(sel)){e.preventDefault();e.stopPropagation();}
   },true));
 
   // ── 7. Money and edit controls, scrubbed after every render ────────────────────────────
@@ -26912,9 +26928,9 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
 //   Status changes on Streamtime phases/items are kept in j._planStatus (via _keepJobEdits →
 //   j._native) and re-applied when the job opens, so they survive a reload or re-sync.
 (function(){
-  const admin=()=>{try{return _canEdit();}catch(e){return false;}};
+  const admin=()=>{try{return can('jobStatus');}catch(e){return false;}}; // everything here is status
   const money=()=>{try{return _showMoney();}catch(e){return false;}};
-  const viewOnly=()=>{try{toast('View only. Ask an admin to make changes.','info');}catch(e){}};
+  const viewOnly=()=>{try{toast('Changing status needs the “Job status” permission.','info');}catch(e){}};
   const curJob=()=>jobs.find(x=>x.id===activeJobId);
   const fmtM=m=>{m=Math.round(m||0);if(m<=0)return'0h';const h=Math.floor(m/60),r=m%60;return h?`${h}h${r?r+'m':''}`:r+'m';};
   const $=n=>'$'+Math.round(n||0).toLocaleString();
@@ -26964,7 +26980,7 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
   // ── Job status control (status row) ─────────────────────────────────────────────────────
   function _statusCtl(j){
     const cur=jobState(j),can=admin();
-    const btn=(v,icon)=>`<button type="button" role="radio" data-v="${v}" aria-checked="${cur===v}" ${can?`onclick="fb2SetJobStatus('${v}')"`:'disabled'} title="${can?'Set job to '+ST[v][0]:'Job is '+ST[v][0]+'. Changing it needs the Edit jobs permission.'}"><i class="ti ${icon}"></i>${ST[v][0]}</button>`;
+    const btn=(v,icon)=>`<button type="button" role="radio" data-v="${v}" aria-checked="${cur===v}" ${can?`onclick="fb2SetJobStatus('${v}')"`:'disabled'} title="${can?'Set job to '+ST[v][0]:'Job is '+ST[v][0]+'. Changing it needs the Job status permission.'}"><i class="ti ${icon}"></i>${ST[v][0]}</button>`;
     return`<span class="fb2-jst" role="radiogroup" aria-label="Job status">${btn('inplay','ti-player-play')}${btn('paused','ti-player-pause')}${btn('complete','ti-circle-check')}</span>`;
   }
   window.fb2SetJobStatus=async function(v){
@@ -28432,11 +28448,12 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   // Same groups, keys and order as lib/perms.js PERM_GROUPS (/api/me sends them as permGroups).
   const GROUPS=[
     {key:'essentials',label:'Essentials',perms:[['todo','To Do','Their own To Do and time'],['viewTeamTodo','View team To Do','See other people’s weeks'],['viewJobs','View jobs','Jobs list and job pages, read only'],['checkin','Weekly check-in','Submit the weekly check-in']]},
-    {key:'plan',label:'Plan & Manage',perms:[['editTeamTodo','Edit team To Do','Add, move and edit other people’s tasks'],['viewFinancials','View financials','Values, budgets, expenses, quotes, invoices'],['editJobs','Edit jobs','Create, edit and archive jobs; status; labels'],['team','Team & Schedule','Team page and Schedule'],['viewCheckinSummary','Check-in summary','The team happiness report']]},
+    {key:'plan',label:'Plan & Manage',perms:[['editTeamTodo','Edit team To Do','Add, move and edit other people’s tasks'],['viewFinancials','View financials','Values, budgets, expenses, quotes, invoices'],['editJobs','Edit jobs','All of the job permissions below'],['createJobs','Create jobs','New and duplicate jobs; job templates','editJobs'],['editJobDetails','Job details','Name, client, contacts, lead, dates, PO, billable, notes','editJobs'],['editJobPlan','Job plan','Phases, items, hours, rates, team on items, milestones','editJobs'],['jobStatus','Job status','In play / Paused / Complete for jobs, phases and items','editJobs'],['jobLabels','Job labels','Add and remove labels on jobs','editJobs'],['archiveJobs','Archive jobs','Archive and delete jobs; bulk actions','editJobs'],['team','Team & Schedule','Team page and Schedule'],['viewCheckinSummary','Check-in summary','The team happiness report']]},
     {key:'admin',label:'Admin',perms:[['company','Company settings','Workspace sync and company setup'],['userPermissions','User permissions','Approve access requests and set permissions'],['masterSettings','Master settings','Rates, labels and task types'],['contacts','Clients & contacts','Clients and their contacts'],['reporting','Reporting','The Reporting screen']]},
     {key:'finances',label:'Finances',perms:[['accountSettings','Account settings','Data connections and backups'],['teamCostRates','Team cost rates','See and change cost rates'],['export','Export','CSV and print exports']]},
-  ].map(g=>({key:g.key,label:g.label,perms:g.perms.map(([key,label,hint])=>({key,label,hint}))}));
-  const groups=()=>Array.isArray(window._ccPermGroups)&&window._ccPermGroups.length===4?window._ccPermGroups:GROUPS;
+  ].map(g=>({key:g.key,label:g.label,perms:g.perms.map(([key,label,hint,parent])=>({key,label,hint,parent}))}));
+  // The server's labels when they know the split job permissions (an older server: ours)
+  const groups=()=>Array.isArray(window._ccPermGroups)&&window._ccPermGroups.length===4&&window._ccPermGroups.some(g=>(g.perms||[]).some(p=>p.parent))?window._ccPermGroups:GROUPS;
   const LABEL={};GROUPS.forEach(g=>g.perms.forEach(p=>LABEL[p.key]=p.label));
   window._ccPermLabel=k=>LABEL[k]||k;
   const effPerms=u=>{
@@ -28447,9 +28464,10 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   };
   const isAll=p=>CC_PERM_KEYS.every(k=>p[k]);
   const isEss=p=>CC_PERM_KEYS.every(k=>!!p[k]===CC_ESSENTIALS.includes(k));
-  const summary=p=>isAll(p)?'All':isEss(p)?'Essentials':`${CC_PERM_KEYS.filter(k=>p[k]).length} of ${CC_PERM_KEYS.length}`;
+  const COUNTED=CC_PERM_KEYS.filter(k=>k!=='editJobs');
+  const summary=p=>isAll(p)?'All':isEss(p)?'Essentials':`${COUNTED.filter(k=>p[k]).length} of ${COUNTED.length}`;
   window._pmCountLabel=u=>summary(effPerms(u));
-  window._ccPermSummary=()=>{const p=_ccMyPerms();return isAll(p)?'Every permission':isEss(p)?'Essentials (To Do, jobs, check-in)':`Permissions: ${CC_PERM_KEYS.filter(k=>p[k]).map(k=>LABEL[k]).join(', ')}`;};
+  window._ccPermSummary=()=>{const p=_ccMyPerms();return isAll(p)?'Every permission':isEss(p)?'Essentials (To Do, jobs, check-in)':`Permissions: ${COUNTED.filter(k=>p[k]&&!(p.editJobs&&CC_JOB_PERMS.includes(k))).map(k=>LABEL[k]).join(', ')}`;};
 
   // ── 1. The Permissions panel ─────────────────────────────────────────────────────────────
   // Local preview (no sign-in): a demo list from the team, saved to this tab only.
@@ -28471,9 +28489,12 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     const cur=effPerms(u);
     document.getElementById('pm-modal')?.remove();
     const m=document.createElement('div');m.className='modal-bg on';m.id='pm-modal';
+    const subOf=new Set(groups().flatMap(g=>g.perms.filter(p=>p.parent).map(p=>p.parent)));
     const col=g=>`<div class="pm-col" data-g="${E(g.key)}">
         <label class="pm-ck pm-head${owner?' is-locked':''}"><input type="checkbox" data-group="${E(g.key)}"${owner?' disabled':''}><span>${E(g.label)}</span></label>
-        ${g.perms.map(p=>{const locked=owner||p.key==='todo';return`<label class="pm-ck${locked?' is-locked':''}"><input type="checkbox" data-perm="${E(p.key)}"${cur[p.key]?' checked':''}${locked?' disabled':''}><span>${E(p.label)}<small>${E(p.hint||'')}${p.key==='todo'?' · always on':''}</small></span></label>`;}).join('')}
+        ${g.perms.map(p=>{const locked=owner||p.key==='todo';
+          if(subOf.has(p.key))return`<label class="pm-ck pm-subhead${locked?' is-locked':''}"><input type="checkbox" data-sub="${E(p.key)}"${cur[p.key]?' checked':''}${locked?' disabled':''}><span>${E(p.label)}<small>${E(p.hint||'')}</small></span></label>`;
+          return`<label class="pm-ck${p.parent?' pm-sub':''}${locked?' is-locked':''}"${p.parent?` data-parent="${E(p.parent)}"`:''}><input type="checkbox" data-perm="${E(p.key)}"${cur[p.key]?' checked':''}${locked?' disabled':''}><span>${E(p.label)}<small>${E(p.hint||'')}${p.key==='todo'?' · always on':''}</small></span></label>`;}).join('')}
       </div>`;
     m.innerHTML=`<div class="modal pm-modal" role="dialog" aria-modal="true" aria-labelledby="pm-t">
       <div class="modal-hd"><span class="modal-hd-title" id="pm-t">Permissions</span><button class="modal-x" data-x aria-label="Close"><i class="ti ti-x"></i></button></div>
@@ -28493,7 +28514,8 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     m.addEventListener('click',e=>{if(e.target===m)close();});
     m.querySelectorAll('[data-x]').forEach(b=>b.addEventListener('click',close));
     const boxes=()=>[...m.querySelectorAll('input[data-perm]')];
-    const read=()=>{const o={};boxes().forEach(b=>o[b.dataset.perm]=b.checked);o.todo=true;return o;};
+    const read=()=>{const o={};boxes().forEach(b=>o[b.dataset.perm]=b.checked);o.todo=true;
+      m.querySelectorAll('input[data-sub]').forEach(h=>{o[h.dataset.sub]=[...m.querySelectorAll(`[data-parent="${h.dataset.sub}"] input[data-perm]`)].every(b=>b.checked);});return o;};
     const warn=m.querySelector('.pm-warn');
     function sync(){
       m.querySelectorAll('.pm-col').forEach(c=>{
@@ -28503,14 +28525,20 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
         head.setAttribute('aria-checked',head.indeterminate?'mixed':String(head.checked));
         c.classList.toggle('is-on',n>0);
       });
+      m.querySelectorAll('input[data-sub]').forEach(h=>{
+        const items=[...m.querySelectorAll(`[data-parent="${h.dataset.sub}"] input[data-perm]`)],n=items.filter(b=>b.checked).length;
+        h.checked=n===items.length;h.indeterminate=n>0&&n<items.length;
+        h.setAttribute('aria-checked',h.indeterminate?'mixed':String(h.checked));
+      });
       const p=read();
       const msg=isMe&&cur.userPermissions&&!p.userPermissions?'You are removing your own User permissions: you won’t be able to open Settings → Access after saving. The server refuses this if nobody else could.'
-        :!p.viewJobs&&(p.editJobs||p.viewFinancials)?'Edit jobs and View financials work on job pages, which also need View jobs.':'';
+        :!p.viewJobs&&(CC_JOB_PERMS.some(k=>p[k])||p.viewFinancials)?'The job permissions and View financials work on job pages, which also need View jobs.':'';
       warn.textContent=msg;warn.hidden=!msg;
     }
     m.addEventListener('change',e=>{
       const t=e.target;
       if(t.dataset.group){const c=t.closest('.pm-col');c.querySelectorAll('input[data-perm]:not(:disabled)').forEach(b=>b.checked=t.checked);}
+      if(t.dataset.sub)m.querySelectorAll(`[data-parent="${t.dataset.sub}"] input[data-perm]:not(:disabled)`).forEach(b=>b.checked=t.checked);
       sync();
     });
     m.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{
@@ -28985,11 +29013,11 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
 // adding to; activity should say who did what, with more detail.
 // 1. Job contacts: a job holds several of its client's contacts (j.contacts, one primary). The old
 //    single field j.contact is kept as the primary's name, so everything that read it still works.
-//    Shown in the job header with copy-email; editing needs editJobs. Kept via _keepJobEdits.
+//    Shown in the job header with copy-email; editing needs editJobDetails. Kept via _keepJobEdits.
 // 2. Client rates: a client can carry its own $/h per item type (client.rates) and/or a named rate
 //    card (client.rateCard, from feat-c2's cc_rate_cards). New plan items on that client's jobs are
 //    priced: client rate → client's card → library default → $150. A job's own rate card (Job
-//    settings) still applies on top, as before. Seeing needs viewFinancials; setting also editJobs.
+//    settings) still applies on top, as before. Seeing needs viewFinancials; setting also editJobPlan.
 // 3. Item type library (Settings → Job items, masterSettings): add, rename, archive/restore and
 //    reorder item types, each with a default rate. LINE_ITEMS stays the active list every picker
 //    reads; rates and archived types live in cc_item_types (this browser).
@@ -29000,13 +29028,13 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
 // All of it is saved in this browser only (localStorage overlays), like the rest of platform edits.
 (function(){
   const C=k=>{try{return can(k);}catch(e){return true;}};
-  const canEdit=()=>C('editJobs');
+  const canEdit=(k)=>C(k||'editJobDetails'); // contacts and the activity composer = job details
   const fin=()=>C('viewFinancials');
   const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
   const money=n=>'$'+Math.round(n||0).toLocaleString();
   const curJob=()=>jobs.find(x=>x.id===activeJobId);
   const clientOf=j=>j&&j.company?clientsData.find(c=>c.name===j.company)||null:null;
-  const viewOnly=perm=>{try{toast(perm&&perm!=='editJobs'?`That needs the “${_ccPermLabel(perm)}” permission.`:'View only. Ask someone who manages permissions to make changes.','info');}catch(e){}};
+  const viewOnly=perm=>{try{toast(perm?`That needs the “${_ccPermLabel(perm)}” permission.`:'View only. Ask someone who manages permissions to make changes.','info');}catch(e){}};
   const myName=()=>{
     try{if(AUTH&&AUTH.name&&MY_PERSON===(AUTH.personKey||_authGuestKey()))return AUTH.name;}catch(e){}
     return people[MY_PERSON]?.name||(typeof AUTH!=='undefined'&&AUTH&&AUTH.email)||'Someone';
@@ -29099,7 +29127,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     const p=document.getElementById('jp-pop');
     p.querySelector('[data-jp-copy]')?.addEventListener('click',e=>{const b=e.currentTarget;try{window._fb2Copy?window._fb2Copy(b.dataset.jpCopy,b,'email'):navigator.clipboard.writeText(b.dataset.jpCopy);}catch(err){}});
     p.querySelectorAll('[data-jp-act]').forEach(b=>b.addEventListener('click',()=>{
-      if(!canEdit()){viewOnly();return;}
+      if(!canEdit()){viewOnly('editJobDetails');return;}
       const l=jobContacts(j);const t=l[i];if(!t)return;
       if(b.dataset.jpAct==='primary'){l.forEach(y=>y.primary=y===t);saveContacts(j,l);logActivity(j.id,MY_PERSON,'contact_primary',`Made <strong>${esc(t.name||t.email)}</strong> the primary contact`);}
       else{l.splice(i,1);saveContacts(j,l);logActivity(j.id,MY_PERSON,'contact_remove',`Removed contact <strong>${esc(t.name||t.email)}</strong>`);}
@@ -29107,7 +29135,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     }));
   }
   function addPop(btn){
-    const j=curJob();if(!j)return;if(!canEdit()){viewOnly();return;}
+    const j=curJob();if(!j)return;if(!canEdit()){viewOnly('editJobDetails');return;}
     const c=clientOf(j);const have=jobContacts(j);
     const keys=new Set(have.map(x=>x.key)),mails=new Set(have.map(x=>lc(x.email)).filter(Boolean)),names=new Set(have.map(x=>lc(x.name)));
     const avail=clientContacts(c).filter(x=>!keys.has(x.key)&&!(x.email&&mails.has(lc(x.email)))&&!names.has(lc(x.name)));
@@ -29293,13 +29321,13 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   window.saveItem=saveItem=function(){
     try{
       const n=document.getElementById('ni-n'),rt=document.getElementById('ni-r');const j=curJob();
-      if(n&&rt&&j&&canEdit()&&(!rt.value.trim()||(rt.dataset.jpRate&&!rt.dataset.jpTouched))){const x=rateFor(j,n.value.trim());if(x.rate>0)rt.value='$'+x.rate;}
+      if(n&&rt&&j&&canEdit('editJobPlan')&&(!rt.value.trim()||(rt.dataset.jpRate&&!rt.dataset.jpTouched))){const x=rateFor(j,n.value.trim());if(x.rate>0)rt.value='$'+x.rate;}
     }catch(e){}
     return _si.apply(this,arguments);
   };
   function clientRatesHTML(c){
     if(!fin())return'';
-    const ed=canEdit()&&fin();const l=lib();
+    const ed=canEdit('editJobPlan')&&fin();const l=lib();
     let cards=[];try{cards=_c2Cards();}catch(e){}
     const card=c.rateCard?cards.find(x=>x.id===c.rateCard):null;
     const types=[...new Set([...LINE_ITEMS,...Object.keys(c.rates||{})])];
@@ -29319,7 +29347,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   document.addEventListener('change',e=>{
     const inp=e.target.closest?.('#jp-crate [data-jp-crate], #jp-crate-card');if(!inp)return;
     const c=clientsData.find(x=>x.id===_activeClientId);if(!c)return;
-    if(!canEdit()||!fin()){viewOnly(!fin()?'viewFinancials':'editJobs');return;}
+    if(!canEdit('editJobPlan')||!fin()){viewOnly(!fin()?'viewFinancials':'editJobPlan');return;}
     if(inp.id==='jp-crate-card'){c.rateCard=inp.value||null;saveClientsData();toast(c.rateCard?'Rate card set for this client':'Rate card removed','success');refreshClientRates(c);return;}
     const t=inp.dataset.jpCrate,v=num(inp.value);
     c.rates=c.rates||{};if(v>0)c.rates[t]=Math.round(v);else delete c.rates[t];
@@ -31392,7 +31420,7 @@ document.addEventListener('keydown',e=>{
     openCreateJob();
     const n=document.getElementById('nj-name');if(n){n.value=name;n.dispatchEvent(new Event('input',{bubbles:true}));}
   }
-  const canJobs=()=>{try{return can('editJobs');}catch(e){return false;}};
+  const canJobs=()=>{try{return can('createJobs');}catch(e){return false;}};
   // Boards that take a plain card: custom boards (not the studio pipeline) with a list that isn't fed live
   function cardBoards(){
     return(typeof boardsList!=='undefined'?boardsList:[]).filter(b=>b&&b.type==='custom'&&!b.studio&&!b.archived&&!b.removedAt&&!b.deleted&&(b.columns||[]).some(c=>c&&!c.live));
@@ -31842,6 +31870,180 @@ input[type=date]:not([data-native])::-webkit-calendar-picker-indicator{cursor:po
   document.addEventListener('input',e=>{if(isOpen()&&e.target===inp){const d=parse(inp.value);if(d)ym={y:d.getFullYear(),m:d.getMonth()};render();place();}},true);
   document.addEventListener('scroll',e=>{if(!isOpen())return;if(e.target&&e.target.nodeType===1&&pop.contains(e.target))return;if(!inp.isConnected)close();else place();},true);
   window.addEventListener('resize',()=>{if(isOpen())place();});
+})();
+</script>
+<style id="pm2-style">
+/* ═══ pm2: split job permissions (panel sub-group) · To Do card details order ═══════════════ */
+.pm-ck.pm-subhead{margin-top:2px;}
+.pm-ck.pm-sub{padding-left:30px;}
+.pm-ck.pm-sub small{font-size:11px;}
+/* Task cards: rows follow View settings → Card details (see #pm2-script) */
+.task-card .tc-meta.pm2-before{margin-top:0!important;margin-bottom:4px;}
+.task-card .tc-meta .tc-hrs{margin-top:0!important;flex-shrink:0;}
+.task-card .tc-meta .tc-job{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.task-card .tc-meta .tc-item-tag:has(+ .tc-sep){flex:0 1 auto;} /* only the last piece stretches */
+</style>
+<script id="pm2-script">
+// ═══ pm2 (Nov 2026) ═══════════════════════════════════════════════════════════════════════════
+// 1. Edit jobs is split into createJobs / editJobDetails / editJobPlan / jobStatus / jobLabels /
+//    archiveJobs (lib/perms.js JOB_PERMS; editJobs = all six). Most gates are re-pointed where
+//    they live (#roles-r10-script GUARD, fb2, jp, CSS); the two menus that mix them are here:
+//    · the job ⋯ menu: Duplicate / templates need createJobs, Archive / Delete need archiveJobs
+//    · the phase ⋯ menu: Pause / Complete need jobStatus (or the plan), the rest editJobPlan
+// 2. To Do "Card details" (View settings): the order and on/off now shape every task card.
+//    The list is reading order. "Title and notes" is the title line (on: the note is the title and
+//    the note line shows at the foot of the card; off: the item / job name). Job name, Item name and Hours run in that
+//    order in the detail rows; pieces before the title sit above it. Hours right after the title
+//    is the pill beside the title (the default); anywhere else it sits inline in its place.
+//    Applied to the Week cards, the Calendar blocks (title, hours, job lines) and the Today
+//    focus rows (title text, job and item order; hours column on/off). The Schedule and the
+//    Parking space keep their own layouts (they never read these settings).
+(function(){
+  const C=k=>{try{return can(k);}catch(e){return true;}};
+  const toastPerm=k=>{try{toast(`That needs the “${_ccPermLabel(k)}” permission. Ask someone who manages permissions.`,'info');}catch(e){}};
+
+  // ── 1. Mixed job menus ──────────────────────────────────────────────────────────────────
+  if(typeof showJobDotMenu==='function'){
+    const _dm=showJobDotMenu;
+    window.showJobDotMenu=showJobDotMenu=function(e){
+      if(!C('createJobs')&&!C('archiveJobs')){toastPerm('createJobs');return;}
+      const r=_dm.apply(this,arguments);
+      try{
+        const menu=document.querySelector('.job-dot-menu');
+        if(menu&&!C('createJobs'))menu.querySelectorAll('[onclick*="duplicateJob"],.cc-tpl-mi').forEach(x=>x.remove());
+        if(menu&&!C('archiveJobs')){menu.querySelectorAll('[onclick*="archiveJob"],[onclick*="deleteJobConfirm"]').forEach(x=>x.remove());
+          const last=menu.lastElementChild;if(last&&!last.classList.contains('tcm-item'))last.remove();}
+      }catch(x){}
+      return r;
+    };
+  }
+  if(typeof pctxDo==='function'){
+    const _pd=pctxDo;
+    window.pctxDo=pctxDo=function(a){
+      const need=(a==='complete'||a==='pause')&&C('jobStatus')?'jobStatus':'editJobPlan';
+      if(!C(need)){try{document.getElementById('pctx')?.classList.remove('on');}catch(x){}toastPerm(need);return;}
+      return _pd.apply(this,arguments);
+    };
+  }
+
+  // ── 2. Card details order ───────────────────────────────────────────────────────────────
+  // Old default order (Hours last, shown as the pill beside the title) → the new default that
+  // draws the same card. Only an untouched order moves; a chosen order is kept.
+  try{
+    if(localStorage.getItem('cc_card_settings_v')!=='2'&&typeof cardSettings!=='undefined'){
+      const keys=cardSettings.map(s=>s.key).join(',');
+      if(keys==='showNote,showJob,showItem,showHours'){
+        const by=Object.fromEntries(cardSettings.map(s=>[s.key,s]));
+        cardSettings.splice(0,cardSettings.length,by.showNote,by.showHours,by.showJob,by.showItem);
+        saveCardSettings();
+      }
+      localStorage.setItem('cc_card_settings_v','2');
+    }
+  }catch(e){}
+  if(typeof VSP_DEFAULTS!=='undefined'){
+    // New default order and a label that says the entry is the title line
+    const by=Object.fromEntries(VSP_DEFAULTS.map(s=>[s.key,s]));
+    if(by.showNote&&by.showHours&&by.showJob&&by.showItem)VSP_DEFAULTS.splice(0,VSP_DEFAULTS.length,by.showNote,by.showHours,by.showJob,by.showItem);
+    if(by.showNote)by.showNote.label='Title and notes';
+    try{cardSettings.forEach(s=>{if(s.key==='showNote')s.label='Title and notes';});}catch(e){}
+  }
+  const KEYS=['showNote','showJob','showItem','showHours'];
+  // The pieces in order, with the title line always present (its switch only changes its text)
+  function seq(){
+    let list=[];try{list=cardSettings.filter(s=>KEYS.includes(s.key));}catch(e){}
+    KEYS.forEach(k=>{if(!list.some(s=>s.key===k))list.push({key:k,on:true});});
+    return list.filter(s=>s.on||s.key==='showNote').map(s=>s.key);
+  }
+  window._pm2CardSeq=seq;
+  const noteOn=()=>{try{return getCS('showNote');}catch(e){return true;}};
+  const sep=()=>{const s=document.createElement('span');s.className='tc-sep';return s;};
+  function orderCard(card){
+    if(!card||!card.querySelector)return;
+    const top=card.querySelector(':scope > .tc-top');if(!top)return;
+    const hrs=card.querySelector('.tc-hrs'),job=card.querySelector('.tc-job'),item=card.querySelector('.tc-item-tag');
+    const note=card.querySelector(':scope > .tc-note'),copy=card.querySelector('.tc-meta .ux-copy');
+    const el={showNote:top,showJob:job,showItem:item,showHours:hrs};
+    const s=seq().filter(k=>el[k]);
+    const ti=s.indexOf('showNote');
+    const pillTop=!!hrs&&s[ti+1]==='showHours';
+    const oldMetas=[...card.querySelectorAll(':scope > .tc-meta')];
+    const rows=[];let cur=null,afterTitle=false;
+    s.forEach(k=>{
+      if(k==='showNote'){rows.push(top);cur=null;afterTitle=true;return;}
+      if(k==='showHours'&&pillTop){top.appendChild(hrs);return;}
+      if(!cur){cur=document.createElement('div');cur.className='tc-meta'+(afterTitle?'':' pm2-before');rows.push(cur);}
+      if(cur.children.length)cur.appendChild(sep());
+      cur.appendChild(el[k]);
+      if(k==='showJob'&&copy)cur._pm2Copy=true;
+    });
+    if(note)rows.push(note); // the note line (Title and notes on) closes the card, as before
+    if(copy){const host=rows.find(r=>r._pm2Copy)||null;if(host)host.appendChild(copy);else copy.remove();}
+    oldMetas.forEach(m=>m.remove());
+    // Rows first, in order; anything else the card carries (resize badge, tags) stays after
+    rows.forEach(r=>{delete r._pm2Copy;});
+    card.prepend(...rows);
+    card.classList.toggle('pm2-meta-first',rows[0]!==top);
+  }
+  window._pm2OrderCard=orderCard;
+  function wrapCard(){
+    const oc=window.createTaskCard;if(typeof oc!=='function'||oc._pm2)return;
+    const w=function(t,day,isDone){const card=oc.apply(this,arguments);try{orderCard(card);}catch(e){console.warn('pm2 card',e);}return card;};
+    w._pm2=1;w._ux=oc._ux;window.createTaskCard=createTaskCard=w;
+  }
+  wrapCard();
+  // A later wrapper (the ux hook) may wrap ours, which is fine; if one replaced it, wrap again
+  document.addEventListener('DOMContentLoaded',wrapCard);
+
+  // Calendar blocks: title / hours / job lines in order, each on or off
+  function orderCal(){
+    const keyOf={'ctb-title':'showNote','ctb-hrs':'showHours','ctb-job':'showJob'};
+    const s=seq(),on=k=>s.includes(k);
+    document.querySelectorAll('#view-todo .cal-task-block').forEach(b=>{
+      const parts=[...b.children].filter(c=>[...c.classList].some(x=>keyOf[x]));
+      if(!parts.length)return;
+      const k=c=>keyOf[[...c.classList].find(x=>keyOf[x])];
+      parts.forEach(c=>{if(k(c)!=='showNote'&&!on(k(c)))c.remove();});
+      const t=(window._calTaskMap||{})[b.dataset.taskId];
+      const title=b.querySelector('.ctb-title');
+      if(t&&title&&!noteOn()&&!title.dataset.pm2){
+        const txt=t.item||t.titleNoNote||'';
+        if(txt&&title.firstChild&&title.firstChild.nodeType===3){title.firstChild.textContent=txt;title.dataset.pm2='1';}
+      }
+      const keep=parts.filter(c=>c.isConnected).sort((a,b2)=>s.indexOf(k(a))-s.indexOf(k(b2)));
+      const anchor=b.querySelector('.ctb-resize');
+      keep.forEach(c=>b.insertBefore(c,anchor));
+    });
+  }
+  if(typeof window.renderTodoCalendar==='function'){
+    const _rc=window.renderTodoCalendar;
+    window.renderTodoCalendar=renderTodoCalendar=function(){const r=_rc.apply(this,arguments);try{orderCal();}catch(e){console.warn('pm2 cal',e);}return r;};
+  }
+  // Today focus rows: title text, job and item in order, hours column on or off
+  function orderFocus(){
+    const s=seq(),on=k=>s.includes(k);
+    const dow=(new Date().getDay()+6)%7,day=dow+1;
+    let tasks=[];try{tasks=getWeekData(currentPerson,0)[day]||[];}catch(e){}
+    document.querySelectorAll('#day-cols .r5f-row').forEach(row=>{
+      const m=(row.getAttribute('onclick')||'').match(/x\.id==='([^']+)'/);
+      const t=m?tasks.find(x=>String(x.id)===m[1].replace(/\\'/g,"'")):null;
+      const title=row.querySelector('.fli-title');
+      if(t&&title&&!noteOn()){const txt=t.item||t.titleNoNote||'';if(txt)title.textContent=txt;}
+      const meta=row.querySelector('.r5f-meta');
+      if(meta){
+        const job=meta.querySelector(':scope > span > .ti-briefcase')?.parentNode,item=meta.querySelector(':scope > span > .ti-list-details')?.parentNode;
+        if(job&&!on('showJob'))job.remove();
+        if(item&&!on('showItem'))item.remove();
+        if(job&&item&&job.isConnected&&item.isConnected&&s.indexOf('showItem')<s.indexOf('showJob'))meta.insertBefore(item,job);
+        if(!meta.children.length)meta.remove();
+      }
+      const h=row.querySelector('.r5f-hrs');if(h&&!on('showHours'))h.textContent='';
+    });
+  }
+  if(typeof window.renderFocusToday==='function'){
+    const _rf=window.renderFocusToday;
+    window.renderFocusToday=renderFocusToday=function(){const r=_rf.apply(this,arguments);try{orderFocus();}catch(e){console.warn('pm2 focus',e);}return r;};
+  }
+  // (vspToggle and the reorder drop call renderTodo(), which draws Week, Calendar or Today.)
 })();
 </script>
 </body>

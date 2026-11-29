@@ -14,7 +14,10 @@ import { handle as meHandle } from '../api/me.js';
 import { handle as dataHandle } from '../api/data/[file].js';
 import { handle as happyHandle } from '../api/happiness.js';
 import { handle as boardsHandle } from '../api/boards.js';
+import { requireUser } from '../lib/guard.js';
 import { mockGitHub } from './mock_github.mjs';
+import fs from 'node:fs';
+import vm from 'node:vm';
 
 const SECRET = 'x'.repeat(64);
 const KEYHEX = 'd4'.repeat(32);
@@ -32,8 +35,8 @@ const on = (...keys) => Object.fromEntries(P.PERM_KEYS.map((k) => [k, keys.inclu
 
 // ── 1. derivation ───────────────────────────────────────────────────────────────────────────
 console.log('derivation');
-await t('17 permissions in four groups; todo is always on', async () => {
-  assert.equal(P.PERM_KEYS.length, 17);
+await t('23 permissions in four groups; todo is always on', async () => {
+  assert.equal(P.PERM_KEYS.length, 23);
   assert.deepEqual(P.PERM_GROUPS.map((g) => g.label), ['Essentials', 'Plan & Manage', 'Admin', 'Finances']);
   assert.deepEqual(P.ESSENTIALS, ['todo', 'viewTeamTodo', 'viewJobs', 'checkin']);
 });
@@ -72,6 +75,72 @@ await t('redaction cuts money and cost fields, keeps ids, dates, minutes and nam
   assert.deepEqual(c, { id: 5, firstName: 'A', billableRate: 180, hoursWorkedMonday: 8, rateCardId: 4 });
   const cfg = P.redactValue({ people: { st_1: { name: 'A', rate: 120, days: [1, 2] } } }, { money: false, cost: true });
   assert.deepEqual(cfg, { people: { st_1: { name: 'A', days: [1, 2] } } }, 'people[].rate is a cost rate');
+});
+
+// ── 1b. Edit jobs split into six job permissions (editJobs = their group) ──────────────────
+console.log('job permissions');
+const base0 = () => ({ users: [{ email: 'owner@cc.test', pw: 'h0' }, { email: 'boss@cc.test', pw: 'h1', admin: true }, { email: 'ann@cc.test', pw: 'h2' }], requests: [] });
+const JOB = ['createJobs', 'editJobDetails', 'editJobPlan', 'jobStatus', 'jobLabels', 'archiveJobs'];
+await t('the six job permissions sit under Edit jobs in Plan & Manage; bitmask order keeps the old 17 first', async () => {
+  assert.deepEqual(P.JOB_PERMS, JOB);
+  const plan = P.PERM_GROUPS.find((g) => g.key === 'plan');
+  assert.deepEqual(plan.perms.filter((p) => p[3] === 'editJobs').map((p) => p[0]), JOB);
+  assert.ok(plan.perms.some((p) => p[0] === 'editJobs' && !p[3]));
+  assert.deepEqual(P.PERM_KEYS.slice(17), JOB, 'new keys appended, so an older cc_who mask still decodes');
+  assert.equal(P.PERM_KEYS.indexOf('editJobs'), 6);
+  assert.equal(P.PERM_KEYS.indexOf('export'), 16);
+});
+await t('alias: a stored record with editJobs and none of the six gets all six (derived, not written)', async () => {
+  const rec = { email: 'e@x.y', perms: { todo: true, viewJobs: true, editJobs: true } };
+  const p = P.derivePerms(rec, admins);
+  assert.deepEqual(p, on('todo', 'viewJobs', 'editJobs', ...JOB));
+  assert.deepEqual(rec.perms, { todo: true, viewJobs: true, editJobs: true }, 'the record is not changed');
+  assert.deepEqual(P.derivePerms({ email: 'e@x.y', perms: { viewJobs: true, editJobs: false } }, admins), on('todo', 'viewJobs'));
+});
+await t('old admin records get all six; old members none; owners all', async () => {
+  for (const k of [...JOB, 'editJobs']) {
+    assert.equal(P.derivePerms({ email: 'a@x.y', admin: true }, admins)[k], true, k);
+    assert.equal(P.derivePerms({ email: 'a@x.y' }, admins)[k], false, k);
+    assert.equal(P.derivePerms({ email: 'owner@cc.test', perms: { todo: true } }, admins)[k], true, k);
+  }
+});
+await t('once any of the six is stored they decide; editJobs is true only when all six are', async () => {
+  const some = P.derivePerms({ email: 'a@x.y', perms: { viewJobs: true, editJobs: true, jobStatus: true } }, admins);
+  assert.deepEqual(some, on('todo', 'viewJobs', 'jobStatus'), 'a stale editJobs flag does not grant the rest');
+  const all = P.derivePerms({ email: 'a@x.y', perms: Object.fromEntries(JOB.map((k) => [k, true])) }, admins);
+  assert.equal(all.editJobs, true);
+});
+await t('cleanPerms: new keys accepted; editJobs alone (an older page) expands; editJobs follows the six', async () => {
+  assert.deepEqual(P.cleanPerms({ jobStatus: true, jobLabels: true }), on('todo', 'jobStatus', 'jobLabels'));
+  assert.deepEqual(P.cleanPerms({ editJobs: true }), on('todo', 'editJobs', ...JOB));
+  assert.deepEqual(P.cleanPerms({ editJobs: true, createJobs: false }), on('todo'), 'explicit parts win over the group flag');
+  assert.deepEqual(P.cleanPerms(Object.fromEntries(JOB.map((k) => [k, true]))), on('todo', 'editJobs', ...JOB));
+  assert.throws(() => P.cleanPerms({ editJobStuff: true }), /Unknown permission/);
+  assert.throws(() => P.cleanPerms({ jobStatus: 1 }), /true or false/);
+});
+await t('setPerms with the new keys stores them; admin flag unaffected', async () => {
+  const d = A.applyAccessAction(base0(), { action: 'setPerms', email: 'ann@cc.test', perms: { viewJobs: true, jobStatus: true } }, 'boss@cc.test', admins);
+  assert.deepEqual(d.users[2].perms, on('todo', 'viewJobs', 'jobStatus'));
+  assert.equal(d.users[2].admin, false);
+  const d2 = A.applyAccessAction(base0(), { action: 'setPerms', email: 'ann@cc.test', perms: { viewJobs: true, editJobs: true } }, 'boss@cc.test', admins);
+  assert.deepEqual(d2.users[2].perms, on('todo', 'viewJobs', 'editJobs', ...JOB), 'old key still accepted');
+});
+await t('the page uses the same keys, mask order and alias (index.html _ccPermsOf)', async () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const a = html.indexOf('const CC_PERM_KEYS='), b = html.indexOf('const AUTH=', a);
+  assert.ok(a > 0 && b > a);
+  const ctx = {};
+  vm.runInNewContext(html.slice(a, b).replace(/^const /gm, 'var ') + '\nthis.R={CC_PERM_KEYS,CC_JOB_PERMS,_ccPermsOf,_ccPermsFromMask};', ctx);
+  const R = ctx.R;
+  assert.deepEqual([...R.CC_PERM_KEYS], P.PERM_KEYS);
+  assert.deepEqual([...R.CC_JOB_PERMS], P.JOB_PERMS);
+  const legacyMask = P.permMask({ todo: true, viewJobs: true, editJobs: true }); // a cookie from before the split
+  const fromOld = R._ccPermsFromMask(legacyMask);
+  for (const k of JOB) assert.equal(fromOld[k], true, k);
+  const st = R._ccPermsFromMask(P.permMask(P.cleanPerms({ viewJobs: true, jobStatus: true })));
+  assert.equal(st.jobStatus, true); assert.equal(st.editJobPlan, false); assert.equal(st.editJobs, false);
+  const same = (o) => JSON.stringify(Object.fromEntries(P.PERM_KEYS.map((k) => [k, !!o[k]])));
+  assert.equal(same(R._ccPermsOf(['viewJobs', 'editJobs'])), same(P.cleanPerms({ viewJobs: true, editJobs: true })));
 });
 
 // ── 2. access-list actions ──────────────────────────────────────────────────────────────────
@@ -137,6 +206,8 @@ const users = [
   { email: 'mgr@cc.test', name: 'Mgr', pw: 'scrypt$x$mgrmgrmgrmgrm', perms: { userPermissions: true } },
   { email: 'hap@cc.test', name: 'Hap', pw: 'scrypt$x$haphaphaphaph', perms: { viewCheckinSummary: true } },
   { email: 'old@cc.test', name: 'Old', pw: 'scrypt$x$oldoldoldoldo', admin: true, perms: { viewJobs: true } }, // perms win
+  { email: 'sta@cc.test', name: 'Sta', pw: 'scrypt$x$stastastastas', perms: { viewJobs: true, jobStatus: true } },          // status only
+  { email: 'ej@cc.test', name: 'Ej', pw: 'scrypt$x$ejejejejejejej', perms: { viewJobs: true, editJobs: true } },            // before the split
 ];
 const seed = () => { gh.files.set('auth/access.json.enc', { body: C.encryptJson({ users, requests: [] }, KEY), sha: '"a' + Math.random() + '"' }); S._resetCaches(); };
 seed();
@@ -207,6 +278,32 @@ await t('a session loses access as soon as userPermissions is taken away', async
   const r = await accessHandle(req('/api/access', { method: 'POST', cookie: ck.owner, body: { action: 'setPerms', email: 'mgr@cc.test', perms: { viewJobs: true } } }), O);
   assert.equal(r.status, 200);
   assert.equal((await accessHandle(req('/api/access', { cookie: ck.mgr }), O)).status, 403);
+  seed();
+});
+
+await t('job permissions through /api/me and the guard: status only ≠ plan; editJobs records get all six', async () => {
+  const s = await (await meHandle(req('/api/me', { cookie: ck.sta }), O)).json();
+  assert.deepEqual(s.perms, on('todo', 'viewJobs', 'jobStatus'));
+  const e = await (await meHandle(req('/api/me', { cookie: ck.ej }), O)).json();
+  assert.deepEqual(e.perms, on('todo', 'viewJobs', 'editJobs', ...JOB));
+  assert.equal(stored().users.find((u) => u.email === 'ej@cc.test').perms.jobStatus, undefined, 'derived on read, never written');
+  const gate = async (c, perm) => { const r = await requireUser(req('/api/x', { cookie: ck[c] }), { ...O, perm }); return r.response ? r.response.status : 200; };
+  assert.equal(await gate('sta', 'jobStatus'), 200, 'a member with only jobStatus can change status');
+  for (const k of ['editJobPlan', 'editJobDetails', 'createJobs', 'jobLabels', 'archiveJobs', 'editJobs']) assert.equal(await gate('sta', k), 403, k);
+  for (const k of [...JOB, 'editJobs']) assert.equal(await gate('ej', k), 200, k);
+  assert.equal(await gate('ej', ['editJobPlan', 'viewFinancials']), 403, 'money edits still need viewFinancials');
+  assert.equal(await gate('boss', ['editJobPlan', 'viewFinancials']), 200);
+  const m = await (await meHandle(req('/api/me', { cookie: ck.mgr }), O)).json();
+  const plan = m.permGroups.find((g) => g.key === 'plan');
+  assert.deepEqual(plan.perms.filter((p) => p.parent === 'editJobs').map((p) => p.key), JOB, 'the panel gets the sub-group');
+});
+await t('setPerms through the API with the new keys', async () => {
+  const r = await accessHandle(req('/api/access', { method: 'POST', cookie: ck.mgr, body: { action: 'setPerms', email: 'ann@cc.test', perms: { viewJobs: true, jobStatus: true, jobLabels: true } } }), O);
+  assert.equal(r.status, 200);
+  assert.deepEqual(stored().users.find((u) => u.email === 'ann@cc.test').perms, on('todo', 'viewJobs', 'jobStatus', 'jobLabels'));
+  const me = await (await meHandle(req('/api/me', { cookie: ck.ann }), O)).json();
+  assert.equal(me.perms.jobLabels, true); assert.equal(me.perms.editJobPlan, false);
+  assert.equal((await accessHandle(req('/api/access', { method: 'POST', cookie: ck.mgr, body: { action: 'setPerms', email: 'ann@cc.test', perms: { editJobsPlus: true } } }), O)).status, 400);
   seed();
 });
 
