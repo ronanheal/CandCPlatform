@@ -19,6 +19,7 @@ JOB_SCALARS = (
     "totalLoggedMinutes", "totalPlannedMinutes",
     "totalLoggedTimeExTax", "totalLoggedExpensesExTax",
     "totalIssuedInvoicesExTax", "totalPaidInvoicesExTax", "totalAwaitingPaymentInvoicesExTax",
+    "totalPlannedExpensesExTax",  # expense budget on the Progress tab (Nov 2026)
 )
 ITEM_SCALARS = (
     "id", "name", "description", "sellRate",
@@ -52,11 +53,38 @@ def _pick(src, keys):
     return {k: src[k] for k in keys if k in src and _keep(src[k])}
 
 
+# Checklists ("sub items" in Streamtime). /jobs/{id}/job_items returns only their counts
+# (e.g. totalSubItems / totalCompleteSubItems; the exact names vary, so any numeric key with
+# "SubItems" in it is kept); index.html shows them as "Checklist 1 of 3" on the item. If a
+# future fetch attaches the checklist itself, these array keys are kept, cut to text + done.
+CHECKLIST_KEYS = ("checklist", "subItems", "jobItemSubItems", "checklistItems")
+
+
+def _slim_check(x):
+    if not isinstance(x, dict):
+        return None
+    text = x.get("description") or x.get("name") or x.get("text")
+    if not text:
+        return None
+    st = x.get("status")
+    done = bool(x.get("isComplete") or x.get("complete") or x.get("completed") or x.get("done")
+                or (isinstance(st, dict) and st.get("name") == "Complete"))
+    return {"description": text, "isComplete": done}
+
+
 def slim_item(it):
     out = _pick(it, ITEM_SCALARS)
     st = _named(it.get("jobItemStatus"))
     if st:
         out["jobItemStatus"] = st
+    for k, v in it.items():
+        if "subitems" in k.lower() and isinstance(v, (int, float)) and not isinstance(v, bool) and _keep(v):
+            out[k] = v
+    for k in CHECKLIST_KEYS:
+        if isinstance(it.get(k), list):
+            items = [c for c in (_slim_check(x) for x in it[k]) if c]
+            if items:
+                out[k] = items
     return out
 
 
