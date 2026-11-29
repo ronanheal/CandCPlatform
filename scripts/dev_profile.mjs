@@ -119,7 +119,7 @@ currentPerson=MY_PERSON;weekOffset=0;renderTodo();
 // Reporting tabs
 navTo('reporting');await H.idle(1000);
 const repDone=t0=>H.lastRender>=t0;
-for(const t of ['teams','people','jobs','clients','business']){
+for(const t of ['teams','people','jobs','clients','overruns','business']){
   out.push(await H.rep('report tab '+t, ()=>switchReportTab(t), 3, async()=>{switchReportTab(t==='business'?'teams':'business');await H.idle(300);}, repDone));
 }
 for(const t of ['people','business']){
