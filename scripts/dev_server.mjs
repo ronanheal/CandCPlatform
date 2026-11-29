@@ -80,7 +80,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/me') {
         if (req.method === 'POST') return json(res, 200, { ok: true, onboarded: as, onboardedAt: new Date().toISOString() });
-        return json(res, 200, { ...me, onboarded: as, ...(me.perms.userPermissions ? { permGroups: PERM_GROUPS.map((g) => ({ key: g.key, label: g.label, perms: g.perms.map(([key, label, hint]) => ({ key, label, hint })) })) } : {}) }, { 'set-cookie': setCookies });
+        return json(res, 200, { ...me, onboarded: as, ...(me.perms.userPermissions ? { permGroups: PERM_GROUPS.map((g) => ({ key: g.key, label: g.label, perms: g.perms.map(([key, label, hint, parent]) => ({ key, label, hint, ...(parent ? { parent } : {}) })) })) } : {}) }, { 'set-cookie': setCookies });
       }
       if (p === '/api/auth/status') return json(res, 200, { state: 'signed-in', email: me.email, name: me.name, mustChangePassword: false });
       if (p.startsWith('/api/auth/')) return json(res, 200, { ok: true });

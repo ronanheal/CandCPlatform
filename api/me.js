@@ -42,7 +42,7 @@ export async function handle(request, opts = {}) {
   h.append('set-cookie', whoCookie({ e: user.email, n: user.name, p: user.personKey, a: user.admin, x: permMask(user.perms), exp: user.exp }));
   // perms: live from the access list (lib/perms.js). permGroups: the labels for the Permissions panel.
   const out = { email: user.email, name: user.name, personKey: user.personKey, admin: user.admin, perms: user.perms };
-  if (user.perms && user.perms.userPermissions) out.permGroups = PERM_GROUPS.map((g) => ({ key: g.key, label: g.label, perms: g.perms.map(([key, label, hint]) => ({ key, label, hint })) }));
+  if (user.perms && user.perms.userPermissions) out.permGroups = PERM_GROUPS.map((g) => ({ key: g.key, label: g.label, perms: g.perms.map(([key, label, hint, parent]) => (parent ? { key, label, hint, parent } : { key, label, hint })) }));
   try {
     const entry = findUser(await getAccess(o), user.email); // just read by requireUser, so cached
     if (entry && ROLES.has(entry.onboarded)) out.onboarded = entry.onboarded;
