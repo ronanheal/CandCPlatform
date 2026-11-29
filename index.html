@@ -4301,6 +4301,34 @@ function _stJobNum(j){
   const m=/^\[?(\d{3,5})\]?(?!\d)/.exec(j.name||'');
   return m&&!_stTakenNums.has(m[1])?m[1]:String(j.id);
 }
+// Streamtime rich text (item notes, expense descriptions) as plain text: block tags become line
+// breaks, list items "• " lines, everything else is dropped and entities decoded. Never returns
+// markup, so callers still esc() it. Plain strings pass straight through.
+const _STH_ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'–',mdash:'—',hellip:'…',rsquo:'’',lsquo:'‘',rdquo:'”',ldquo:'“',bull:'•'};
+function _stHtmlText(s){
+  if(s==null)return'';s=String(s);
+  if(!/[<&]/.test(s))return s.trim();
+  s=s.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi,'')
+    .replace(/<br\s*\/?>/gi,'\n').replace(/<li\b[^>]*>/gi,'\n• ')
+    .replace(/<\/(p|div|li|ul|ol|h[1-6]|tr|blockquote)\s*>/gi,'\n').replace(/<(p|div|ul|ol|h[1-6]|tr|blockquote)\b[^>]*>/gi,'\n')
+    .replace(/<[^>]*>?/g,'')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(m,e)=>{
+      if(e[0]==='#'){const n=e[1]==='x'||e[1]==='X'?parseInt(e.slice(2),16):parseInt(e.slice(1),10);try{return n>0&&n<0x110000?String.fromCodePoint(n):'';}catch(x){return'';}}
+      return _STH_ENT[e.toLowerCase()]??m;});
+  return s.split('\n').map(l=>l.replace(/[ \t\u00a0]+/g,' ').trim()).filter(Boolean).join('\n').trim();
+}
+// Checklist (Streamtime "sub items") of a job item, when the sync carries it: the items
+// themselves if present, otherwise just the done / total counts the job_items endpoint returns.
+function _stItemChecklist(it){
+  const out={};
+  const arr=it.checklist||it.subItems||it.jobItemSubItems||it.checklistItems;
+  if(Array.isArray(arr)&&arr.length)out.checklist=arr.map(x=>({text:_stHtmlText(x.description||x.name||x.text||''),done:!!(x.isComplete||x.complete||x.completed||x.done||x.status?.name==='Complete')})).filter(x=>x.text);
+  let tot=0,done=0,inc=0;
+  for(const k in it){if(!/subitems/i.test(k)||typeof it[k]!=='number')continue;if(/incomplete/i.test(k))inc=it[k];else if(/complete/i.test(k))done=it[k];else if(/^total/i.test(k))tot=Math.max(tot,it[k]);}
+  if(!tot&&(done||inc))tot=done+inc;
+  if(tot){out._subTotal=tot;out._subDone=Math.min(done,tot);}
+  return out;
+}
 function _mapStJob(j){
   const statusMap={'In Play':'inplay','Complete':'complete','Paused':'inplay','Archived':'archived'};
   const sName=j.jobStatus?.name||'In Play';
@@ -4342,7 +4370,7 @@ function _mapStJob(j){
         const rate=it.sellRate||0;
         const usedSell=Math.round(logM/60*rate);const planSell=Math.round(planM/60*rate);
         const stStatus=it.jobItemStatus?.name||'';
-        return{id:'st-it-'+it.id,name:it.name||'Item',hours:planM>0?_stFmtH(planM):'—',rate:rate?'$'+rate:'—',used:usedSell?'$'+_stNumFmt.format(usedSell):'$0',total:planSell?'$'+_stNumFmt.format(planSell):'—',status:stStatus==='Complete'?'complete':stStatus==='Paused'?'paused':(stStatus==='In Progress'||logM>0)?'inprogress':'open',description:it.description||'',_stId:it.id,_planMins:planM,_logMins:logM,startDate:it.estimatedStartDate||it.earliestStartDate||null,dueDate:it.estimatedEndDate||it.latestEndDate||null};
+        return{id:'st-it-'+it.id,name:it.name||'Item',hours:planM>0?_stFmtH(planM):'—',rate:rate?'$'+rate:'—',used:usedSell?'$'+_stNumFmt.format(usedSell):'$0',total:planSell?'$'+_stNumFmt.format(planSell):'—',status:stStatus==='Complete'?'complete':stStatus==='Paused'?'paused':(stStatus==='In Progress'||logM>0)?'inprogress':'open',description:it.description||'',_stId:it.id,_planMins:planM,_logMins:logM,startDate:it.estimatedStartDate||it.earliestStartDate||null,dueDate:it.estimatedEndDate||it.latestEndDate||null,..._stItemChecklist(it)};
       };
       const mapped=(j.phases||[]).map(ph=>{
         const mappedItems=(ph.items||[]).map(_mapItem);
@@ -4369,6 +4397,7 @@ function _mapStJob(j){
     _sellUsed:sellUsed,_plannedSell:plannedSell,_finalBudget:finalBudget,_expUsed:expUsed,
     _hPct:hPct,_bPct:bPct,
     _loggedH:_stFmtH(loggedMins),_plannedH:plannedMins>0?_stFmtH(plannedMins):'—',
+    _expPlanned:+(j.totalPlannedExpensesExTax||0),_plannedTimeSell:+(j.totalPlannedTimeExTax||0),
     _stInvoiced:Math.round(j.totalIssuedInvoicesExTax||0),
     _stPaid:Math.round(j.totalPaidInvoicesExTax||0),
     _stAwaitingPayment:Math.round(j.totalAwaitingPaymentInvoicesExTax||0),
@@ -4576,7 +4605,7 @@ async function initStreamtime(silent){
     try{stQuotes.forEach(q=>{if(q&&q.company&&typeof q.company==='object'){q.companyId=q.companyId||q.company.id;q.company=q.company.name||'';}});}catch(e){}
     await _stYield();
     // Expenses
-    if(expRes.ok)stExpenses=await expRes.json();
+    if(expRes.ok){stExpenses=await expRes.json();try{stExpenses.forEach(e=>{if(e&&typeof e.description==='string'&&/[<&]/.test(e.description))e.description=_stHtmlText(e.description);});}catch(e){}}
     // Job assignments (planned hours per person per item)
     if(assignRes.ok)stJobAssignments=await assignRes.json();
     // Milestones
@@ -5451,10 +5480,10 @@ function renderExpensesList(){
     const jNum=e.jobNumber?String(e.jobNumber):null;
     const j=jNum?jobs.find(x=>x.id===jNum):null;
     const statusName=typeof e.loggedExpenseStatus==='string'?e.loggedExpenseStatus:(e.loggedExpenseStatus?.name||e.status||'draft');
-    all.push({id:e.id,date:e.date||'',name:e.itemName||e.description||'Expense',cost:+e.totalCost||0,sell:+e.totalExTax||0,status:statusName.toLowerCase(),company:e.company||j?.company||'',jobId:jNum,jobName:j?.name||e.jobName||'',_st:true});
+    all.push({id:e.id,date:e.date||'',name:e.itemName||_stHtmlText(e.description)||'Expense',desc:e.itemName?_stHtmlText(e.description):'',cost:+e.totalCost||0,sell:+e.totalExTax||0,status:statusName.toLowerCase(),company:e.company||j?.company||'',jobId:jNum,jobName:j?.name||e.jobName||'',_st:true});
   });
   jobs.forEach(j=>(j.expenses||[]).forEach(e=>{
-    all.push({id:e.id,date:e.date||'',name:e.desc||e.name||'Expense',cost:e.cost||0,sell:e.total!=null?+e.total:(e.sell||0),status:(e.status||'draft').toLowerCase(),company:j.company||'',jobId:j.id,jobName:j.name,_local:true});
+    all.push({id:e.id,date:e.date||'',name:_stHtmlText(e.desc||e.name)||'Expense',cost:e.cost||0,sell:e.total!=null?+e.total:(e.sell||0),status:(e.status||'draft').toLowerCase(),company:j.company||'',jobId:j.id,jobName:j.name,_local:true});
   }));
   let filtered=all;
   if(q)filtered=filtered.filter(e=>(`${e.name} ${e.jobName} ${e.company}`).toLowerCase().includes(q));
@@ -5471,7 +5500,7 @@ function renderExpensesList(){
       const statusCls=e.status.includes('approved')?'color:#2E7D32':'color:var(--muted)';
       return`<tr style="cursor:${e.jobId?'pointer':'default'};border-bottom:1px solid var(--faint);" ${e.jobId?`onclick="openExpenseDetail('${e.id}','${e._st?'st':'local'}','${e.jobId}')"`:''}>
         <td style="padding:10px 14px;color:var(--muted);white-space:nowrap;">${e.date?fmtDate(e.date.slice(0,10)):'—'}</td>
-        <td style="padding:10px 14px;font-weight:500;">${esc(e.name)}${stBadge}</td>
+        <td style="padding:10px 14px;font-weight:500;">${esc(e.name)}${stBadge}${e.desc&&e.desc!==e.name?`<div class="exp-list-desc" title="${esc(e.desc)}">${esc(e.desc)}</div>`:''}</td>
         <td style="padding:10px 14px;max-width:240px;"><div style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(e.company||'')}">${e.jobId?e.jobId+' ':''}<span style="color:var(--muted);">${esc(e.company||'')}</span></div></td>
         <td style="padding:10px 14px;text-align:right;white-space:nowrap;">${e.cost>0?_money(e.cost):'—'}</td>
         <td style="padding:10px 14px;text-align:right;white-space:nowrap;">${e.sell>0?_money(e.sell):'—'}</td>
@@ -5523,7 +5552,7 @@ function openExpenseDetail(expId,source,jobId){
     <div class="modal-hd"><span class="modal-hd-title">Expense — <span style="font-weight:400;color:var(--muted);">${esc(j.name)}</span></span><button class="modal-x" onclick="document.getElementById('exp-detail-modal').remove()"><i class="ti ti-x"></i></button></div>
     <div class="modal-bd">
       <div class="field-row">
-        <div class="field" style="flex:2;"><label>Description</label><input id="ed-desc" class="form-inp" value="${(e.desc||e.description||'').replace(/"/g,'&quot;')}" style="width:100%;" ${dis}></div>
+        <div class="field" style="flex:2;"><label>Description</label><input id="ed-desc" class="form-inp" value="${esc(_stHtmlText(e.desc||e.description||''))}" style="width:100%;" ${dis}></div>
         <div class="field" style="flex:1;"><label>Status</label>${canEdit?`<select id="ed-status" class="form-inp" style="width:100%;"><option value="draft" ${e.status==='draft'?'selected':''}>Draft</option><option value="approved" ${e.status==='approved'?'selected':''}>Approved</option><option value="invoiced" ${e.status==='invoiced'?'selected':''}>Invoiced</option></select>`:`<input class="form-inp" value="${(e.status||'draft')}" style="width:100%;text-transform:capitalize;" disabled>`}</div>
       </div>
       <div class="field-row">
@@ -7914,6 +7943,7 @@ function renderJobs(){
       case 'workflow':  filteredJobs=filteredJobs.filter(j=>{const m={live:'Live',quote:'Quote',completed:'Completed',invoiced:'Invoiced'};return m[j.workflowStatus||'live']===f.value;});break;
       case 'company':   filteredJobs=filteredJobs.filter(j=>j.company===f.value);break;
       case 'label':     filteredJobs=filteredJobs.filter(j=>(j.labels||[]).includes(f.value));break;
+      case 'nolabel':   filteredJobs=filteredJobs.filter(j=>!(j.labels||[]).length);break;
       case 'lead':      filteredJobs=filteredJobs.filter(j=>j.lead===f.value);break;
       case 'member':    filteredJobs=filteredJobs.filter(j=>(j.members||[]).includes(f.value));break;
       case 'billable':  filteredJobs=filteredJobs.filter(j=>f.value==='Yes'?j.billable!==false:j.billable===false);break;
@@ -10155,6 +10185,12 @@ function _setExpSub(id,idx,field,val){
 function _addExpSub(id){_ensureExpSubEdits(id).push({label:'',amount:0});renderExpenses();}
 function _removeExpSub(id,idx){const s=_ensureExpSubEdits(id);s.splice(idx,1);renderExpenses();}
 function toggleExpSubs(id){_expExpanded[id]=!_expExpanded[id];renderExpenses();}
+// An expense description as safe HTML: Streamtime markup turned into text, clamped to two lines
+// in the table (full text on hover; click to expand).
+function _expDescHTML(d){
+  const t=_stHtmlText(d);if(!t)return'—';
+  return `<span class="exp-desc-clamp" title="${esc(t)}" onclick="this.classList.toggle('open')">${esc(t)}</span>`;
+}
 function renderExpenses(){
   const j=jobs.find(x=>x.id===activeJobId);
   const wrap=document.getElementById('exp-wrap');
@@ -10180,8 +10216,17 @@ function renderExpenses(){
   }));
   const exps=[...localExps,...stJobExps];
   window.__lastStExps=stJobExps; // for the sub-line edit helper
-  if(!exps.length){wrap.style.display='none';return;}
-  wrap.style.display='';
+  if(!exps.length){
+    // Keep the Expenses section on every live job (as in Streamtime), so there is always a place
+    // to add one; a closed job or someone who can't edit jobs sees it only when it has expenses.
+    const ro=j.status==='archived'||j.status==='complete'||(typeof can==='function'&&!can('editJobs'));
+    if(ro){wrap.style.display='none';wrap.innerHTML='';return;}
+    wrap.style.display='';wrap.dataset.empty='1';
+    wrap.innerHTML=`<div class="exp-head" onclick="toggleExp()"><i class="ti ti-chevron-down ph-chv exp-chv"></i><span class="exp-h-ico"><i class="ti ti-receipt"></i></span><span class="exp-h-t">Expenses</span><span class="exp-h-cnt">None yet</span>${j._expPlanned>0?`<span class="exp-h-tot" title="Planned expenses on this job in Streamtime">${_money(Math.round(j._expPlanned))} planned</span>`:''}</div>
+  <div class="add-e-row" onclick="showAddExpenseInline()"><i class="ti ti-plus" style="font-size:11px"></i> Add expense</div>`;
+    return;
+  }
+  wrap.style.display='';delete wrap.dataset.empty;
   const total=Math.round(exps.reduce((a,e)=>a+_expMoney(e).total,0)*100)/100; // sum of row totals, so the rows add up (M7)
   const expHead=`<div class="exp-head" onclick="toggleExp()">
     <i class="ti ti-chevron-down ph-chv exp-chv"></i>
@@ -10201,8 +10246,8 @@ function renderExpenses(){
     const hasSubs=subs.length>1;
     const open=!!_expExpanded[e.id];
     const descCell=hasSubs
-      ? `<span style="cursor:pointer;" onclick="toggleExpSubs('${e.id}')"><i class="ti ti-chevron-${open?'down':'right'}" style="font-size:11px;color:var(--muted);margin-right:4px;"></i>${e.desc||'—'}</span><span style="font-size:10px;color:var(--muted);margin-left:5px;background:var(--off);padding:1px 4px;border-radius:6px;">${subs.length} lines</span>`
-      : `${e.desc||e.description||'—'}`;
+      ? `<span style="cursor:pointer;" onclick="toggleExpSubs('${e.id}')"><i class="ti ti-chevron-${open?'down':'right'}" style="font-size:11px;color:var(--muted);margin-right:4px;"></i>${_expDescHTML(e.desc)}</span><span style="font-size:10px;color:var(--muted);margin-left:5px;background:var(--off);padding:1px 4px;border-radius:6px;">${subs.length} lines</span>`
+      : _expDescHTML(e.desc||e.description);
     let html=`<tr>
       <td style="font-weight:500;">${descCell}${e._source==='st'?'<span class="st-tag" title="From Streamtime">ST</span>':''}</td>
       <td style="color:var(--muted);">${e.date?new Date(e.date+'T00:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'2-digit'}):'-'}</td>
@@ -12473,6 +12518,7 @@ const JOBS_FILTER_DEFS=[
   {type:'workflow',  label:'Workflow',        input:'jobs_workflow'},
   {type:'company',   label:'Company',         input:'jobs_company'},
   {type:'label',     label:'Label',           input:'jobs_label'},
+  {type:'nolabel',   label:'No label',        input:'select',  opts:['Yes']},
   {type:'health',    label:'Health',          input:'select',  opts:['On track','At risk','Over budget','Needs attention']},
   {type:'po',        label:'PO',              input:'select',  opts:['Has PO','No PO']},
   {type:'lead',      label:'Job lead',        input:'lead'},
@@ -18242,11 +18288,13 @@ function _fdRenderJobPOs(){
   }catch(e){console.error('feat-d create menu',e);}
 })();
 // Jobs → Expenses tab: Expenses | Purchase orders, with status + supplier filters.
-let _fdExpMode=(()=>{try{return localStorage.getItem('cc_exp_mode')==='po'?'po':'exp';}catch(e){return'exp';}})();
-function fdSetExpMode(m){_fdExpMode=m==='po'?'po':'exp';try{localStorage.setItem('cc_exp_mode',_fdExpMode);}catch(e){}renderExpensesList();}
+// The separate "Purchase orders" list mode was removed (Nov 2026 feedback): POs are made from a
+// job (Create → Purchase order, or the job plan's Purchase orders section) and the data is kept.
+let _fdExpMode='exp';
+function fdSetExpMode(){_fdExpMode='exp';renderExpensesList();}
 function _fdExpToolbar(){
   const bar=document.querySelector('#jt-expenses .qinv-toolbar');if(!bar)return;
-  if(!bar.querySelector('.fd-mode')){
+  if(false&&!bar.querySelector('.fd-mode')){
     bar.insertAdjacentHTML('afterbegin',`<div class="todo-view-toggle fd-mode"><button class="tvt-btn" data-m="exp" onclick="fdSetExpMode('exp')"><i class="ti ti-receipt" style="font-size:13px;"></i>Expenses</button><button class="tvt-btn" data-m="po" onclick="fdSetExpMode('po')"><i class="ti ti-truck-delivery" style="font-size:13px;"></i>Purchase orders</button></div>`);
     bar.insertAdjacentHTML('beforeend',`<select class="cc-select" id="fd-po-status-f" onchange="renderExpensesList()"><option value="all">All statuses</option>${FD_PO_STATUSES.map(s=>`<option value="${s}">${_fdCap(s)}</option>`).join('')}</select><select class="cc-select" id="fd-po-sup-f" onchange="renderExpensesList()"><option value="all">All suppliers</option></select>`);
   }
@@ -25519,7 +25567,7 @@ body.cc-no-editjobs #view-detail .detail-actions>[onclick="openInvoice()"],body.
 body.cc-no-editjobs #create-item-menu>:not([onclick*="openTodoModal"]):not([onclick*="openLogTimeModal"]):not([onclick*="startTimer"]),
 body.cc-no-editjobs #view-detail .label-add-btn,body.cc-no-editjobs #view-detail [onclick*="removeLabel"],
 body.cc-no-editjobs #view-detail [onclick*="openAddMemberPicker"],
-body.cc-no-editjobs #view-detail .plan-actions,body.cc-no-editjobs #view-detail .ph-add,body.cc-no-viewfinancials #view-detail #exp-wrap,body.cc-no-editjobs #view-detail #exp-wrap,
+body.cc-no-editjobs #view-detail .plan-actions,body.cc-no-editjobs #view-detail .ph-add,body.cc-no-viewfinancials #view-detail #exp-wrap,body.cc-no-editjobs #view-detail #exp-wrap .add-e-row,
 body.cc-no-viewfinancials #view-detail .d-tab[onclick*="'quote'"],
 body.cc-no-editjobs #view-detail .wf-badge .ti-arrow-right,
 body.cc-no-editjobs #view-detail [onclick*="showAddMilestoneInline"],body.cc-no-editjobs #view-detail [onclick*="inlineEditMilestone"],
@@ -30204,6 +30252,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
         {k:'inplay',label:'In play',icon:'ti-player-play',chips:()=>[chip('status','In play')]},
         {k:'paused',label:'Paused',icon:'ti-player-pause',chips:()=>[chip('status','Paused')]},
         {k:'complete',label:'Complete',icon:'ti-circle-check',chips:()=>[chip('status','Complete')]},
+        {k:'nolabel',label:'No label',icon:'ti-tag-off',chips:()=>[chip('nolabel','Yes')]},
         {k:'attn',label:'Needs attention',icon:'ti-alert-triangle',chips:()=>[chip('health','Needs attention')],show:MONEY()},
         {k:'uninv',label:'Uninvoiced',icon:'ti-file-invoice',chips:()=>[chip('uninvoiced','Yes')],show:MONEY()},
       ]},
@@ -30259,7 +30308,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       defaults:()=>Object.assign({m:'exp'},specDefaults(EXP_SPEC)),
       get:()=>Object.assign({m:_fdExpMode==='po'?'po':'exp'},domGet(EXP_SPEC)),
       set(st){
-        const m=st.m==='po'?'po':'exp';
+        const m='exp'; // the Purchase orders list mode was removed
         if(m!==_fdExpMode){_fdExpMode=m;try{localStorage.setItem('cc_exp_mode',m);}catch(e){}}
         renderExpensesList(); // builds the mode's controls and client / supplier options first
         domPut(EXP_SPEC,st);renderExpensesList();
@@ -31842,6 +31891,343 @@ input[type=date]:not([data-native])::-webkit-calendar-picker-indicator{cursor:po
   document.addEventListener('input',e=>{if(isOpen()&&e.target===inp){const d=parse(inp.value);if(d)ym={y:d.getFullYear(),m:d.getMonth()};render();place();}},true);
   document.addEventListener('scroll',e=>{if(!isOpen())return;if(e.target&&e.target.nodeType===1&&pop.contains(e.target))return;if(!inp.isConnected)close();else place();},true);
   window.addEventListener('resize',()=>{if(isOpen())place();});
+})();
+</script>
+<style id="jb3-style">
+/* ── jb3 · Job page feedback (Nov 2026): budget & time panel, item details, expenses, PO, labels ── */
+/* Progress: one Budget & time panel instead of a row of equal tiles */
+#dtab-progress #prog-stats.jb3-on{display:block!important;grid-template-columns:none!important;padding:0!important;}
+.jb3-bt{border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:var(--r-card,10px);background:var(--white);box-shadow:var(--e-1,none);overflow:hidden;}
+.jb3-bt-hd{display:flex;align-items:flex-start;gap:16px;padding:16px 18px 14px;border-bottom:1px solid var(--faint);}
+.jb3-bt-ttl{font:600 14px/1.3 var(--font);color:var(--ink);}
+.jb3-bt-sub{font-size:12px;color:var(--muted);margin-top:2px;}
+.jb3-bt-val{margin-left:auto;text-align:right;}
+.jb3-bt-val .l{display:block;font-size:11px;color:var(--muted);}
+.jb3-bt-val b{display:block;font:600 22px/1.15 var(--display,var(--font));font-variant-numeric:tabular-nums;color:var(--ink);}
+.jb3-bt-val .s{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;}
+.jb3-bt-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));}
+.jb3-bt-col{padding:14px 18px 16px;min-width:0;}
+.jb3-bt-col+.jb3-bt-col{border-left:1px solid var(--faint);}
+.jb3-bt-colhd{display:flex;align-items:center;gap:6px;font:600 11.5px/1.3 var(--font);color:var(--muted);margin-bottom:10px;}
+.jb3-bt-colhd i{font-size:14px;}
+.jb3-r{padding:8px 0;}
+.jb3-r+.jb3-r{border-top:1px dashed var(--faint);}
+.jb3-r-top{display:flex;align-items:baseline;gap:8px;}
+.jb3-r-l{font-size:12.5px;color:var(--ink);}
+.jb3-r-v{margin-left:auto;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.jb3-r-v b{font-weight:600;color:var(--ink);font-size:13.5px;}
+.jb3-r-v b.over{color:var(--red);}
+.jb3-bar{position:relative;height:6px;border-radius:6px;background:var(--faint);overflow:hidden;margin-top:6px;display:flex;}
+.jb3-bar i{display:block;height:100%;}
+.jb3-bar i.sch{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ok) 55%,transparent) 0 4px,color-mix(in srgb,var(--ok) 30%,transparent) 4px 8px);}
+.jb3-r-s{font-size:11.5px;color:var(--muted);margin-top:4px;}
+.jb3-r-s .over{color:var(--red);}
+.jb3-key{display:inline-flex;align-items:center;gap:4px;margin-right:10px;}
+.jb3-key i{width:9px;height:6px;border-radius:2px;display:inline-block;}
+@media (max-width:700px){.jb3-bt-hd{flex-wrap:wrap;}.jb3-bt-val{margin-left:0;text-align:left;width:100%;}.jb3-bt-col+.jb3-bt-col{border-left:0;border-top:1px solid var(--faint);}}
+
+/* Job plan: an item opens to show its notes, checklist, team and dates */
+.jb3-chv{border:0;background:none;padding:0;width:18px;height:18px;margin:0 4px 0 -4px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);cursor:pointer;vertical-align:middle;flex:none;}
+.jb3-chv i{font-size:12px;transition:transform .15s;}
+.jb3-chv[aria-expanded="true"] i{transform:rotate(90deg);}
+.jb3-chv:hover{background:var(--faint);color:var(--ink);}
+.jb3-chv:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.jb3-hint{font-size:11px;color:var(--muted);margin-left:5px;vertical-align:middle;}
+.jb3-ckp{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;color:var(--muted);background:var(--off);border-radius:8px;padding:1px 6px;margin-left:6px;vertical-align:middle;font-variant-numeric:tabular-nums;}
+.jb3-ckp.done{color:var(--ok-ink,#2E7D32);background:var(--ok-bg,#E8F5E9);}
+tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!important;}
+.jb3-d{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,.9fr);gap:18px;padding:12px 16px 14px 10px;}
+.jb3-d-h{font:600 11px/1.3 var(--font);color:var(--muted);margin-bottom:6px;}
+.jb3-d-notes{font-size:12.5px;line-height:1.55;color:var(--ink);overflow-wrap:anywhere;}
+.jb3-d-notes p{margin:0 0 4px;}
+.jb3-d-notes ul{margin:0 0 4px;padding-left:18px;}
+.jb3-d-notes li{margin:0 0 2px;}
+.jb3-d-empty{font-size:12px;color:var(--muted);}
+.jb3-ck{list-style:none;margin:0;padding:0;}
+.jb3-ck li{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;line-height:1.45;padding:1px 0;}
+.jb3-ck li i{font-size:14px;color:var(--muted);margin-top:1px;}
+.jb3-ck li.done i{color:var(--ok);}
+.jb3-ck li.done span{color:var(--muted);text-decoration:line-through;}
+.jb3-tm{display:flex;align-items:center;gap:8px;padding:2px 0;font-size:12.5px;}
+.jb3-tm .av{width:20px;height:20px;border-radius:50%;color:#fff;font-size:9px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none;}
+.jb3-tm{align-items:flex-start;}
+.jb3-tm .av{margin-top:1px;}
+.jb3-tm .nm{min-width:0;line-height:1.35;}
+.jb3-tm .rl{display:block;color:var(--muted);font-size:11px;}
+.jb3-tm .hr{margin-left:auto;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.jb3-dt{font-size:12.5px;line-height:1.6;}
+.jb3-dt span{color:var(--muted);display:inline-block;min-width:38px;}
+.jb3-dt .over{color:var(--red);white-space:nowrap;}
+@media (max-width:900px){.jb3-d{grid-template-columns:1fr 1fr;}}
+@media (max-width:560px){.jb3-d{grid-template-columns:1fr;}}
+
+/* Expenses: Streamtime descriptions as text, two lines at most (click for the rest) */
+.exp-desc-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere;cursor:pointer;max-width:60ch;}
+.exp-desc-clamp.open{display:block;-webkit-line-clamp:unset;}
+.exp-list-desc{font-weight:400;font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere;max-width:48ch;margin-top:2px;}
+#exp-wrap .exp-t td span[onclick^="toggleExpSubs"]{display:inline-flex;align-items:flex-start;gap:2px;vertical-align:top;}
+#exp-wrap .exp-t td span[onclick^="toggleExpSubs"]>i{margin-top:3px;}
+#exp-wrap[data-empty] .fd-exp-po,body.cc-no-editjobs #view-detail .fd-exp-po,body.cc-no-editjobs #view-detail #fd-po-wrap .fd-add-row{display:none!important;}
+/* Expenses list: the list scrolls under a fixed header, so "Add expense" never sits on the rows */
+#jt-expenses .qinv-wrap{display:flex!important;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden!important;}
+#jt-expenses #exp-list-wrap{flex:1 1 auto;min-height:0;overflow-y:auto!important;}
+#jt-expenses #exp-list-wrap thead th{position:sticky;top:0;z-index:1;background:var(--white);}
+/* Purchase orders are no longer a separate list in Expenses */
+#jt-expenses .fd-mode,#fd-po-status-f,#fd-po-sup-f{display:none!important;}
+
+/* Labels: say so when a job has none */
+.jb3-nolabel{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;line-height:1;color:var(--warn-ink,#E65100);background:var(--warn-bg,#FFF3E0);border-radius:10px;padding:4px 8px;white-space:nowrap;}
+.jb3-nolabel i{font-size:12px;}
+</style>
+<script id="jb3-script">
+// ── jb3 · Job page feedback (Nov 2026) ────────────────────────────────────────────────────
+// 1 Progress: one "Budget & time" panel (budget beside what's used, planned and scheduled)
+// 2 Job plan: items open (chevron) to show Streamtime notes, checklist, team with roles, dates
+// 3 Expenses: re-drawn when data arrives with a job open (see _stRenderViews below)
+// 5 Job settings: PO No. field (shown in the header meta line)
+// 6 Labels: a quiet "No label" chip on the job page
+(function(){
+  const $=id=>document.getElementById(id);
+  const money=()=>{try{return _showMoney();}catch(e){return true;}};
+  const $$=n=>'$'+Math.round(n||0).toLocaleString('en-NZ');
+  const fmtM=m=>{m=Math.round(m||0);const h=Math.floor(Math.abs(m)/60),r=Math.abs(m)%60;return (h?h+'h':'')+(r?r+'m':'')||'0h';};
+  const col=p=>p>=100?'var(--red)':p>=80?'var(--warn)':'var(--ok)';
+  const pctOf=(a,b)=>b>0?Math.round(a/b*100):0;
+  const curJob=()=>(typeof jobs!=='undefined'&&jobs.find(x=>x.id===activeJobId))||null;
+  const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fmtD=iso=>{if(!iso)return'';const d=new Date(String(iso).slice(0,10)+'T12:00:00');return isNaN(d)?'':`${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;};
+
+  // ── 1 · Budget & time ───────────────────────────────────────────────────────────────────
+  // Minutes still scheduled (not logged) on a job: Streamtime's scheduled blocks plus open
+  // platform to-dos (cards seeded from Streamtime are skipped so nothing counts twice).
+  function schedMins(j){
+    let m=0;
+    if(j._stId)(stScheduledTodos||[]).forEach(td=>{if(String(td.jobId)===String(j._stId)||String(td.jobNumber)===String(j.id))m+=td.minutes||0;});
+    try{Object.values(todoData||{}).forEach(pd=>{if(!pd)return;Object.values(pd).forEach(wd=>{if(!wd)return;[1,2,3,4,5].forEach(d=>(wd[d]||[]).forEach(t=>{
+      if(!t||t.done||t._fromST||t._loggedEntry)return;
+      if(t.jobId===j.id||(t.job&&String(t.job).match(/^(\d+)/)?.[1]===String(j.id)))m+=Math.round((t.hours||0)*60);
+    }));});});}catch(e){}
+    return m;
+  }
+  const row=(label,valHTML,bar,sub)=>`<div class="jb3-r"><div class="jb3-r-top"><span class="jb3-r-l">${label}</span><span class="jb3-r-v">${valHTML}</span></div>${bar||''}${sub?`<div class="jb3-r-s">${sub}</div>`:''}</div>`;
+  const bar1=(p,c)=>`<div class="jb3-bar" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,p))}%;background:${c};"></i></div>`;
+  function panelHTML(j){
+    const s=computeJobStats(j);
+    const plan=s.plannedMins||0,log=s.loggedMins||0,hp=pctOf(log,plan);
+    const sch=schedMins(j),unsch=plan-log-sch;
+    const phs=(j.id===activeJobId&&Array.isArray(phases)&&phases.length)?phases:(j.phases||[]);
+    let items=0,done=0;phs.forEach(ph=>(ph.items||[]).forEach(it=>{items++;if(it.status==='complete')done++;}));
+    // Time — for everyone
+    let time=row('Hours used',`<b class="${hp>=100&&plan>0?'over':''}">${fmtM(log)}</b> / ${plan>0?fmtM(plan):'—'}`,plan>0?bar1(hp,col(hp)):'',
+      plan>0?(log<=plan?`${hp}% of planned hours · ${fmtM(plan-log)} left`:`<span class="over">${fmtM(log-plan)} over the plan</span>`):'No hours planned yet');
+    if(plan>0||sch>0){
+      const up=Math.min(100,pctOf(log,Math.max(plan,log+sch))),sp=Math.min(100-up,pctOf(sch,Math.max(plan,log+sch)));
+      time+=row('Scheduled',`<b>${fmtM(sch)}</b> to do`,
+        `<div class="jb3-bar" aria-hidden="true"><i style="width:${up}%;background:var(--ok);"></i><i class="sch" style="width:${sp}%;"></i></div>`,
+        (plan>0?(unsch>0?`<b>${fmtM(unsch)} unscheduled</b> of the plan`:unsch===0?'Every planned hour is used or scheduled':`<span class="over">${fmtM(-unsch)} more scheduled than planned</span>`):'Nothing planned to schedule against')
+        +`<div style="margin-top:4px;"><span class="jb3-key"><i style="background:var(--ok);"></i>Used</span><span class="jb3-key"><i class="sch" style="background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ok) 55%,transparent) 0 3px,color-mix(in srgb,var(--ok) 30%,transparent) 3px 6px);"></i>Scheduled</span></div>`);
+    }
+    time+=row('Items complete',`<b>${done}</b> / ${items}`,items?bar1(pctOf(done,items),'var(--ok)'):'',items?`${items-done} still open`:'No items on the plan yet');
+    const timeCol=`<div class="jb3-bt-col"><div class="jb3-bt-colhd"><i class="ti ti-clock" aria-hidden="true"></i>Time</div>${time}</div>`;
+    if(!money()){
+      return`<section class="jb3-bt" aria-label="Time on this job"><div class="jb3-bt-hd"><div><div class="jb3-bt-ttl">Time</div><div class="jb3-bt-sub">Hours used and scheduled against the plan</div></div></div><div class="jb3-bt-cols">${timeCol.replace(/<div class="jb3-bt-colhd">[\s\S]*?<\/div>/,'')}</div></section>`;
+    }
+    // Money — View financials only
+    const value=j._finalBudget||s.plannedSell||0;
+    const pSell=j._plannedTimeSell||s.plannedSell||0,used=s.sellUsed||0,bp=pctOf(used,pSell);
+    const exp=s.expUsed||0,expPlan=j._expPlanned||0,ep=pctOf(exp,expPlan);
+    const st=!!j._streamtime,sent=j.invStatus==='sent'||j.invStatus==='paid';
+    const inv=st?(j._stInvoiced||0):(sent?(j.invTotal||s.plannedSell||0):0);
+    const invSt=st?(j._stInvoiced>0?(j._stPaid>=j._stInvoiced?'Paid':j._stAwaitingPayment>0?'Awaiting payment':'Sent'):''):(sent?(j.invStatus==='paid'?'Paid':'Sent'):'');
+    const left=value-used-exp;
+    let bud=row('Time sell used',`<b class="${bp>=100&&pSell>0?'over':''}">${$$(used)}</b> / ${pSell>0?$$(pSell):'—'}`,pSell>0?bar1(bp,col(bp)):'',
+      pSell>0?(used<=pSell?`${bp}% of planned sell · ${$$(pSell-used)} left`:`<span class="over">${$$(used-pSell)} over planned sell</span>`):'No planned sell yet');
+    bud+=row('Expenses',`<b class="${expPlan>0&&ep>=100?'over':''}">${$$(exp)}</b>${expPlan>0?` / ${$$(expPlan)}`:''}`,expPlan>0?bar1(ep,col(ep)):'',
+      expPlan>0?(exp<=expPlan?`${ep}% of the expense budget`:`<span class="over">${$$(exp-expPlan)} over the expense budget</span>`):(exp>0?'No expense budget set':'None logged'));
+    bud+=row('Invoiced',`<b>${inv>0?$$(inv):'$0'}</b>${value>0?` / ${$$(value)}`:''}`,value>0?bar1(pctOf(inv,value),'var(--ink)'):'',
+      [invSt,value>0&&inv<value?`${$$(value-inv)} still to invoice`:''].filter(Boolean).join(' · ')||(inv>0?'':'Nothing invoiced yet'));
+    const budCol=`<div class="jb3-bt-col"><div class="jb3-bt-colhd"><i class="ti ti-coin" aria-hidden="true"></i>Budget</div>${bud}</div>`;
+    const valSub=[j.billable!==false?'Billable':'Non-billable',value>0?(left>=0?`${$$(left)} left after time and expenses`:`<span style="color:var(--red);">${$$(-left)} over budget</span>`):''].filter(Boolean).join(' · ');
+    return`<section class="jb3-bt" aria-label="Budget and time"><div class="jb3-bt-hd"><div><div class="jb3-bt-ttl">Budget &amp; time</div><div class="jb3-bt-sub">The job’s budget beside the time and money used, planned and scheduled</div></div>
+      <div class="jb3-bt-val"><span class="l">Budget (job value)</span><b>${value>0?$$(value):'—'}</b><span class="s">${valSub}</span></div></div>
+      <div class="jb3-bt-cols">${budCol}${timeCol}</div></section>`;
+  }
+  if(typeof _jobStatTilesHTML==='function'){
+    window._jobStatTilesHTML=_jobStatTilesHTML=function(j){
+      try{const el=$('prog-stats');if(el)el.classList.add('jb3-on');return panelHTML(j);}
+      catch(e){console.warn('jb3 budget panel',e);return'';}
+    };
+  }
+  if(typeof renderProgressTab==='function'){
+    const _rpt=renderProgressTab;
+    window.renderProgressTab=renderProgressTab=function(){const r=_rpt.apply(this,arguments);try{$('prog-stats')?.classList.add('jb3-on');}catch(e){}return r;};
+  }
+
+  // ── 2 · Job plan item details ───────────────────────────────────────────────────────────
+  const OPEN=new Set();
+  const noteCache=new Map();
+  function notesHTML(raw){
+    if(!raw)return'';
+    if(noteCache.has(raw))return noteCache.get(raw);
+    const lines=_stHtmlText(raw).split('\n');
+    let html='',list=[];
+    const flush=()=>{if(list.length){html+=`<ul>${list.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`;list=[];}};
+    lines.forEach(l=>{const m=/^\s*[•·\-*]\s+(.*)$/.exec(l);if(m){list.push(m[1]);return;}flush();if(l.trim())html+=`<p>${esc(l)}</p>`;});
+    flush();
+    if(noteCache.size>500)noteCache.clear();
+    noteCache.set(raw,html);return html;
+  }
+  function teamOf(j,it){
+    const out=new Map();
+    if(it._stId!=null){
+      (stJobAssignments||[]).forEach(a=>{
+        if(String(a.jobItemId)!==String(it._stId))return;
+        const u=stUsersById[a.userId];if(!u)return;
+        out.set('st'+a.userId,{name:u.name,initials:u.initials,color:u.color,role:people[u.key]?.role||'',plan:a.totalPlannedMinutes||0,log:a.totalLoggedMinutes||0,status:a.jobItemUserStatus?.name||'',active:u.active!==false});
+      });
+      try{(_perfLT().byItem.get(it._stId)||[]).forEach(lt=>{
+        if(lt.jobItemUser?.jobItemId!==it._stId)return;const u=stUsersById[lt.userId];if(!u)return;
+        const k='st'+lt.userId;
+        if(!out.has(k))out.set(k,{name:u.name,initials:u.initials,color:u.color,role:people[u.key]?.role||'',plan:0,log:0,status:'',active:u.active!==false,_lt:true});
+        const e=out.get(k);if(e._lt)e.log+=lt.minutes||0;
+      });}catch(e){}
+    }else{
+      // Platform item: whoever has to-dos on it
+      try{Object.keys(todoData||{}).forEach(pk=>{const pd=todoData[pk];if(!pd)return;Object.values(pd).forEach(wd=>{if(!wd)return;[1,2,3,4,5].forEach(d=>(wd[d]||[]).forEach(t=>{
+        const jm=t.jobId===j.id||(t.job&&String(t.job).match(/^(\d+)/)?.[1]===String(j.id));
+        if(!jm||!_taskMatchesItem(t,it,phases))return;
+        const p=people[pk];if(!p)return;
+        if(!out.has(pk))out.set(pk,{name:p.name,initials:p.initials,color:p.color,role:p.role||'',plan:0,log:0,status:'',active:!p._archived});
+        const e=out.get(pk);const m=Math.round((t.hours||0)*60);if(t.done)e.log+=m;else e.plan+=m;
+      }));});});}catch(e){}
+    }
+    return [...out.values()].sort((a,b)=>(b.plan+b.log)-(a.plan+a.log));
+  }
+  function detailHTML(j,it){
+    const notes=notesHTML(it.description||'');
+    const sec=(h,body)=>`<div><div class="jb3-d-h">${h}</div>${body}</div>`;
+    // Checklist
+    let ck;
+    if(Array.isArray(it.checklist)&&it.checklist.length){
+      const n=it.checklist.filter(c=>c.done).length;
+      ck=sec(`Checklist · ${n}/${it.checklist.length}`,`<ul class="jb3-ck">${it.checklist.map(c=>`<li class="${c.done?'done':''}"><i class="ti ti-${c.done?'square-check':'square'}" aria-hidden="true"></i><span>${esc(c.text)}</span><span class="sr-only">${c.done?' (done)':' (not done)'}</span></li>`).join('')}</ul>`);
+    }else if(it._subTotal){
+      ck=sec('Checklist',`<div class="jb3-dt"><b>${it._subDone||0} of ${it._subTotal}</b> ticked off in Streamtime</div>${bar1(pctOf(it._subDone||0,it._subTotal),'var(--ok)')}<div class="jb3-d-empty" style="margin-top:4px;">The checklist lines themselves aren’t synced from Streamtime yet.</div>`);
+    }else ck=sec('Checklist','<div class="jb3-d-empty">No checklist</div>');
+    // Team
+    const team=teamOf(j,it);
+    const stJob=it._stId!=null&&(j.status!=='inplay');
+    const teamBody=team.length?team.map(t=>`<div class="jb3-tm"><span class="av" style="background:${esc(t.color||'#999')};${t.active?'':'opacity:.5;'}">${esc(t.initials||'?')}</span><span class="nm">${esc(t.name)}${t.role?`<span class="rl">${esc(t.role)}</span>`:''}</span><span class="hr" title="Logged / planned">${fmtM(t.log)}${t.plan?` / ${fmtM(t.plan)}`:''}${t.status==='Complete'?' ✓':''}</span></div>`).join('')
+      :`<div class="jb3-d-empty">${stJob?'Assignments sync for live jobs only':'No one assigned yet'}</div>`;
+    // Dates
+    const today=typeof _localISO==='function'?_localISO():new Date().toISOString().slice(0,10);
+    let dueNote='';
+    if(it.dueDate&&it.status!=='complete'){const days=Math.round((new Date(it.dueDate.slice(0,10)+'T12:00:00')-new Date(today+'T12:00:00'))/864e5);dueNote=days<0?` <b class="over">${-days}d over</b>`:days===0?' <b>today</b>':` · ${days}d to go`;}
+    const dates=(it.startDate||it.dueDate)?`<div class="jb3-dt">${it.startDate?`<div><span>Start</span> ${fmtD(it.startDate)}</div>`:''}${it.dueDate?`<div><span>Due</span> ${fmtD(it.dueDate)}${dueNote}</div>`:''}</div>`:'<div class="jb3-d-empty">No dates set</div>';
+    return`<div class="jb3-d">${sec('Notes',notes?`<div class="jb3-d-notes">${notes}</div>`:'<div class="jb3-d-empty">No notes</div>')}${ck}${sec('Team',teamBody)}${sec('Dates',dates)}</div>`;
+  }
+  function findItem(id){for(const ph of (phases||[]))for(const it of (ph.items||[]))if(String(it.id)===String(id))return it;return null;}
+  function openRow(tr,it){
+    const j=curJob();if(!j||!tr)return;
+    let d=document.getElementById('jb3d_'+it.id);
+    if(!d){d=document.createElement('tr');d.className='jb3-detail';d.id='jb3d_'+it.id;tr.after(d);}
+    d.innerHTML=`<td></td><td colspan="${Math.max(1,tr.children.length-1)}">${detailHTML(j,it)}</td>`;
+  }
+  window._jb3ToggleItem=function(id){
+    const it=findItem(id);const tr=document.getElementById('item_'+id);if(!it||!tr)return;
+    const btn=tr.querySelector('.jb3-chv');
+    if(OPEN.has(it.id)){OPEN.delete(it.id);document.getElementById('jb3d_'+it.id)?.remove();btn?.setAttribute('aria-expanded','false');}
+    else{OPEN.add(it.id);openRow(tr,it);btn?.setAttribute('aria-expanded','true');}
+  };
+  function decoratePlan(){
+    if(!curJob())return;
+    (phases||[]).forEach(ph=>(ph.items||[]).forEach(it=>{
+      const tr=document.getElementById('item_'+it.id);if(!tr||tr.dataset.jb3)return;
+      tr.dataset.jb3='1';
+      const nm=tr.querySelector('td.i-name');if(!nm)return;
+      const open=OPEN.has(it.id);
+      nm.insertAdjacentHTML('afterbegin',`<button type="button" class="jb3-chv" data-jb3-item="${esc(it.id)}" aria-expanded="${open}" aria-label="Details for ${esc(it.name||'item')}" title="Notes, checklist, team and dates"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>`);
+      const after=nm.querySelector(':scope > span');
+      let hint='';
+      if(it.description&&/\S/.test(_stHtmlText(it.description)))hint+=`<i class="ti ti-align-left jb3-hint" title="Has notes" aria-label="Has notes"></i>`;
+      const ckT=Array.isArray(it.checklist)?it.checklist.length:(it._subTotal||0),ckD=Array.isArray(it.checklist)?it.checklist.filter(c=>c.done).length:(it._subDone||0);
+      if(ckT)hint+=`<span class="jb3-ckp${ckD>=ckT?' done':''}" title="Checklist: ${ckD} of ${ckT} done"><i class="ti ti-list-check" aria-hidden="true"></i>${ckD}/${ckT}</span>`;
+      if(hint&&after)after.insertAdjacentHTML('afterend',hint);
+      if(open)openRow(tr,it);
+    }));
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('.jb3-chv[data-jb3-item]');if(!b)return;
+    e.preventDefault();e.stopPropagation();window._jb3ToggleItem(b.dataset.jb3Item);
+  },true);
+  if(typeof window.renderPhases==='function'){
+    const _rp=window.renderPhases;
+    window.renderPhases=renderPhases=function(){const r=_rp.apply(this,arguments);try{decoratePlan();}catch(e){console.warn('jb3 plan',e);}return r;};
+  }
+  if(typeof renderItems==='function'){
+    const _ri=renderItems;
+    window.renderItems=renderItems=function(){const r=_ri.apply(this,arguments);try{decoratePlan();}catch(e){}return r;};
+  }
+  // A different job: start with every item closed
+  if(typeof window.openJobDetail==='function'){
+    const _ojd=window.openJobDetail;
+    window.openJobDetail=openJobDetail=function(id){if(id!==activeJobId)OPEN.clear();return _ojd.apply(this,arguments);};
+  }
+
+  // ── 3 · Expenses arrive after the job opened: draw them then ───────────────────────────
+  if(typeof _stRenderViews==='function'){
+    const _srv=_stRenderViews;
+    window._stRenderViews=_stRenderViews=function(){
+      const r=_srv.apply(this,arguments);
+      try{
+        const w=$('exp-wrap');
+        if(activeJobId&&!$('view-detail')?.classList.contains('hidden')&&!(w&&w.contains(document.activeElement)))renderExpenses();
+      }catch(e){}
+      return r;
+    };
+  }
+
+  // ── 5 · Job settings: PO No. ────────────────────────────────────────────────────────────
+  if(typeof openJobSettingsModal==='function'){
+    const _o=openJobSettingsModal;
+    window.openJobSettingsModal=openJobSettingsModal=function(){
+      const r=_o.apply(this,arguments);
+      try{
+        const j=curJob();const bd=document.querySelector('#job-sett-modal .modal-bd');
+        if(j&&bd&&!$('jsett-po')){
+          const co=$('jsett-company')?.closest('.field-row');
+          const f=document.createElement('div');f.className='field';f.id='jb3-jsett-po';f.style.marginBottom='12px';
+          f.innerHTML=`<label for="jsett-po">PO No.</label><input id="jsett-po" value="${esc(j.po||'')}" placeholder="Client’s purchase order number" maxlength="60" autocomplete="off"><div class="c2-hint" style="margin-top:4px;">Shown in the job header and on its invoices.${j._streamtime?' Changing it here doesn’t change Streamtime.':''}</div>`;
+          if(co)co.after(f);else bd.prepend(f);
+        }
+      }catch(e){console.warn('jb3 PO field',e);}
+      return r;
+    };
+  }
+  if(typeof saveJobSettings==='function'){
+    const _s=saveJobSettings;
+    window.saveJobSettings=saveJobSettings=function(){
+      try{
+        const j=curJob();const inp=$('jsett-po');
+        if(j&&inp){const v=inp.value.replace(/\s+/g,' ').trim().slice(0,60);if(v!==(j.po||'')){j.po=v;_keepJobEdits(j,['po']);}}
+      }catch(e){console.warn('jb3 PO save',e);}
+      return _s.apply(this,arguments);
+    };
+  }
+
+  // ── 6 · Labels: a quiet "No label" chip ────────────────────────────────────────────────
+  if(typeof renderLabels==='function'){
+    const _rl=renderLabels;
+    window.renderLabels=renderLabels=function(){
+      const r=_rl.apply(this,arguments);
+      try{
+        const row=$('labels-row');if(!row)return r;
+        row.querySelector('.jb3-nolabel')?.remove();
+        if(!(activeLabels||[]).length)row.insertAdjacentHTML('beforeend',`<span class="jb3-nolabel" title="This job has no label yet. Labels group jobs in filters and reports."><i class="ti ti-tag-off" aria-hidden="true"></i>No label</span>`);
+      }catch(e){}
+      return r;
+    };
+  }
 })();
 </script>
 </body>
