@@ -5404,7 +5404,7 @@ function renderSchedule(){
         ${cardsHTML}
       </td>`;
     }).join('');
-    return`<tr>
+    return`<tr data-pk="${k}">
       <td class="sc-person">
         <div class="sc-person-in">
           <div class="sc-av" style="background:${p.color||'#999'};">${p.initials||'?'}</div>
@@ -26489,6 +26489,7 @@ _stRenderViews=function(){
   // People have been parking work on Saturdays in Streamtime. Weekend blocks (8 weeks either side)
   // come into the Parking space once each, so moving or deleting one sticks. Streamtime is unchanged.
   const SATK='cc_sat_imported';
+  window._fb1ImportWeekendParking=pk=>{try{_importWeekendParking(pk);}catch(e){}};
   function _importWeekendParking(pk){
     if(typeof stScheduledTodos==='undefined'||!stScheduledTodos.length)return;
     const u=Object.values(stUsersById||{}).find(x=>x.key===pk);if(!u)return;
@@ -31097,6 +31098,11 @@ document.addEventListener('keydown',e=>{
 :is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag.grey{background:var(--off);color:var(--muted);}
 :is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag.amber{background:color-mix(in srgb,#D08A2E 16%,transparent);color:#8A5A14;}
 :is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag.red{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--danger-ink,#B3261E);}
+/* Schedule: Parking column */
+:is(html,#vf#vf#vf) #view-schedule .vf-park-th{padding:10px 6px;text-align:left;font-size:11px;font-weight:500;color:var(--muted);width:13%;white-space:nowrap;}
+:is(html,#vf#vf#vf) #view-schedule .vf-park-th i{font-size:13px;vertical-align:-2px;}
+:is(html,#vf#vf#vf) #view-schedule .vf-park-cell{background:color-mix(in srgb,var(--ink) 2.5%,var(--white))!important;border-left:1px dashed var(--border)!important;cursor:pointer;vertical-align:top;}
+:is(html,#vf#vf#vf) #view-schedule .vf-park-card{cursor:pointer;border-style:dashed!important;}
 </style>
 <script id="vf-script">
 // Visual fixes from the owner's review — behaviour the CSS can't do.
@@ -31252,6 +31258,34 @@ document.addEventListener('keydown',e=>{
     });
   }
   if(typeof renderTodo==='function'){const _r=renderTodo;renderTodo=function(){const r=_r.apply(this,arguments);try{if(_todoViewMode!=='calendar'&&!window._focusToday)flags();}catch(e){}return r;};}
+})();
+
+// Schedule: a Parking column after Friday — each person's parked tasks (no day yet), incl. weekend Streamtime blocks
+(function(){
+  if(typeof renderSchedule!=='function')return;
+  const parkedOf=pk=>{try{window._fb1ImportWeekendParking&&window._fb1ImportWeekendParking(pk);return (JSON.parse(localStorage.getItem('cc_parked')||'{}')||{})[pk]||[];}catch(e){return[];}};
+  const _rs=renderSchedule;
+  renderSchedule=function(){
+    const r=_rs.apply(this,arguments);
+    try{
+      const tbl=document.querySelector('#view-schedule .sched-table');if(!tbl||tbl.querySelector('.vf-park-th'))return r;
+      const rows=[...tbl.querySelectorAll('tbody tr[data-pk]')];if(!rows.length)return r;
+      const hr=tbl.querySelector('thead tr');
+      if(hr){const th=document.createElement('th');th.className='vf-park-th';th.innerHTML='<i class="ti ti-parking" aria-hidden="true"></i> Parking';hr.appendChild(th);}
+      rows.forEach(tr=>{
+        const list=parkedOf(tr.dataset.pk),h=list.reduce((s,t)=>s+(+t.hours||0),0);
+        const td=document.createElement('td');td.className='sched-cell vf-park-cell';
+        td.innerHTML=`<div class="sc-cap none"><span class="sc-h">${list.length?`${list.length} · ${formatHrs(h)||'0h'}`:'—'}</span></div>`
+          +list.map(t=>`<div class="sched-card vf-park-card" title="${esc(String(t.title||'Task'))}${t.job?' — '+esc(t.job):''}${t._fromWeekend?' · from the weekend':''}"><span class="sched-card-t">${esc(String(t.title||'').split('\n')[0]||t.item||'Task')}</span>${t.hours?`<span class="sched-card-h">${formatHrs(t.hours)}</span>`:''}</div>`).join('');
+        td.onclick=()=>{try{currentPerson=tr.dataset.pk;navTo('todo');setTimeout(()=>{try{_parkToggle(true);}catch(e){}},80);}catch(e){}};
+        td.title='Open this person\'s Parking space';
+        tr.appendChild(td);
+      });
+      // keep the empty-state row spanning everything
+      tbl.querySelectorAll('tbody td[colspan="6"]').forEach(c=>c.colSpan=7);
+    }catch(e){console.warn('schedule parking',e);}
+    return r;
+  };
 })();
 </script>
 <script id="qt2-script">
