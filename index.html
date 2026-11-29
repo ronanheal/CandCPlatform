@@ -4503,13 +4503,15 @@ async function initStreamtime(silent){
         const key='st_'+u.id;
         const userStatus=(u.userStatus?.name||'Active');
         const weekH=(u.hoursWorkedMonday||0)+(u.hoursWorkedTuesday||0)+(u.hoursWorkedWednesday||0)+(u.hoursWorkedThursday||0)+(u.hoursWorkedFriday||0);
-        const capacityH=weekH>0?weekH/5:8;
+        // Daily hours on the days they actually work (a 4-day 24h week is 6h a day, not 4.8)
+        const _wd=['Monday','Tuesday','Wednesday','Thursday','Friday'].filter(d=>(u['hoursWorked'+d]||0)>0).length;
+        const capacityH=weekH>0?weekH/(_wd||5):8;
         const billableRate=u.billableRate||0;
         // costRateIsDefault: ST has no cost rate for ~36/37 users, so costRate here is
         // usually the workspace default. Consumers that present cost as fact (Profitability
         // tab, per-person P&L) must check this flag — otherwise "estimated" detection
         // downstream is dead code because the fallback already happened here.
-        stUsersById[u.id]={id:u.id,name,initials,color,key,email:u.email||'',active:userStatus==='Active',capacityH,billableRate,costRate:u.costRate||_defCostRate(),costRateIsDefault:!u.costRate};
+        stUsersById[u.id]={id:u.id,name,initials,color,key,email:u.email||'',active:userStatus==='Active',capacityH,weekH,billableRate,costRate:u.costRate||_defCostRate(),costRateIsDefault:!u.costRate};
         // Merge into platform people map if not already present
         if(!people[key]||people[key]._stub){
           people[key]={
@@ -4985,7 +4987,8 @@ function renderDashboard(){
   const urgentCount=todayTodo.filter(t=>t.urgent).length;
   // Billable target from each person's Streamtime weekly capacity (fallback 30h).
   // stUsersById is keyed by the numeric ST user id, held on people[k]._stId.
-  const _personWeeklyCap=k=>{const sid=people[k]?._stId;const dailyH=(sid&&stUsersById[sid]?.capacityH)||0;const days=(people[k]?.days||[1,2,3,4,5]).length;return dailyH>0?Math.round(dailyH*days):30;};
+  const _personWeeklyCap=k=>{const sid=people[k]?._stId,u=sid&&stUsersById[sid];if(u&&u.weekH>0)return Math.round(u.weekH); // Streamtime's contracted week
+    const dailyH=(u?.capacityH)||0;const days=(people[k]?.days||[1,2,3,4,5]).length;return dailyH>0?Math.round(dailyH*days):30;};
   const totalTarget=personWeeklyCap(MY_PERSON,0); // feat-c: 2nd arg = week offset → net of leave
   const billPct=Math.min(100,Math.round(billH/(totalTarget||1)*100));
   const nbillPct=Math.min(100,Math.round(nbillH/8*100));
