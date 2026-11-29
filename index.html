@@ -28014,13 +28014,14 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
   const FK='cc_report_favs';
   const favs=()=>{try{const a=JSON.parse(localStorage.getItem(FK)||'[]');return Array.isArray(a)?a:[];}catch(e){return[];}};
   const setFavs=a=>{try{localStorage.setItem(FK,JSON.stringify(a));return true;}catch(e){toast('Couldn’t save: this browser’s storage is full','warn');return false;}};
-  const TAB_L={business:'Business',teams:'Teams',people:'People',billables:'Billables',jobs:'Jobs',wip:'WIP',clients:'Clients',happy:'Team happiness'};
+  const TAB_L={business:'Business',teams:'Teams',people:'People',billables:'Billables',jobs:'Jobs',overruns:'Overruns',wip:'WIP',clients:'Clients',happy:'Team happiness'};
   const PER_L={week:'Last 7 days','2weeks':'Last 2 weeks',month:'Last 30 days',quarter:'Last 90 days',year:'Last 12 months',all:'All time',custom:'Custom'};
   function capture(){
     const f={};document.querySelectorAll('#r-tab-filters select[id]').forEach(s=>{f[s.id]=s.value;});
     const fav={tab:_reportTab,period:document.getElementById('r-period')?.value||'month',filters:f};
     if(fav.period==='custom'){fav.from=document.getElementById('r-from')?.value||'';fav.to=document.getElementById('r-to')?.value||'';}
     if(_reportTab==='clients')fav.clientsInternal=!!RV.state.clientsInternal;
+    if(_reportTab==='overruns')fav.ovComplete=!!RV.state.ovComplete;
     if(_reportTab==='wip'&&typeof FE!=='undefined'&&FE.wip)fav.wip={...FE.wip};
     return fav;
   }
@@ -28038,6 +28039,7 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
     if(per&&f.period){per.value=f.period;const cr=document.getElementById('r-custom-range');if(cr)cr.style.display=f.period==='custom'?'flex':'none';}
     if(f.period==='custom'){const a=document.getElementById('r-from'),b=document.getElementById('r-to');if(a)a.value=f.from||'';if(b)b.value=f.to||'';}
     if('clientsInternal' in f){RV.state.clientsInternal=!!f.clientsInternal;_rvSaveState();}
+    if('ovComplete' in f){RV.state.ovComplete=!!f.ovComplete;_rvSaveState();}
     if(f.wip&&typeof FE!=='undefined'&&FE.wip)Object.assign(FE.wip,f.wip);
     let tab=f.tab||'business';if(!document.getElementById('rt-'+tab))tab='business';
     switchReportTab(tab); // builds the tab's filters
@@ -31955,6 +31957,299 @@ window._ppStaffReport=function(){
   return Object.keys(people||{}).filter(k=>!act.has(k)).map(k=>{const p=people[k];const u=p._stId!=null?stUsersById[p._stId]:null;
     return{key:k,name:p.name,why:p._archived?'archived':u&&u.active===false?'inactive in Streamtime':'duplicate name'};});
 };
+</script>
+<style id="ov-style">
+/* ═══ Reporting → Overruns ═══ */
+#rp-overruns .ov-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:8px;background:var(--off);border:1px solid var(--faint);}
+#rp-overruns .ov-seg button{border:0;background:transparent;font:500 12px/1 var(--font);color:var(--muted);padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;}
+#rp-overruns .ov-seg button:hover{color:var(--ink);}
+#rp-overruns .ov-seg button.on{background:var(--white);color:var(--ink);box-shadow:var(--shadow-s);}
+#rp-overruns .ov-def{font-size:12px;color:var(--muted);line-height:1.5;margin:-6px 0 18px;max-width:880px;}
+#rp-overruns .ov-def b{color:var(--ink);font-weight:600;}
+#rp-overruns .ov-over{color:var(--warn-ink);font-weight:600;}
+#rp-overruns .ov-bar{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;}
+#rp-overruns .ov-bar b{display:inline-block;width:46px;height:6px;border-radius:99px;background:var(--faint);overflow:hidden;position:relative;}
+#rp-overruns .ov-bar b i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;}
+#rp-overruns .ov-kn{font-size:15px;color:var(--muted);font-weight:500;margin-left:4px;}
+tr.ov-flash td{animation:ovFlash 2.4s ease-out 1;}
+@keyframes ovFlash{0%,35%{background:color-mix(in srgb,var(--warn-ink) 16%,transparent);}100%{background:transparent;}}
+@media (prefers-reduced-motion:reduce){tr.ov-flash td{animation:none;background:color-mix(in srgb,var(--warn-ink) 12%,transparent);}}
+</style>
+<script id="ov-script">
+// ═══ Reporting → Overruns (owner: "job lines or items that are going over, and any trends business-wide") ═══
+// An item is OVER when the hours logged on it exceed its planned hours. Items with no plan are left
+// out (and counted). Overrun time is dated: an item's logged rows are walked in date order and
+// whatever goes past the plan is "extra" time on the day it was logged, so a period (and the
+// 12-month trend) counts the extra hours logged in it. Time logged before our logged-time history
+// starts (the item total Streamtime reports, minus the rows we hold) is treated as logged first.
+// Built once per data load from perf-script's grouped logged time (_perfLT().byItem); each render
+// is one pass over the cached rows per period. Tab registration follows Billables (fb2-time-script).
+(function(){
+  const ID='overruns';
+  const LBL='Overruns';
+  const fin=()=>{try{return can('viewFinancials');}catch(e){return true;}};
+  const repOk=()=>{try{return can('reporting');}catch(e){return true;}};
+  const rateOf=it=>{const v=parseFloat(String(it.rate==null?'':it.rate).replace(/[^0-9.]/g,''));return isFinite(v)?v:0;};
+  const planOf=it=>{if(it._planMins!=null)return +it._planMins||0;try{const h=parseHrsInput(String(it.hours||''));return isFinite(h)&&h>0?h*60:0;}catch(e){return 0;}};
+  // Item type: the item name, matched to Settings → Job items library when it is one of those.
+  const typeKey=n=>String(n||'Item').trim().replace(/\s+/g,' ').toLowerCase();
+  // Phase pattern: name without numbering ("1. Design", "Phase 2 – Design", "Design 2" → design)
+  const phaseKey=n=>String(n||'').toLowerCase().replace(/^\s*(phase|stage|round)?\s*\d+[\s.:)\-–—]*/,'').replace(/[\s\-–—]*(\(.*\)|\d+|v\d+)\s*$/,'').replace(/\s+/g,' ').trim()||'(unnamed)';
+
+  // ── cache: every worked item with its dated rows and the overrun on each row ──
+  let C=null;
+  function base(){
+    const lt=_perfLT();
+    if(C&&C.lt===lt&&C.jobs===jobs&&C.n===jobs.length&&C.j0===jobs[0]&&C.jl===jobs[jobs.length-1])return C;
+    const items=[],typeLbl={},phaseLbl={};
+    const lib={};try{(LINE_ITEMS||[]).forEach(n=>{lib[typeKey(n)]=n;});}catch(e){}
+    for(const j of jobs){
+      if(!j||!j.phases)continue;
+      for(const ph of j.phases){
+        for(const it of (ph.items||[])){
+          const raw=it._stId!=null?lt.byItem.get(it._stId):null;
+          if(!raw&&!(it._logMins>0))continue; // never worked on
+          const rows=[];let sum=0;
+          if(raw)for(const r of raw){const d=(r.date||'').slice(0,10),m=+r.minutes||0;if(!d||!(m>0))continue;rows.push({d,m,u:r.userId,o:0});sum+=m;}
+          rows.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+          const plan=planOf(it),pre=Math.max(0,(+it._logMins||0)-sum);
+          let cum=pre;
+          if(plan>0)for(const r of rows){r.o=Math.max(0,Math.min(r.m,cum+r.m-plan));cum+=r.m;}
+          const tk=typeKey(it.name),pk=phaseKey(ph.name);
+          if(!typeLbl[tk])typeLbl[tk]=lib[tk]||String(it.name||'Item').trim();
+          if(!phaseLbl[pk])phaseLbl[pk]=String(ph.name||'').trim()||'(unnamed)';
+          items.push({jid:j.id,phName:ph.name||'',iid:it.id,name:it.name||'Item',plan,rate:rateOf(it),rows,pre,preO:plan>0?Math.max(0,pre-plan):0,
+            total:pre+sum,last:rows.length?rows[rows.length-1].d:'',tk,pk});
+        }
+      }
+    }
+    return(C={lt,jobs,n:jobs.length,j0:jobs[0],jl:jobs[jobs.length-1],items,typeLbl,phaseLbl});
+  }
+
+  // ── filters ──
+  function filt(){
+    const co=document.getElementById('r-ov-client')?.value||'all',lb=document.getElementById('r-ov-label')?.value||'all';
+    const byId=new Map();jobs.forEach(j=>{if(j)byId.set(j.id,j);});
+    const lead={};(clientsData||[]).forEach(c=>{if(c&&c.lead)lead[c.name]=c.lead;});
+    return{co,lb,byId,leadOf:j=>j.lead||lead[j.company]||'',ok:j=>!!j&&(co==='all'||j.company===co)&&(lb==='all'||(j.labels||[]).includes(lb))};
+  }
+
+  // ── one period: per worked item, minutes logged / extra minutes in the range, who logged the extra ──
+  function period(B,F,from,to){
+    const out=[];
+    for(const x of B.items){
+      const j=F.byId.get(x.jid);if(!F.ok(j))continue;
+      let m=0,o=0,cumEnd=x.pre;const U=new Map();
+      if(!from){m=x.pre;o=x.preO;}
+      for(const r of x.rows){
+        if(r.d>to)break;
+        cumEnd+=r.m;
+        if(from&&r.d<from)continue;
+        m+=r.m;o+=r.o;
+        const u=U.get(r.u);if(u){u.m+=r.m;u.o+=r.o;}else U.set(r.u,{m:r.m,o:r.o});
+      }
+      if(!(m>0))continue;
+      out.push({x,j,m,o,U,cumEnd,over:x.plan>0&&o>0,pct:x.plan>0?(cumEnd-x.plan)/x.plan*100:null});
+    }
+    return out;
+  }
+  function totals(P){
+    let planned=0,over=0,noPlan=0,xm=0,xs=0;const J=new Set(),JO=new Set();
+    for(const p of P){
+      if(!(p.x.plan>0)){noPlan++;continue;}
+      planned++;J.add(p.x.jid);
+      if(p.over){over++;JO.add(p.x.jid);xm+=p.o;xs+=p.o/60*p.x.rate;}
+    }
+    return{planned,over,noPlan,xh:xm/60,xs,jobs:J.size,jobsOver:JO.size,pct:planned?over/planned*100:null,jpct:J.size?JO.size/J.size*100:null};
+  }
+  // Group the planned items of a period. keyOf(p) → [key,label]
+  function group(P,keyOf){
+    const G=new Map();
+    for(const p of P){
+      if(!(p.x.plan>0))continue;
+      const [k,l]=keyOf(p);
+      let g=G.get(k);if(!g)G.set(k,g={k,label:l,n:0,over:0,ps:0,xm:0,xs:0,jobs:new Set(),jo:new Set()});
+      g.n++;g.jobs.add(p.x.jid);
+      if(p.over){g.over++;g.ps+=p.pct;g.xm+=p.o;g.xs+=p.o/60*p.x.rate;g.jo.add(p.x.jid);}
+    }
+    return[...G.values()].map(g=>({...g,pct:g.n?g.over/g.n*100:null,avg:g.over?g.ps/g.over:null,xh:g.xm/60,nj:g.jobs.size,njo:g.jo.size}));
+  }
+  // By person: the planned items they logged on in the period; the extra time is theirs only.
+  function byPerson(P){
+    const G=new Map();
+    for(const p of P){
+      if(!(p.x.plan>0))continue;
+      for(const [u,v] of p.U){
+        let g=G.get(u);if(!g){const su=stUsersById[u];G.set(u,g={k:su?.key||String(u),label:su?.name||'Unknown',n:0,over:0,ps:0,xm:0,xs:0});}
+        g.n++;if(p.over){g.over++;g.ps+=p.pct;}
+        g.xm+=v.o;g.xs+=v.o/60*p.x.rate;
+      }
+    }
+    return[...G.values()].filter(g=>g.n).map(g=>({...g,pct:g.over/g.n*100,avg:g.over?g.ps/g.over:null,xh:g.xm/60}));
+  }
+
+  const pctBar=v=>{if(v==null)return'<span class="rv-m">—</span>';const w=Math.max(0,Math.min(100,v));const c=v>=50?'var(--danger-ink)':v>=25?'var(--warn-ink)':'var(--ok-ink)';
+    return`<span class="ov-bar"><b><i style="width:${w}%;background:${c};"></i></b>${_rvP(v)}</span>`;};
+  const plusP=v=>v==null||!isFinite(v)?'—':'+'+_rvP(v);
+  function grpTable(id,rows,first,o){
+    o=o||{};
+    return _rvTable(id,{file:'overruns_by_'+id.replace(/^ov-/,''),sort:'xh',unit:o.unit||'row',units:o.units,rows,empty:o.empty||'No planned items worked on in this period.',onRow:o.onRow,cols:[
+      first,
+      {k:'n',l:'Items',num:1,v:r=>r.n,f:_rvN,sum:1,tip:o.nTip||'Items with a plan that had time logged in the period'},
+      {k:'over',l:'Over',num:1,v:r=>r.over,f:_rvN,sum:1,tip:'Of those, items that went over their plan'},
+      {k:'pct',l:'% over',num:1,v:r=>r.pct,h:r=>pctBar(r.pct),f:_rvP,tot:(rs,T)=>T.n?T.over/T.n*100:null},
+      ...(o.jobs?[{k:'njo',l:'Jobs over',num:1,v:r=>r.njo,f:_rvN,h:r=>`${_rvN(r.njo)} <span class="rv-m">of ${_rvN(r.nj)}</span>`,cv:r=>r.njo,tip:'Jobs where at least one of these items went over, of the jobs they were worked on'}]:[]),
+      {k:'avg',l:'Avg overrun',num:1,v:r=>r.avg,f:plusP,tip:'Average of (logged − planned) ÷ planned, over-plan items only, to the end of the period'},
+      {k:'xh',l:'Extra hours',num:1,v:r=>r.xh,f:_rvH,sum:1,h:r=>r.xh>0?`<span class="ov-over">${_rvH(r.xh)}</span>`:_rvH(0),tip:'Hours logged in the period beyond the plan'},
+      ...(fin()?[{k:'xs',l:'Sell over',num:1,v:r=>r.xs,f:_rvMoney,sum:1,tip:'Extra hours at each item’s sell rate, ex GST'}]:[]),
+    ]});
+  }
+
+  function render(el){
+    if(!repOk()){el.innerHTML='';return;}
+    const t0=performance.now();
+    const R=_rvRange(),B=base(),F=filt(),money=fin();
+    const P=period(B,F,R.from,R.to),cur=totals(P);
+    const PP=R.prev?period(B,F,R.prev.from,R.prev.to):null,prv=PP?totals(PP):null;
+    const fTxt=[F.co!=='all'?esc(F.co):'',F.lb!=='all'?'label '+esc(F.lb):''].filter(Boolean).map(s=>' · '+s).join('');
+    const per=esc(R.label.toLowerCase());
+
+    const kpis=`<div class="rv-kpis">
+      ${_rvKpi('Items over plan',`${_rvN(cur.over)}<span class="ov-kn">${_rvP(cur.pct)}</span>`,`of ${_rvN(cur.planned)} planned items worked on${cur.noPlan?` · ${_rvN(cur.noPlan)} without a plan`:''}`,{delta:prv&&_rvDelta(cur.over,prv.over,R,{fmt:_rvN,invert:true}),title:'Items with a plan that had time logged in the period and went over it'})}
+      ${_rvKpi('Hours over plan',_rvH(cur.xh),'logged beyond the plan',{tone:cur.xh>0?'warn':'',delta:prv&&_rvDelta(cur.xh,prv.xh,R,{fmt:_rvH,invert:true})})}
+      ${money?_rvKpi('Sell over',_rvK(cur.xs),'extra hours at item sell rates, ex GST',{title:_rvMoney(cur.xs),delta:prv&&_rvDelta(cur.xs,prv.xs,R,{fmt:_rvMoney,invert:true})}):''}
+      ${_rvKpi('Jobs with an item over',_rvP(cur.jpct),`${_rvN(cur.jobsOver)} of ${_rvN(cur.jobs)} jobs worked on`,{delta:prv&&prv.jobs&&cur.jobs?_rvDelta(cur.jpct,prv.jpct,R,{pts:true,fmt:_rvP,invert:true}):''})}
+    </div>`;
+
+    // Trend: extra hours per month, 12 months to the end of the period (client / label filters apply)
+    const months=_rvMonths(R.to,12),mi={};months.forEach((m,i)=>mi[m.key]=i);
+    const mo=months.map(()=>({o:0,m:0,items:new Set()}));
+    for(const x of B.items){
+      if(!(x.plan>0))continue;
+      const j=F.byId.get(x.jid);if(!F.ok(j))continue;
+      for(const r of x.rows){if(r.d>R.to)break;const i=mi[r.d.slice(0,7)];if(i===undefined)continue;const M=mo[i];M.m+=r.m;if(r.o>0){M.o+=r.o;M.items.add(x);}}
+    }
+    const oh=mo.map(M=>Math.round(M.o/60*100)/100);
+    const curMo=_localISO().slice(0,7);
+
+    // Where it happens
+    const typeRows=group(P,p=>[p.x.tk,B.typeLbl[p.x.tk]]);
+    const coRows=group(P,p=>[p.j.company||'',p.j.company||'No client']);
+    const leadRows=group(P,p=>{const k=F.leadOf(p.j);return[k||'',k?(people[k]?.name||k):'No lead'];});
+    const personRows=byPerson(P);
+    const phRows=group(P,p=>[p.x.pk,B.phaseLbl[p.x.pk]]);
+    const phMeaningful=phRows.filter(r=>r.n>=5).length>=2;
+
+    const typeTbl=grpTable('ov-type',typeRows,{k:'label',l:'Item type',v:r=>r.label,cls:'tx'},{unit:'type',jobs:true});
+    const coTbl=grpTable('ov-client',coRows,{k:'label',l:'Client',v:r=>r.label,cls:'tx'},{unit:'client',jobs:true,onRow:r=>r.k?_rvClientOpen(r.k):''});
+    const leadTbl=grpTable('ov-lead',leadRows,{k:'label',l:'Job lead',v:r=>r.label,cls:'tx'},{unit:'lead',jobs:true,onRow:r=>people[r.k]?_rvCall('openTeamMember',r.k):''});
+    const personTbl=grpTable('ov-person',personRows,{k:'label',l:'Person',v:r=>r.label,h:r=>{const p=people[r.k];return`<span class="sw-av" style="background:${p?.color||'#999'};margin-right:8px;">${esc(p?.initials||r.label.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase())}</span>${esc(r.label)}`;},cv:r=>r.label},
+      {unit:'person',units:'people',nTip:'Planned items this person logged time on in the period',onRow:r=>people[r.k]?_rvCall('openTeamMember',r.k):''});
+    const phTbl=phMeaningful?grpTable('ov-phase',phRows,{k:'label',l:'Phase',v:r=>r.label,cls:'tx'},{unit:'phase',jobs:true}):'';
+
+    // The list: items over their plan now, with time in the period
+    const inc=!!RV.state.ovComplete;
+    const live=j=>j.status!=='complete'&&j.status!=='archived';
+    const list=[];
+    for(const p of P){
+      const x=p.x;if(!(x.plan>0)||!(x.total>x.plan))continue;
+      if(!inc&&!live(p.j))continue;
+      const lk=F.leadOf(p.j);
+      list.push({x,j:p.j,live:live(p.j),oh:(x.total-x.plan)/60,op:(x.total-x.plan)/x.plan*100,lead:lk?(people[lk]?.name||lk):'',os:(x.total-x.plan)/60*x.rate});
+    }
+    const stName=r=>r.live?(r.j.paused?'Paused':'In play'):(r.j.status==='archived'?'Archived':'Complete');
+    const stCol=inc?[{k:'st',l:'Job status',v:r=>(r.live?1e7:0)+r.oh,h:r=>`<span class="rv-pill${r.live?' ok':''}">${stName(r)}</span>`,cv:stName,tip:'In-play jobs first, then by hours over'}]:[];
+    const listTbl=_rvTable('ov-list',{file:'overrun_items',sort:inc?'st':'oh',unit:'item',rows:list,empty:inc?'No items over their plan with time in this period.':'No in-play items over their plan with time in this period.',
+      onRow:r=>_rvCall('_ovOpen',r.j.id,r.x.iid),cols:[
+      {k:'job',l:'Job',v:r=>r.j.id+' '+r.j.name,h:r=>_rvJobCell(r.j.id,r.j.name),cv:r=>`${r.j.id} ${r.j.name}`,cls:'tx'},
+      {k:'item',l:'Item',v:r=>r.x.name,cls:'tx'},
+      {k:'ph',l:'Phase',v:r=>r.x.phName,cls:'tx rv-m'},
+      {k:'pl',l:'Planned',num:1,v:r=>r.x.plan/60,f:_rvH,sum:1},
+      {k:'lg',l:'Logged',num:1,v:r=>r.x.total/60,f:_rvH,sum:1,tip:'All time logged on the item'},
+      {k:'oh',l:'Over',num:1,v:r=>r.oh,f:_rvH,sum:1,h:r=>`<span class="ov-over">${_rvH(r.oh)}</span>`},
+      {k:'op',l:'Over %',num:1,v:r=>r.op,f:plusP,tot:(rs,T)=>T.pl>0?T.oh/T.pl*100:null},
+      ...(money?[{k:'os',l:'Sell over',num:1,v:r=>r.os,f:_rvMoney,sum:1,tip:'Hours over at the item’s sell rate, ex GST'}]:[]),
+      {k:'lead',l:'Lead',v:r=>r.lead,cls:'tx rv-m'},
+      {k:'last',l:'Last logged',v:r=>r.x.last,f:v=>v?fmtDate(v):'—'},
+      ...stCol,
+    ]});
+    const seg=`<div class="ov-seg" role="group" aria-label="Jobs to include"><button type="button" class="${inc?'':'on'}" aria-pressed="${!inc}" onclick="_ovComplete(false)">In play</button><button type="button" class="${inc?'on':''}" aria-pressed="${inc}" onclick="_ovComplete(true)">Include complete</button></div>`;
+
+    el.innerHTML=`<div class="ov-def">An item is <b>over</b> when the hours logged on it exceed its planned hours. Items with no planned hours are left out${cur.noPlan?` (${_rvN(cur.noPlan)} worked on in this period)`:''}. <b>Extra hours</b> count in the period they were logged: the time that took an item past its plan, and everything logged on it after that. <b>Avg overrun</b> = (logged − planned) ÷ planned, for the items that went over.</div>
+    ${kpis}
+    ${_rvChartSec('rc-ov-trend','Overrun hours by month',`Hours logged beyond the plan, last 12 months${fTxt}`)}
+    ${_rvSec('By item type',`Which kinds of work go over · ${per}${fTxt}. Types follow the item name (Settings → Job items library).`,typeTbl,_rvCsvBtn('ov-type'))}
+    ${_rvSec('By client',`Planned items worked on for each client · ${per}${fTxt}. Click a client to open it.`,coTbl,_rvCsvBtn('ov-client'))}
+    ${_rvSec('By job lead',`Items on the jobs each person leads · ${per}${fTxt}`,leadTbl,_rvCsvBtn('ov-lead'))}
+    ${_rvSec('By person',`Who logged the extra time · ${per}${fTxt}. Items = planned items they worked on; extra hours are their own.`,personTbl,_rvCsvBtn('ov-person'))}
+    ${phMeaningful?_rvSec('By phase',`Phase names grouped without their numbering · ${per}${fTxt}`,phTbl,_rvCsvBtn('ov-phase')):''}
+    ${_rvSec('Items over plan',`Every item over its plan that had time logged · ${per}${fTxt}. Planned and logged are all time. Click an item to open its job there.`,listTbl,seg+_rvCsvBtn('ov-list'))}`;
+
+    const hi=CV.slot(1),main=CV.slot(0);
+    const col=months.map(m=>m.key===curMo?hi:main);
+    _makeChart('rc-ov-trend',{type:'bar',cvEmpty:'No overrun time in these 12 months.',cvCaption:months.some(m=>m.key===curMo)?'This month in amber.':'',
+      data:{labels:months.map(m=>m.label),datasets:[{label:'Overrun hours',data:oh,backgroundColor:col,hoverBackgroundColor:col,cvColor:main,cvTotal:_rvH(_rvSum(oh,x=>x))}]},
+      options:_rvBarOpts({single:true,singleLabel:'Extra hours',
+        title:i=>CV.monthLong(months[i].key)+(months[i].key===curMo?' (so far)':''),
+        extra:i=>{const M=mo[i];return[['Items going over',_rvN(M.items.size)],['Share of time on planned items',_rvP(M.m>0?M.o/M.m*100:0)]];}})});
+    RV.ovMs=Math.round(performance.now()-t0);
+  }
+
+  window._ovComplete=function(on){RV.state.ovComplete=!!on;_rvSaveState();_rvRerender();};
+  // Open the job and bring the item's row into view
+  window._ovOpen=function(jid,iid){
+    openJobDetail(jid);
+    let n=0;const go=()=>{
+      const tr=document.getElementById('item_'+iid);
+      if(!tr||!tr.offsetParent){if(++n<25)setTimeout(go,80);return;}
+      try{tr.scrollIntoView({block:'center',behavior:'smooth'});}catch(e){tr.scrollIntoView();}
+      tr.classList.remove('ov-flash');void tr.offsetWidth;tr.classList.add('ov-flash');
+      setTimeout(()=>tr.classList.remove('ov-flash'),2600);
+    };
+    setTimeout(go,60);
+  };
+
+  // ── tab registration (same pattern as Billables) ──
+  function install(){
+    const tabs=document.querySelector('#view-reporting .r-tabs');if(!tabs||document.getElementById('rt-'+ID))return;
+    const b=document.createElement('button');b.className='tvt-btn r-subtab';b.id='rt-'+ID;b.setAttribute('onclick',`switchReportTab('${ID}')`);
+    b.title=LBL;b.setAttribute('aria-label',LBL);
+    b.innerHTML=`<i class="ti ti-clock-exclamation" style="font-size:13px;"></i><span class="rt-lbl">${LBL}</span>`;
+    (document.getElementById('rt-jobs')||tabs.lastElementChild).after(b);
+    const anchor=document.getElementById('rp-jobs');
+    if(anchor&&!document.getElementById('rp-'+ID)){const p=document.createElement('div');p.id='rp-'+ID;p.style.display='none';anchor.after(p);}
+  }
+  install();
+  function filters(){
+    const wrap=document.getElementById('r-tab-filters');if(!wrap)return;wrap.innerHTML='';
+    const mk=(id,ph,opts)=>{const s=document.createElement('select');s.className='filter-btn cc-select';s.id=id;s.innerHTML=`<option value="all">${esc(ph)}</option>`+opts.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');s.addEventListener('change',()=>renderReporting());return s;};
+    wrap.appendChild(mk('r-ov-client','All clients',[...new Set(jobs.map(j=>j.company).filter(Boolean))].sort((a,b)=>a.localeCompare(b))));
+    const labels=[...new Set(jobs.flatMap(j=>j.labels||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    if(labels.length)wrap.appendChild(mk('r-ov-label','All labels',labels));
+  }
+  const _sw=switchReportTab;
+  window.switchReportTab=switchReportTab=function(tab){
+    const op=document.getElementById('rp-'+ID);
+    if(tab!==ID){if(op)op.style.display='none';return _sw.apply(this,arguments);}
+    install();
+    _reportTab=ID;
+    document.querySelectorAll('.r-subtab').forEach(b=>b.classList.toggle('on',b.id==='rt-'+ID));
+    document.querySelectorAll('#r-scroll > [id^="rp-"]').forEach(p=>p.style.display=p.id==='rp-'+ID?'':'none');
+    try{_periodVis(true);}catch(e){}
+    filters();
+    renderReporting();
+  };
+  const _btf=_buildTabFilters;
+  _buildTabFilters=function(tab){return tab===ID?filters():_btf.apply(this,arguments);};
+  const _rr=renderReporting;
+  window.renderReporting=renderReporting=function(){
+    if(_reportTab!==ID)return _rr.apply(this,arguments);
+    const s=document.getElementById('r-sub');if(s)s.textContent=LBL+' · '+(_rvRange().label||'');
+    const el=document.getElementById('rp-'+ID);if(el){el.style.display='';render(el);}
+  };
+  const _ex=exportReportTab;
+  window.exportReportTab=exportReportTab=function(){return _reportTab===ID?_rvCsv('ov-list'):_ex.apply(this,arguments);};
+})();
 </script>
 </body>
 </html>
