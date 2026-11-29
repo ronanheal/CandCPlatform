@@ -27888,12 +27888,29 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
     const hl=document.getElementById('td-hours-lbl');if(hl&&!document.getElementById('td-done')?.checked)hl.textContent=SP.on?'Total':'Scheduled';
     const ds=document.getElementById('td-day');if(ds)ds.disabled=SP.on;
     if(!SP.on){box.innerHTML='';return;}
-    const n=[1,2,3,4,5].filter(d=>SP.days[d].on).length,tot=splitTotal();
-    box.innerHTML=`<div class="fb2-split-days" role="group" aria-label="Hours per day">${[1,2,3,4,5].map(d=>{const x=SP.days[d];return`<div class="fb2-sd${x.on?'':' off'}"><label><input type="checkbox" ${x.on?'checked':''} onchange="_fb2SplitDay(${d},this.checked)">${DAY_NAMES[d-1].slice(0,3)}</label><input type="text" inputmode="decimal" aria-label="${DAY_NAMES[d-1]} hours" value="${x.on&&x.h?esc(formatHrs(x.h)):''}" placeholder="${x.on?'0h':'—'}" ${x.on?'':'disabled'} onchange="_fb2SplitHrs(${d},this.value)"></div>`;}).join('')}</div>
-      <div class="fb2-split-ft"><span><b>${formatHrs(tot)||'0h'}</b> over ${n} day${n===1?'':'s'} · one card on each day</span><button type="button" onclick="_fb2SplitEven()">Split evenly</button></div>`;
+    // td3: calm panel (styles in td3-style): one-line summary, weekday chips with their dates, an
+    // hours stepper under each chosen day, a quiet Even split, and the days' total against the
+    // task's hours, with a warning when they differ.
+    const on=[1,2,3,4,5].filter(d=>SP.days[d].on),n=on.length,tot=splitTotal();
+    const want=parseH(document.getElementById('td-hours')?.value),fh=h=>formatHrs(h)||'0h';
+    const mon=new Date();mon.setHours(0,0,0,0);mon.setDate(mon.getDate()-((mon.getDay()+6)%7)+weekOffset*7);
+    const dt=d=>{const x=new Date(mon);x.setDate(mon.getDate()+d-1);return x.getDate()+' '+x.toLocaleString('en-GB',{month:'short'});};
+    const same=n>1&&SP.days[on[0]].h>0&&on.every(d=>SP.days[d].h===SP.days[on[0]].h);
+    const sum=!n?'Pick the days to spread it over':(tot||want)?`${fh(want||tot)} over ${n} day${n===1?'':'s'}${same?` · ${fh(SP.days[on[0]].h)} each`:''}`:'Enter the total, or set hours for each day';
+    const diff=Math.round((tot-want)*60)/60,warn=want>0&&n>0&&Math.abs(diff)>=1/60;
+    const foc=box.contains(document.activeElement)?document.activeElement.dataset.td3f:null;
+    box.innerHTML=`<div class="td3-sp">
+      <div class="td3-sp-hd"><span class="td3-sp-sum">${esc(sum)}</span>${n>1?'<button type="button" class="td3-sp-even" data-td3f="even" onclick="_fb2SplitEven()">Even split</button>':''}</div>
+      <div class="td3-sp-grid" role="group" aria-label="Days and hours">${[1,2,3,4,5].map(d=>{const x=SP.days[d];return`<button type="button" class="td3-sp-chip${x.on?' on':''}" data-td3f="c${d}" aria-pressed="${x.on}" title="${x.on?'Leave out':'Add'} ${DAY_NAMES[d-1]}" onclick="_fb2SplitDay(${d},${!x.on})"><span class="td3-sp-dn">${DAY_NAMES[d-1].slice(0,3)}</span><span class="td3-sp-dd">${dt(d)}</span></button>`;}).join('')}
+      ${[1,2,3,4,5].map(d=>{const x=SP.days[d];return x.on?`<div class="td3-sp-st"><button type="button" class="td3-sp-b" data-td3f="m${d}" aria-label="15 minutes less on ${DAY_NAMES[d-1]}" ${x.h>0?'':'disabled'} onclick="_fb2SplitStep(${d},-1)"><i class="ti ti-minus" aria-hidden="true"></i></button><input type="text" inputmode="decimal" data-td3f="i${d}" aria-label="${DAY_NAMES[d-1]} hours" value="${x.h?esc(formatHrs(x.h)):''}" placeholder="0h" onchange="_fb2SplitHrs(${d},this.value)"><button type="button" class="td3-sp-b" data-td3f="p${d}" aria-label="15 minutes more on ${DAY_NAMES[d-1]}" onclick="_fb2SplitStep(${d},1)"><i class="ti ti-plus" aria-hidden="true"></i></button></div>`:'<div class="td3-sp-st off" aria-hidden="true">–</div>';}).join('')}</div>
+      <div class="td3-sp-ft${warn?' warn':''}" role="status">${warn?`<i class="ti ti-alert-triangle" aria-hidden="true"></i><span>Days add up to <b>${fh(tot)}</b>, ${fh(Math.abs(diff))} ${diff>0?'more':'less'} than the <b>${fh(want)}</b> total. Even split to match, or save as is.</span>`
+        :`<span>${n?`Total <b>${fh(tot)}</b>${want?` of ${fh(want)}`:''} · one card on each day`:'One card on each day you pick'}</span>${want&&n?'<i class="ti ti-check td3-sp-ok" aria-hidden="true"></i>':''}`}</div></div>`;
+    if(foc){const f=box.querySelector(`[data-td3f="${foc}"]`);if(f&&!f.disabled)f.focus();}
   }
   window._fb2SplitDay=function(d,on){SP.days[d].on=on;evenSplit();renderSplit();};
-  window._fb2SplitHrs=function(d,v){SP.days[d].h=q15(parseH(v));const hi=document.getElementById('td-hours');if(hi)hi.value=formatHrs(splitTotal());renderSplit();};
+  // a day's hours no longer rewrite the task's total: the footer shows the difference instead
+  window._fb2SplitHrs=function(d,v){SP.days[d].h=q15(parseH(v));renderSplit();};
+  window._fb2SplitStep=function(d,k){SP.days[d].h=Math.max(0,q15((SP.days[d].h||0)+k*.25));renderSplit();};
   window._fb2SplitEven=function(){evenSplit();renderSplit();};
   window._fb2SplitToggle=function(){
     if(!SP.on){
@@ -32840,6 +32857,278 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
       return r;
     };
   }
+})();
+</script>
+<style id="td3-style">
+/* ═══ To Do batch 3 (Nov 2026): copy-drag hint · Split panel · learning hand-off dock ═══ */
+/* ⌥/⌘-drag: the target under the pointer gets a quiet ring and a "+ Copy" pill follows the cursor */
+.td3-copy-on{outline:1.5px dashed color-mix(in srgb,var(--ink) 45%,transparent)!important;outline-offset:-3px;}
+#td3-copy-hint{position:fixed;z-index:10060;pointer-events:none;display:none;align-items:center;gap:4px;padding:4px 9px 4px 7px;border-radius:999px;
+  background:var(--ink);color:var(--on-ink,#fff);font:600 11.5px/1 var(--font);box-shadow:var(--e-2,0 2px 8px rgba(0,0,0,.18));white-space:nowrap;}
+#td3-copy-hint.on{display:inline-flex;}
+#td3-copy-hint i{font-size:12px;}
+
+/* Split panel: same surface as the Repeat panel (.tm-repeat-config), calm insides */
+#todo-modal #fb2-split.on{padding:12px!important;}
+#todo-modal .td3-sp{display:flex;flex-direction:column;gap:10px;}
+#todo-modal .td3-sp-hd{display:flex;align-items:center;gap:8px;min-height:24px;}
+#todo-modal .td3-sp-sum{font:500 13px/1.3 var(--font);color:var(--ink);font-variant-numeric:tabular-nums;}
+#todo-modal .td3-sp-even{margin-left:auto;border:1px solid transparent;background:none;color:var(--muted);font:500 12px/1 var(--font);cursor:pointer;
+  padding:6px 10px;border-radius:999px;transition:color .15s,background-color .15s,border-color .15s;}
+#todo-modal .td3-sp-even:hover{color:var(--ink);background:var(--white);border-color:var(--border);}
+#todo-modal .td3-sp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;}
+#todo-modal .td3-sp-chip{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px 6px;border-radius:10px;cursor:pointer;
+  border:1px solid var(--border);background:var(--white);color:var(--ink);transition:background-color .15s,border-color .15s,color .15s;min-height:0!important;}
+#todo-modal .td3-sp-chip:hover{border-color:color-mix(in srgb,var(--ink) 35%,var(--border));}
+#todo-modal .td3-sp-chip:not(.on){background:transparent;color:var(--muted);border-style:dashed;}
+#todo-modal .td3-sp-chip.on{background:var(--white);border-color:color-mix(in srgb,var(--ink) 70%,var(--border));color:var(--ink);}
+#todo-modal .td3-sp-chip.on:hover{border-color:var(--ink);}
+#todo-modal .td3-sp-chip:not(.on):hover{color:var(--ink);}
+#todo-modal .td3-sp-dn{font:600 12.5px/1 var(--font);}
+#todo-modal .td3-sp-dd{font:400 10.5px/1 var(--font);opacity:.7;font-variant-numeric:tabular-nums;}
+#todo-modal .td3-sp-st{display:flex;align-items:center;height:30px;border:1px solid var(--border);border-radius:10px;background:var(--white);overflow:hidden;}
+#todo-modal .td3-sp-st.off{justify-content:center;border-color:transparent;background:none;color:var(--faint,var(--muted));font-size:13px;}
+#todo-modal .td3-sp-st:focus-within{border-color:color-mix(in srgb,var(--red) 55%,var(--border));box-shadow:var(--ring);}
+#todo-modal .td3-sp-b{flex:none;width:24px;height:100%;display:inline-flex;align-items:center;justify-content:center;border:0;background:none;color:var(--muted);cursor:pointer;padding:0!important;min-height:0!important;}
+#todo-modal .td3-sp-b:hover:not(:disabled){color:var(--ink);background:var(--off);}
+#todo-modal .td3-sp-b:disabled{opacity:.35;cursor:default;}
+#todo-modal .td3-sp-b i{font-size:12px;}
+#todo-modal .td3-sp-st input{flex:1;min-width:0;width:100%!important;height:100%!important;min-height:0!important;border:0!important;background:none!important;box-shadow:none!important;
+  padding:0 2px!important;text-align:center;font:500 12.5px/1 var(--font)!important;color:var(--ink);font-variant-numeric:tabular-nums;outline:none;}
+#todo-modal .td3-sp-ft{display:flex;align-items:center;gap:6px;font:400 12px/1.4 var(--font);color:var(--muted);font-variant-numeric:tabular-nums;}
+#todo-modal .td3-sp-ft b{color:var(--ink);font-weight:600;}
+#todo-modal .td3-sp-ok{color:var(--ok);font-size:13px;}
+#todo-modal .td3-sp-ft.warn{align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);}
+#todo-modal .td3-sp-ft.warn b{color:inherit;}
+#todo-modal .td3-sp-ft.warn i{font-size:14px;margin-top:1px;flex:none;}
+#todo-modal .td3-sp :is(button,input):focus-visible{outline:2px solid var(--focus);outline-offset:1px;}
+
+/* Hand-off dock: learned order, "More…" opens the full list after the drop */
+#task-dock .td3-more .ssp-av{background:var(--surface-2)!important;color:var(--ink-2)!important;border:1.5px dashed var(--border);box-sizing:border-box;}
+#task-dock .td3-more .ssp-av i{font-size:14px;}
+#td3-ho-pick{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10040;width:300px;max-width:calc(100vw - 32px);background:var(--white);
+  border:1px solid var(--border);border-radius:14px;box-shadow:var(--e-3);overflow:hidden;display:flex;flex-direction:column;}
+#td3-ho-pick .td3-hp-hd{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;border-bottom:1px solid var(--border);font:500 13px/1.3 var(--font);color:var(--ink);}
+#td3-ho-pick .td3-hp-hd span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#td3-ho-pick .td3-hp-x{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:50%;display:inline-flex;}
+#td3-ho-pick .td3-hp-x:hover{color:var(--ink);background:var(--off);}
+#td3-ho-pick input{margin:8px 10px 4px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:10px;font:400 13px/1 var(--font);background:var(--white);color:var(--ink);}
+#td3-ho-pick input:focus{outline:none;border-color:color-mix(in srgb,var(--red) 55%,var(--border));box-shadow:var(--ring);}
+#td3-ho-pick .td3-hp-list{max-height:280px;overflow:auto;padding:4px 6px 8px;}
+#td3-ho-pick .td3-hp-row{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;border:0;background:none;border-radius:8px;cursor:pointer;text-align:left;font:400 13px/1.2 var(--font);color:var(--ink);}
+#td3-ho-pick .td3-hp-row:hover,#td3-ho-pick .td3-hp-row.act{background:var(--off);}
+#td3-ho-pick .td3-hp-row .ssp-av{width:22px;height:22px;border-radius:50%;color:#fff;font:600 9px/1 var(--font);display:inline-flex;align-items:center;justify-content:center;flex:none;}
+#td3-ho-pick .td3-hp-row small{margin-left:auto;color:var(--muted);font-size:11px;}
+#td3-ho-pick .td3-hp-none{padding:10px;color:var(--muted);font:400 12.5px/1.3 var(--font);}
+</style>
+<script id="td3-script">
+// ═══ To Do batch 3 (Nov 2026) ═══════════════════════════════════════════════════════════════
+// 1 · ⌥-drag (and ⌘-drag) duplicates a task. Cause of the old "it moves" bug: the card's own
+//     dragstart set effectAllowed='move' after fb1's capture-phase 'copyMove', so the browser
+//     could never run a copy, and the drop only looked at e.altKey/e.metaKey on the drop event,
+//     which macOS browsers don't reliably carry (the modifier picks the drag operation instead).
+//     Now: effectAllowed is copyMove for every task drag, the modifier is tracked from dragstart
+//     and every dragover, and a drop copies if any of those, the drop's own keys, or the
+//     browser's dropEffect==='copy' say so. Board day/done zones, the divider, the dock's week
+//     pads and people, the calendar view and Schedule cells all honour it.
+// 2 · Split panel markup lives in fb2-time-script's renderSplit (styles above).
+// 3 · The dock's "Hand to" people learn from your hand-offs: cc_handoffs_<you> keeps
+//     {to,at}; people are ranked by Σ 0.9^(days ago), then your team, then people you share
+//     jobs with, then name. Top 7 + "More…" (drop there, then pick from the full list).
+(function(){
+  const TD3={drag:false,copy:false,hint:null,zone:null};
+  const mod=e=>!!(e&&(e.altKey||e.metaKey));
+  const SRC='#view-todo .task-card,.cal-task-block,.sched-cell .sched-card';
+  const ZONES='.day-todo,.day-done,#global-divider,.cal-slots,.sched-cell,#task-dock .ss-day:not(.fb1-park-pad),#task-dock .ss-person';
+  const isCopy=e=>{let de='';try{de=e.dataTransfer&&e.dataTransfer.dropEffect;}catch(x){}return TD3.copy||mod(e)||de==='copy';};
+  window._td3IsCopyDrop=isCopy;
+  function hint(){if(!TD3.hint){const h=document.createElement('div');h.id='td3-copy-hint';h.setAttribute('aria-hidden','true');h.innerHTML='<i class="ti ti-plus"></i>Copy';document.body.appendChild(h);TD3.hint=h;}return TD3.hint;}
+  function clearHint(){if(TD3.hint)TD3.hint.classList.remove('on');if(TD3.zone){TD3.zone.classList.remove('td3-copy-on');TD3.zone=null;}}
+  function reset(){TD3.drag=false;TD3.copy=false;clearHint();}
+  // bubble phase on document: runs after the card's own dragstart (which sets 'move')
+  document.addEventListener('dragstart',e=>{
+    if(!e.target.closest?.(SRC))return;
+    TD3.drag=true;TD3.copy=mod(e);
+    try{e.dataTransfer.effectAllowed='copyMove';}catch(x){}
+  });
+  document.addEventListener('dragover',e=>{
+    if(!TD3.drag)return;
+    TD3.copy=mod(e);
+    const z=e.target.closest?.(ZONES)||null;
+    if(z){try{e.dataTransfer.dropEffect=TD3.copy?'copy':'move';}catch(x){}}
+    if(TD3.copy&&z){
+      if(TD3.zone!==z){if(TD3.zone)TD3.zone.classList.remove('td3-copy-on');z.classList.add('td3-copy-on');TD3.zone=z;}
+      const h=hint();h.style.left=(e.clientX+14)+'px';h.style.top=(e.clientY+16)+'px';h.classList.add('on');
+    }else clearHint();
+  },true);
+  document.addEventListener('dragend',()=>reset(),true);
+  // a drop resets after the handlers below have read TD3.copy
+  document.addEventListener('drop',()=>setTimeout(reset,0),true);
+
+  const STRIP=['splitId','repeatGroup','repeat','repeatEnd','_completedViaAssignment','_parkedAt','_fromWeekend','_loggedEntry'];
+  function cloneTask(t,done){const c={...t,id:uid('t'),done:!!done};STRIP.forEach(k=>delete c[k]);return c;}
+  window._td3CloneTask=cloneTask;
+
+  // ── board: day to-do / done zones and the Done divider ──
+  const _drop=onDropToSection;
+  onDropToSection=function(e,toDay,markDone){
+    let d=null;try{d=JSON.parse(e.dataTransfer.getData('text/plain'));}catch(x){}
+    if(!d||d.parkedId||!d.taskId||!isCopy(e))return _drop.apply(this,arguments);
+    e.preventDefault();e.stopPropagation();
+    const sectionEl=document.getElementById(markDone?'ddone-'+toDay:'dtodo-'+toDay);
+    const above=sectionEl?[...sectionEl.querySelectorAll('.task-card')].find(c=>c.classList.contains('drop-above')):null;
+    _clearDropIndicators();
+    document.querySelectorAll('.drop-hi,.div-drop-hi').forEach(el=>el.classList.remove('drop-hi','div-drop-hi'));
+    const wd=getWeekData(currentPerson),src=(wd[d.fromDay]||[]).find(t=>t.id===d.taskId);if(!src)return;
+    const c=cloneTask(src,markDone),arr=(wd[toDay]=wd[toDay]||[]);
+    const at=above?arr.findIndex(t=>t.id===above.dataset.taskId):-1;
+    if(at>=0)arr.splice(at,0,c);else arr.push(c);
+    renderTodo();saveData();
+    toast(`Copied to ${DAY_NAMES[toDay-1]}${markDone?' (done)':''}`,'success');
+    if(markDone){try{_fupDay=+toDay||null;_showFupForTask(c);}catch(x){}}
+  };
+
+  // ── calendar view ──
+  const _calDrop=calDropToDay;
+  calDropToDay=function(event,targetDay){
+    if(!_calDragTaskId)return _calDrop.apply(this,arguments);
+    if(!isCopy(event)){_calDragDuplicate=false;return _calDrop.apply(this,arguments);}
+    event.preventDefault();
+    const wd=getWeekData(currentPerson),orig=(wd[_calDragTaskDay]||[]).find(t=>t.id===_calDragTaskId);
+    _calDragTaskId=null;_calDragTaskDay=null;_calDragDuplicate=false;
+    if(!orig)return;
+    (wd[targetDay]=wd[targetDay]||[]).push(cloneTask(orig,false));
+    saveData();renderTodoCalendar();toast('Copied to '+DAY_NAMES[targetDay-1],'success');
+  };
+
+  // ── Schedule cells ──
+  const _sDrop=_scheduleDrop;
+  _scheduleDrop=function(e,toPerson,toDay){
+    let d=null;try{d=JSON.parse(e.dataTransfer.getData('text/plain'));}catch(x){}
+    if(!d||!d.taskId||!isCopy(e)){if(d&&d.taskId&&d.fromPerson&&d.fromPerson!==toPerson)hoRecord(toPerson);return _sDrop.apply(this,arguments);}
+    e.preventDefault();e.currentTarget?.classList.remove('sched-drop-hi');
+    const wk=_scheduleWeekKey(),src=todoData[d.fromPerson]?.[wk]?.[d.fromDay]?.find(x=>x.id===d.taskId);if(!src)return;
+    const c=cloneTask(src,false);c.person=toPerson;
+    ((todoData[toPerson]=todoData[toPerson]||{})[wk]=todoData[toPerson][wk]||{});(todoData[toPerson][wk][toDay]=todoData[toPerson][wk][toDay]||[]).push(c);
+    if(d.fromPerson!==toPerson)hoRecord(toPerson);
+    try{saveData();}catch(x){}
+    renderSchedule();toast(d.fromPerson!==toPerson?`Copy given to ${people[toPerson]?.name||toPerson}`:`Copied to ${DAY_NAMES[toDay-1]}`,'success');
+  };
+
+  // ── dock: week pads and people ──
+  function dockTask(){const dock=document.getElementById('task-dock');if(!dock)return null;const day=+dock.dataset.day,t=(getWeekData(currentPerson)[day]||[]).find(x=>x.id===dock.dataset.taskId);return t?{task:t,day}:null;}
+  const _wk=_taskDockWeek;
+  _taskDockWeek=function(e,delta){
+    if(!isCopy(e))return _wk.apply(this,arguments);
+    e.preventDefault();e.stopPropagation();
+    const got=dockTask();_hideTaskDock();if(!got)return;
+    const wd=getWeekData(currentPerson,weekOffset+delta);(wd[got.day]=wd[got.day]||[]).push(cloneTask(got.task,false));
+    renderTodo();saveData();toast(`Copied to ${delta>0?'next':'last'} week · ${DAY_NAMES[got.day-1]}`,'success');
+  };
+  function handOff(taskId,day,pk,copy){
+    const wd=getWeekData(currentPerson),arr=wd[day]||[],i=arr.findIndex(x=>x.id===taskId);if(i<0||!people[pk])return;
+    const task=copy?cloneTask(arr[i],false):arr.splice(i,1)[0];
+    task.person=pk;
+    const to=getWeekData(pk,weekOffset);(to[day]=to[day]||[]).push(task);
+    if(task.jobId)logActivity(task.jobId,MY_PERSON,'task_reassign',`<strong>${esc(task.title)}</strong> ${copy?'copied':'reassigned'} to ${esc(people[pk]?.name||pk)}`);
+    hoRecord(pk);
+    renderTodo();saveData();
+    toast(copy?`Copy handed to ${people[pk]?.name||pk}`:`Handed to ${people[pk]?.name||pk}`,'success');
+  }
+  _taskDockPerson=function(e,pk){
+    e.preventDefault();e.stopPropagation();
+    const dock=document.getElementById('task-dock');if(!dock)return;
+    const id=dock.dataset.taskId,day=+dock.dataset.day,copy=isCopy(e);_hideTaskDock();
+    handOff(id,day,pk,copy);
+  };
+
+  // ── 3 · hand-off learning ──
+  const HK=()=>'cc_handoffs_'+MY_PERSON;
+  function hoLoad(){try{const a=JSON.parse(localStorage.getItem(HK())||'[]');return Array.isArray(a)?a:[];}catch(e){return[];}}
+  function hoRecord(to){
+    if(!to||to===MY_PERSON)return;
+    try{const now=Date.now(),cut=now-365*864e5,a=hoLoad().filter(x=>x&&x.to&&x.at>cut);a.push({to,at:now});localStorage.setItem(HK(),JSON.stringify(a.slice(-500)));}catch(e){}
+  }
+  window._td3HandoffLog=hoLoad;
+  function staff(){
+    let keys=null;
+    if(typeof activePeople==='function'){try{const a=activePeople();if(Array.isArray(a)&&a.length)keys=a.map(x=>typeof x==='string'?x:(x&&(x.key||x.k||x.id))).filter(k=>k&&people[k]);}catch(e){}}
+    if(!keys||!keys.length)keys=Object.keys(people);
+    return keys.filter(k=>people[k]&&!people[k]._archived&&people[k].active!==false&&!people[k]._stub);
+  }
+  // people who appear on the same jobs as you in the weeks already loaded (cached for a minute)
+  let _aff={at:0,me:null,map:{}};
+  function jobAffinity(){
+    if(_aff.me===MY_PERSON&&Date.now()-_aff.at<60000)return _aff.map;
+    const jid=t=>t&&(t.jobId||(String(t.job||'').match(/^(\d+)/)||[])[1]);
+    const jobsOf=pk=>{const s=new Set(),w=todoData[pk]||{};for(const k in w){const wk=w[k];for(const d in wk){const a=wk[d];if(Array.isArray(a))for(const t of a){const j=jid(t);if(j)s.add(j);}}}return s;};
+    const mine=jobsOf(MY_PERSON),map={};
+    if(mine.size)for(const pk in todoData){if(pk===MY_PERSON)continue;let n=0;for(const j of jobsOf(pk))if(mine.has(j))n++;if(n)map[pk]=n;}
+    _aff={at:Date.now(),me:MY_PERSON,map};return map;
+  }
+  function ranked(exclude){
+    const now=Date.now(),sc={};
+    for(const x of hoLoad()){if(!x||!x.to)continue;const days=Math.max(0,(now-x.at)/864e5);sc[x.to]=(sc[x.to]||0)+Math.pow(0.9,days);}
+    const myTeam=people[MY_PERSON]?.team||people[currentPerson]?.team||'',aff=jobAffinity();
+    return staff().filter(k=>k!==exclude).map(k=>({k,s:sc[k]||0,t:myTeam&&people[k].team===myTeam?1:0,a:aff[k]||0,n:String(people[k].name||k)}))
+      .sort((a,b)=>b.s-a.s||b.t-a.t||b.a-a.a||a.n.localeCompare(b.n)).map(x=>x.k);
+  }
+  window._td3RankedPeople=ranked;
+  const TOP=7;
+  function personPad(k){
+    const p=people[k],el=document.createElement('div');el.className='ss-person';el.title=`Hand to ${p.name} (⌥-drag hands a copy)`;el.dataset.pk=k;
+    el.innerHTML=`<div class="ssp-av" style="background:${p.color||'#999'};">${esc(p.initials||'?')}</div><div class="ssp-name">${esc(String(p.name||k).split(' ')[0])}</div>`;
+    el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drop-ok');});
+    el.addEventListener('dragleave',()=>el.classList.remove('drop-ok'));
+    el.addEventListener('drop',e=>_taskDockPerson(e,k));
+    return el;
+  }
+  const _dock=_showTaskDock;
+  _showTaskDock=function(t,day){
+    _dock.apply(this,arguments);
+    const el=document.getElementById('task-dock');if(!el)return;
+    el.querySelectorAll('.ss-person').forEach(x=>x.remove());
+    const list=ranked(currentPerson);if(!list.length)return;
+    if(!el.querySelector('.ss-lbl')){const sep=document.createElement('div');sep.className='ss-sep';const l=document.createElement('span');l.className='ss-lbl';l.textContent='Hand to';el.append(sep,l);}
+    list.slice(0,TOP).forEach(k=>el.appendChild(personPad(k)));
+    if(list.length>TOP){
+      const m=document.createElement('div');m.className='ss-person td3-more';m.title='Drop here, then pick from everyone';
+      m.innerHTML='<div class="ssp-av"><i class="ti ti-dots" aria-hidden="true"></i></div><div class="ssp-name">More…</div>';
+      m.addEventListener('dragover',e=>{e.preventDefault();m.classList.add('drop-ok');});
+      m.addEventListener('dragleave',()=>m.classList.remove('drop-ok'));
+      m.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();const copy=isCopy(e),id=el.dataset.taskId,d=+el.dataset.day;_hideTaskDock();openPicker(id,d,copy);});
+      el.appendChild(m);
+    }
+  };
+  function openPicker(taskId,day,copy){
+    document.getElementById('td3-ho-pick')?.remove();
+    const t=(getWeekData(currentPerson)[day]||[]).find(x=>x.id===taskId);if(!t)return;
+    const all=ranked(currentPerson);
+    const box=document.createElement('div');box.id='td3-ho-pick';box.setAttribute('role','dialog');box.setAttribute('aria-label',copy?'Hand a copy to':'Hand to');
+    box.innerHTML=`<div class="td3-hp-hd"><span>${copy?'Hand a copy of':'Hand'} “${esc(String(t.title||t.item||'Task').split('\n')[0])}” to…</span><button type="button" class="td3-hp-x" aria-label="Close"><i class="ti ti-x"></i></button></div>
+      <input type="text" placeholder="Search people" aria-label="Search people" autocomplete="off"><div class="td3-hp-list" role="listbox"></div>`;
+    document.body.appendChild(box);
+    const inp=box.querySelector('input'),lst=box.querySelector('.td3-hp-list');let act=0,shown=[];
+    const close=()=>{box.remove();document.removeEventListener('mousedown',outside,true);};
+    const outside=e=>{if(!box.contains(e.target))close();};
+    const pick=k=>{close();handOff(taskId,day,k,copy);};
+    function draw(){
+      const q=inp.value.trim().toLowerCase();
+      shown=q?all.filter(k=>String(people[k].name||k).toLowerCase().split(/\s+/).some(w=>w.startsWith(q))||String(people[k].name||'').toLowerCase().includes(q)):all;
+      act=Math.min(act,Math.max(0,shown.length-1));
+      lst.innerHTML=shown.length?shown.map((k,i)=>{const p=people[k];return`<button type="button" class="td3-hp-row${i===act?' act':''}" role="option" aria-selected="${i===act}" data-k="${esc(k)}"><span class="ssp-av" style="background:${p.color||'#999'};">${esc(p.initials||'?')}</span>${esc(p.name||k)}${p.team?`<small>${esc(p.team)}</small>`:''}</button>`;}).join(''):'<div class="td3-hp-none">No one matches</div>';
+    }
+    lst.addEventListener('click',e=>{const b=e.target.closest('.td3-hp-row');if(b)pick(b.dataset.k);});
+    box.querySelector('.td3-hp-x').onclick=close;
+    inp.addEventListener('input',()=>{act=0;draw();});
+    inp.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}
+      else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();act=Math.max(0,Math.min(shown.length-1,act+(e.key==='ArrowDown'?1:-1)));draw();lst.querySelector('.act')?.scrollIntoView({block:'nearest'});}
+      else if(e.key==='Enter'&&shown[act]){e.preventDefault();pick(shown[act]);}
+    });
+    draw();setTimeout(()=>{inp.focus();document.addEventListener('mousedown',outside,true);},0);
+  }
+  window._td3OpenHandoffPicker=openPicker;
 })();
 </script>
 </body>
