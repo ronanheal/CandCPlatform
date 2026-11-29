@@ -22097,7 +22097,7 @@ body.dark .r5-line time{background:rgba(255,255,255,.07);}
 //   JSON clone of the board. Importing the same file twice adds nothing the second time.
 // h: {uid(prefix), newCard(fields), newCol(name,color), clientCard(name, fields),
 //     findPerson(srcCard)->personRef|null, personName(card)->display name,
-//     personEmail(card)->email incl. the linked record's, now}
+//     personEmail(card)->email incl. the linked record's, now, isPerson(key)->bool (optional)}
 // Rules
 //   lists     matched by name (case-insensitive). Missing ones are inserted where the file has
 //             them, next to their nearest matched neighbour (not appended at the end). If every
@@ -22201,6 +22201,10 @@ function bvMergeBoard(target,src,h){
        if(comp!==!!(col.live&&col.live.completed))ch=true;
        if(ch){const _o=col.live&&col.live.only,_n=col.live&&col.live.not;col.live=comp?{clients:cur,completed:true}:{clients:cur};if(_o&&_o.length)col.live.only=_o;if(_n&&_n.length)col.live.not=_n;if(!fresh.has(col)){col.updatedAt=Math.max(now,(col.updatedAt||0)+1);touched.add(col);n.linked=(n.linked||0)+1;}}
      }}
+    // Column owner (col.owner, a person key): a list without one takes the file's; an owner the
+    // board already has is never replaced by an import. Junk (not a key-like string) is ignored.
+    {const so=typeof scol.owner==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(scol.owner)&&(!h.isPerson||h.isPerson(scol.owner))?scol.owner:null;
+     if(so&&!col.owner){col.owner=so;if(!fresh.has(col)){col.updatedAt=Math.max(now,(col.updatedAt||0)+1);touched.add(col);}}}
     (Array.isArray(scol.cards)?scol.cards:[]).forEach(s=>{
       if(!s||typeof s!=='object'||Array.isArray(s))return;
       const k=srcKind(s),sls=srcLists(s);
@@ -22963,6 +22967,7 @@ function _r5MergeHelpers(){
     newCol:(name,color,ci)=>_bvNewCol(name,BV_COLORS.includes(color)?color:BV_COLORS[((ci||0)+1)%BV_COLORS.length]),
     clientCard:(name,x)=>_r5ClientCard(name,x),
     findPerson:c=>_r5FindPerson(c),
+    isPerson:k=>!!(typeof people==='object'&&people[k]&&!people[k]._archived),
     personName:c=>(c.personRef||c.title)?_r5Person(c).name:'',
     personEmail:c=>_r5Person(c).recEmail||''};
 }
@@ -31405,5 +31410,232 @@ document.addEventListener('keydown',e=>{
 .qt2-hint{margin-top:6px;font-size:11px;color:var(--muted);}
 .qt2-hint strong{color:var(--ink);font-weight:500;}
 </style>
+<style id="bd2-style">
+/* ═══ bd2 · Boards: column owner avatar, sitewide scrollbars ═══════════════════════════════ */
+/* Column owner: a small avatar next to the column title (click to change) */
+.bd2-owner{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:50%;
+  color:#fff;font:600 8.5px/1 var(--font,inherit);letter-spacing:.01em;cursor:pointer;box-shadow:0 0 0 2px var(--white);margin-left:-1px;}
+.bd2-owner:hover{box-shadow:0 0 0 2px var(--white),0 0 0 3.5px color-mix(in srgb,var(--ink) 22%,transparent);}
+.bd2-owner:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+.bv-col.is-collapsed .bd2-owner{margin:4px 0 0;}
+.bd2-sug{margin-left:auto;font-size:10.5px;font-weight:500;color:var(--muted);background:var(--faint);border-radius:20px;padding:2px 7px;white-space:nowrap;}
+.bv-mi .bd2-sug+.bv-mi-ck{margin-left:6px;}
+.bd2-pop-sec{display:flex;align-items:center;gap:4px;max-width:260px;}
+.bd2-pop-sec b{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* Scrollbars, sitewide: thin (8px), rounded warm-neutral thumb, transparent track, no arrows.
+   WebKit/Blink use ::-webkit-scrollbar; Firefox (no ::-webkit-scrollbar) gets the standard
+   properties. The standard ones are kept away from Chrome, where they would switch the custom
+   ::-webkit-scrollbar styling off. */
+:root{--bd2-sb:color-mix(in srgb,var(--ink) 18%,transparent);--bd2-sb-h:color-mix(in srgb,var(--ink) 34%,transparent);}
+body.dark{--bd2-sb:color-mix(in srgb,var(--ink) 22%,transparent);--bd2-sb-h:color-mix(in srgb,var(--ink) 38%,transparent);}
+html *::-webkit-scrollbar,html::-webkit-scrollbar{width:8px!important;height:8px!important;background:transparent!important;}
+html *::-webkit-scrollbar-track,html::-webkit-scrollbar-track,
+html *::-webkit-scrollbar-corner,html::-webkit-scrollbar-corner{background:transparent!important;border:none!important;}
+html *::-webkit-scrollbar-thumb,html::-webkit-scrollbar-thumb{background:var(--bd2-sb)!important;border-radius:8px!important;border:1px solid transparent!important;background-clip:padding-box!important;min-height:28px;}
+html *::-webkit-scrollbar-thumb:hover,html::-webkit-scrollbar-thumb:hover,
+html *::-webkit-scrollbar-thumb:active,html::-webkit-scrollbar-thumb:active{background:var(--bd2-sb-h)!important;background-clip:padding-box!important;border:1px solid transparent!important;}
+html *::-webkit-scrollbar-button,html::-webkit-scrollbar-button{display:none!important;width:0!important;height:0!important;}
+@supports not selector(::-webkit-scrollbar){
+  html,html *{scrollbar-width:thin;scrollbar-color:var(--bd2-sb) transparent;}
+  html *:hover{scrollbar-color:var(--bd2-sb-h) transparent;}
+}
+</style>
+<script id="bd2-script">
+// ═══ bd2 · Boards: column owner + return to the board ══════════════════════════════════════
+// 1. Column owner: a board column can be assigned to a person (col.owner = personKey; the server
+//    keeps it, lib/boards.js cleanColumn). Column ⋯ → Assign person… / Remove person; the header
+//    shows their avatar. A title ending in "[BB]" that matches exactly one person's initials puts
+//    that person at the top of the picker as a suggestion (never assigned without a click).
+// 2. Return to the board: a job (or client) opened from a board remembers the board. The page's
+//    back button names the board ("← Business WIP") and it, or Escape, re-opens the board with
+//    its scroll kept. Going anywhere else normally (sidebar, another job) forgets it.
+(function(){
+  if(typeof _bvColHTML!=='function'||typeof bvColMenu!=='function')return;
+  const $=id=>document.getElementById(id);
+
+  // ── 1 · Column owner ─────────────────────────────────────────────────────────────────────
+  const ownable=b=>!!b&&b.type!=='wip';
+  function suggestion(col){
+    const m=/\[([A-Za-z]{1,4})\]\s*$/.exec(String(col&&col.name||''));if(!m)return null;
+    const ini=m[1].toUpperCase();
+    const ks=_bvPeopleKeys().filter(k=>String(people[k].initials||'').trim().toUpperCase()===ini);
+    return ks.length===1?{k:ks[0],ini}:null;
+  }
+  window.bd2Suggestion=suggestion;
+  function ownerBtn(colId,k){
+    const p=people[k];if(!p)return'';
+    return`<button type="button" class="bd2-owner" draggable="false" style="background:${esc(p.color||'#999')}" title="${esc(p.name||'')} · column owner" aria-label="Column owner: ${esc(p.name||'')}" onmousedown="event.stopPropagation()" onclick="event.stopPropagation();bd2OwnerPicker(${_bvA(colId)},this)">${esc(p.initials||'?')}</button>`;
+  }
+  const _colHTML=_bvColHTML;
+  _bvColHTML=function(b,col,f,fa){
+    const h=_colHTML.apply(this,arguments);
+    try{
+      if(!ownable(b)||!col||!col.owner||!people[col.owner])return h;
+      const av=ownerBtn(col.id,col.owner);
+      if(col.collapsed){const i=h.indexOf('<span class="bv-col-vname">');return i<0?h:h.slice(0,i)+av+h.slice(i);}
+      const i=h.indexOf('class="bv-col-name"');if(i<0)return h;
+      const e=h.indexOf('</span>',i);if(e<0)return h;
+      return h.slice(0,e+7)+av+h.slice(e+7);
+    }catch(e){return h;}
+  };
+  window.bd2SetOwner=function(colId,k){
+    const b=_bvCur(),col=_bvColOf(b,colId);if(!col)return;
+    k=String(k||'');
+    if(k&&!people[k])return;
+    if((col.owner||'')===k)return;
+    if(k)col.owner=k;else delete col.owner;
+    col.updatedAt=Date.now();
+    _bvTouch(b);_bvRenderBody();
+  };
+  window.bd2OwnerPicker=function(colId,anchor){
+    const b=_bvCur(),col0=_bvColOf(b,colId);if(!col0)return;
+    if(anchor&&_bvPopToggle(anchor))return;
+    if(!(anchor&&anchor.isConnected)){const sec=_bvSec(colId);anchor=sec&&(sec.querySelector('.bv-col-h button[title="Column options"]')||sec.querySelector('.bv-col-collapsed'))||sec;}
+    if(!anchor)return;
+    const sug=suggestion(col0);
+    const p=_bvPickerPop(anchor,'Search people',q=>{
+      const col=_bvColOf(_bvCur(),colId)||col0;
+      const qi=q.replace(/[\[\]]/g,'');
+      const keys=_bvPeopleKeys().filter(k=>!q||(people[k].name||'').toLowerCase().includes(q)||(qi&&String(people[k].initials||'').toLowerCase()===qi));
+      const order=sug&&keys.includes(sug.k)?[sug.k,...keys.filter(k=>k!==sug.k)]:keys;
+      return order.map(k=>({on:col.owner===k,
+        html:`${_bvAv(k)}<span>${esc(people[k].name||'')}${k===MY_PERSON?' <span class="bv-muted">(me)</span>':''}</span>${sug&&k===sug.k?`<span class="bd2-sug" title="The column title ends in [${esc(sug.ini)}]">Suggested</span>`:''}`,
+        act:col.owner===k?`bd2SetOwner(${_bvA(colId)},'')`:`bd2SetOwner(${_bvA(colId)},${_bvA(k)})`}));
+    });
+    if(p){
+      p.classList.add('bd2-owner-pop');
+      p.insertAdjacentHTML('afterbegin',`<div class="bv-pop-sec bd2-pop-sec"><span>Assign person to</span><b>${esc(col0.name||'this column')}</b></div>`);
+      const r=p.getBoundingClientRect();if(r.bottom>innerHeight-12)p.style.top=Math.max(12,innerHeight-12-r.height)+'px';
+    }
+  };
+  const _colMenu=bvColMenu;
+  bvColMenu=function(anchor,colId){
+    if(_bvPopToggle(anchor))return;
+    _colMenu.apply(this,arguments);
+    try{
+      const p=$('bv-pop'),b=_bvCur();if(!p||!ownable(b))return;
+      const col=_bvColOf(b,colId);if(!col)return;
+      const A=_bvA(colId),o=col.owner,op=o&&people[o];
+      const html=o
+        ?_bvMI('ti-user-edit','Change person…',`bd2OwnerPicker(${A})`,'',op?op.name:'')+_bvMI('ti-user-minus','Remove person',`bd2SetOwner(${A},'')`)
+        :_bvMI('ti-user-plus','Assign person…',`bd2OwnerPicker(${A})`);
+      const ren=[...p.querySelectorAll('.bv-mi')].find(x=>/^\s*Rename\s*$/.test(x.textContent));
+      if(ren)ren.insertAdjacentHTML('afterend',html);else p.insertAdjacentHTML('afterbegin',html);
+      const r=p.getBoundingClientRect();if(r.bottom>innerHeight-12)p.style.top=Math.max(12,innerHeight-12-r.height)+'px';
+    }catch(e){}
+  };
+
+  // ── 2 · Return to the board ──────────────────────────────────────────────────────────────
+  let ret=null,pending=null,internal=0,escaping=false;
+  const viewOn=id=>{const v=$(id);return!!v&&!v.classList.contains('hidden');};
+  const clientShown=()=>{const cd=$('client-detail-view');return!!cd&&cd.style.display!=='none'&&viewOn('view-jobs');};
+  function snapScroll(){
+    const out=[],root=$('board-detail');if(!root)return out;
+    root.querySelectorAll('*').forEach(el=>{
+      if(!(el.scrollTop||el.scrollLeft))return;
+      const sel=el.id?'#'+CSS.escape(el.id):el.classList.contains('bv-col-list')&&el.dataset.col?`.bv-col-list[data-col="${CSS.escape(el.dataset.col)}"]`:el.classList.contains('bv-cols')?'.bv-cols':null;
+      if(sel)out.push([sel,el.scrollLeft,el.scrollTop]);
+    });
+    return out;
+  }
+  function restoreScroll(list){
+    const root=$('board-detail');if(!root||!list)return;
+    list.forEach(([sel,x,y])=>{const el=root.querySelector(sel);if(el){el.scrollLeft=x;el.scrollTop=y;}});
+  }
+  function capture(kind,ref){
+    const b=typeof _bvCur==='function'&&_bvCur();
+    if(!b||!viewOn('view-boards'))return null;
+    const bd=$('board-detail');if(!bd||bd.style.display==='none')return null;
+    return{kind,ref:String(ref),boardId:b.id,name:b.name||'Board',scroll:snapScroll()};
+  }
+  const BACK={job:'#view-detail .detail-head .detail-back',client:'#client-detail-view .detail-back'};
+  const ARROW='<i class="ti ti-arrow-left" style="font-size:12px;"></i> ';
+  function label(){
+    for(const kind of Object.keys(BACK)){
+      const btn=document.querySelector(BACK[kind]);if(!btn)continue;
+      if(btn._bd2Orig==null)btn._bd2Orig=btn.innerHTML;
+      if(ret&&ret.kind===kind){btn.innerHTML=ARROW+esc(ret.name);btn.title=`Back to the board “${ret.name}”`;btn.classList.add('bd2-back-board');}
+      else if(btn.classList.contains('bd2-back-board')){btn.innerHTML=btn._bd2Orig;btn.removeAttribute('title');btn.classList.remove('bd2-back-board');}
+    }
+  }
+  function forget(){if(ret){ret=null;label();}}
+  function goBoard(){
+    const r=ret;ret=null;label();
+    if(!r)return;
+    pending=r;setTimeout(()=>{if(pending===r)pending=null;},3000);
+    internal++;try{navTo('boards');}finally{internal--;}
+  }
+  window.bd2Back=function(kind){
+    if(ret&&ret.kind===kind)return goBoard();
+    if(kind==='client')return closeClientDetail();
+    return navTo('jobs');
+  };
+  window.bd2ReturnTarget=()=>ret&&{kind:ret.kind,ref:ret.ref,boardId:ret.boardId,name:ret.name};
+  // Board → elsewhere
+  function wrapOpen(name,kind,landed){
+    const o=window[name];if(typeof o!=='function')return;
+    window[name]=function(id){
+      const r0=capture(kind,id);
+      internal++;let out;
+      try{out=o.apply(this,arguments);}finally{internal--;}
+      if(r0&&landed(id)){ret=r0;label();}
+      return out;
+    };
+  }
+  wrapOpen('bvOpenJob','job',id=>viewOn('view-detail')&&String(activeJobId)===String(id));
+  wrapOpen('bvR5OpenClient','client',()=>clientShown());
+  // Landing back on the board: renderBoards() (after navTo('boards')) lists the boards; re-open ours
+  const _rbl=renderBoardsList;
+  renderBoardsList=function(){
+    const out=_rbl.apply(this,arguments);
+    const p=pending;pending=null;
+    if(p&&_bvBoard(p.boardId)&&viewOn('view-boards')){
+      try{openBoard(p.boardId);restoreScroll(p.scroll);requestAnimationFrame(()=>restoreScroll(p.scroll));setTimeout(()=>restoreScroll(p.scroll),350);}catch(e){}
+    }
+    return out;
+  };
+  // Anything else forgets the board
+  const _nav=window.navTo;
+  window.navTo=function(v){
+    if(escaping&&!internal&&v==='jobs'&&ret&&ret.kind==='job'&&viewOn('view-detail'))return goBoard();
+    if(!internal)forget();
+    return _nav.apply(this,arguments);
+  };
+  const _ojd=openJobDetail;
+  openJobDetail=function(id){
+    if(!internal&&ret&&!(ret.kind==='job'&&String(id)===ret.ref))forget();
+    const r=_ojd.apply(this,arguments);
+    if(ret)label();
+    return r;
+  };
+  if(typeof closeClientDetail==='function'){
+    const _ccd=closeClientDetail;
+    closeClientDetail=function(){
+      if(!internal&&ret&&ret.kind==='client'){if(escaping&&clientShown())return goBoard();forget();}
+      return _ccd.apply(this,arguments);
+    };
+  }
+  if(typeof openClientDetail==='function'){
+    const _ocd=openClientDetail;
+    openClientDetail=function(id){if(!internal&&ret&&!(ret.kind==='client'&&String(id)===ret.ref))forget();return _ocd.apply(this,arguments);};
+  }
+  if(typeof switchJobsTab==='function'){
+    const _sjt=switchJobsTab;
+    switchJobsTab=function(){if(!internal&&ret&&ret.kind==='client')forget();return _sjt.apply(this,arguments);};
+  }
+  // Escape walks back to the board (uxEscape's last step calls navTo('jobs') / closeClientDetail())
+  if(typeof window.uxEscape==='function'){
+    const _ux=window.uxEscape;
+    window.uxEscape=function(){escaping=true;try{return _ux.apply(this,arguments);}finally{escaping=false;}};
+  }
+  // The back buttons go through bd2Back
+  function wireBack(){
+    const j=document.querySelector(BACK.job);if(j)j.setAttribute('onclick',"bd2Back('job')");
+    const c=document.querySelector(BACK.client);if(c)c.setAttribute('onclick',"bd2Back('client')");
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wireBack);else wireBack();
+})();
+</script>
 </body>
 </html>

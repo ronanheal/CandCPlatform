@@ -337,5 +337,39 @@ t('fingerprint: linking, unlinking and "show completed" are column changes; rebu
   assert.equal(colKey(b), a0, 'empty link = unlinked');
 });
 
+// ── Column owner (col.owner, bd2) ──
+t('owner: a new list from the file takes its owner; an existing owner is never replaced', () => {
+  const b = { id: 'b', type: 'custom', name: 'B', columns: [{ id: 'c1', name: 'Ziwi [BB]', owner: 'p_ada', updatedAt: 5, cards: [] }, { id: 'c2', name: 'Open', updatedAt: 5, cards: [] }] };
+  bvMergeBoard(b, { columns: [
+    { name: 'Ziwi [BB]', owner: 'p_alan', cards: [] },
+    { name: 'open', owner: 'p_grace', cards: [] },
+    { name: 'Fresh', owner: 'p_alan', cards: [] },
+    { name: 'Junk', owner: '<b>x</b>', cards: [] },
+  ] }, { ...H(), isPerson: (k) => k in PEOPLE });
+  const by = (nm) => b.columns.find((c) => c.name === nm);
+  assert.equal(by('Ziwi [BB]').owner, 'p_ada');
+  assert.equal(by('Ziwi [BB]').updatedAt, 5, 'untouched list keeps its stamp');
+  assert.equal(by('Open').owner, 'p_grace');
+  assert.ok(by('Open').updatedAt > 5, 'filled owner stamps the list');
+  assert.equal(by('Fresh').owner, 'p_alan');
+  assert.equal(by('Junk').owner, undefined);
+});
+t('owner: someone not in the team (isPerson) is ignored', () => {
+  const b = { id: 'b', type: 'custom', name: 'B', columns: [] };
+  bvMergeBoard(b, { columns: [{ name: 'X', owner: 'p_gone', cards: [] }] }, { ...H(), isPerson: (k) => k in PEOPLE });
+  assert.equal(b.columns[0].owner, undefined);
+});
+t('fingerprint: assigning and removing a column owner are column changes', () => {
+  const fm = html.match(/function _r5Fp\(b\)\{[\s\S]*?\n\}\n/);
+  const fp = vm.runInNewContext(fm[0] + ';_r5Fp');
+  const colKey = (b) => fp(b).cols.get('c1').split('|')[0];
+  const b = { id: 'b', columns: [{ id: 'c1', name: 'Dairyworks [BB]', cards: [] }] };
+  const a0 = colKey(b);
+  b.columns[0].owner = 'p_ada';
+  assert.notEqual(colKey(b), a0);
+  delete b.columns[0].owner;
+  assert.equal(colKey(b), a0);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

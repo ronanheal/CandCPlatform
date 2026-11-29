@@ -417,5 +417,44 @@ await t('PUT keeps col.live and the merge takes it with the newer column', async
   assert.deepEqual(m.columns[0].live, { clients: ['Ziwi', 'Ziwi Peak'], completed: true });
 });
 
+await t('cleanBoard: column owner (col.owner) kept when it is a person key, dropped otherwise', () => {
+  const out = B.cleanBoard({ id: 'ow', name: 'O', columns: [
+    { id: 'a', name: 'Dairyworks [BB]', owner: 'st_114330', cards: [] },
+    { id: 'b', name: 'Too long', owner: 'p'.repeat(65), cards: [] },
+    { id: 'c', name: 'Markup', owner: '"><img src=x>', cards: [] },
+    { id: 'd', name: 'Object', owner: { k: 'x' }, cards: [] },
+    { id: 'e', name: 'Number', owner: 42, cards: [] },
+    { id: 'f', name: 'Plain', cards: [] },
+  ] });
+  const [a, b, c, d, e, f] = out.columns;
+  assert.equal(a.owner, 'st_114330');
+  assert.equal(b.owner, undefined); assert.equal(c.owner, undefined); assert.equal(d.owner, undefined);
+  assert.equal(e.owner, '42');
+  assert.ok(!('owner' in f));
+  assert.equal(B.cleanBoard({ id: 'ow2', name: 'O', columns: [{ id: 'a', name: 'x', owner: 'p'.repeat(64), cards: [] }] }).columns[0].owner, 'p'.repeat(64));
+});
+await t('PUT keeps col.owner; the merge takes the newer column\'s owner (set and removed)', async () => {
+  const b = { ...board('ow3'), columns: [{ id: 'c1', name: 'Ziwi [BB]', updatedAt: 5, owner: 'p_bb', cards: [card('k1', 'One')] }] };
+  const r = await call({ method: 'PUT', cookie: ann, body: { board: b } });
+  assert.equal(r.status, 200);
+  const got = (await getBoards(ann)).find((x) => x.id === 'ow3');
+  assert.equal(got.columns[0].owner, 'p_bb');
+  // Someone else reassigned the column later (newer column stamp) from an older board copy
+  const other = { ...b, updatedAt: 1, columns: [{ id: 'c1', name: 'Ziwi [BB]', updatedAt: 9, owner: 'p_ch', cards: [card('k1', 'One')] }] };
+  assert.equal(B.mergeBoards(b, other).columns[0].owner, 'p_ch');
+  // Removing the person is a column change too: the later copy without an owner wins
+  const removed = { ...b, updatedAt: 2, columns: [{ id: 'c1', name: 'Ziwi [BB]', updatedAt: 12, cards: [card('k1', 'One')] }] };
+  assert.equal(B.mergeBoards(other, removed).columns[0].owner, undefined);
+  // An older column copy never undoes a newer assignment
+  const stale = { ...b, updatedAt: 99, columns: [{ id: 'c1', name: 'Ziwi [BB]', updatedAt: 3, cards: [card('k1', 'One')] }] };
+  assert.equal(B.mergeBoards(other, stale).columns[0].owner, 'p_ch');
+  // Through the API: a stale save after the reassignment keeps it
+  const r2 = await call({ method: 'PUT', cookie: ann, body: { board: { ...other, updatedAt: T0 + 10 } } });
+  assert.equal(r2.status, 200);
+  const r3 = await call({ method: 'PUT', cookie: owner, body: { board: { ...b, updatedAt: T0 + 20, columns: [{ ...b.columns[0], owner: undefined, updatedAt: 4 }] } } });
+  assert.equal(r3.status, 200);
+  assert.equal((await getBoards(ann)).find((x) => x.id === 'ow3').columns[0].owner, 'p_ch');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
