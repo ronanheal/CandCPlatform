@@ -31049,6 +31049,9 @@ document.addEventListener('keydown',e=>{
 :is(html,#vf#vf#vf) #todo-modal .ux-props{border-bottom:0!important;padding-bottom:0!important;margin-bottom:0!important;}
 :is(html,#vf#vf#vf) #todo-modal .tm-bd{padding-bottom:20px!important;}
 :is(html,#vf#vf#vf) #todo-modal :is(#td-repeat-config,#fb2-split).on,:is(html,#vf#vf#vf) #todo-modal #fb2-split:not([hidden]):not(:empty){margin-top:8px!important;}
+/* Task form date picker floats under the date chip instead of pushing the form taller */
+:is(html,#vf#vf#vf) #td-mini-cal.vf-float{position:fixed!important;z-index:1300!important;margin:0!important;width:300px!important;
+  background:var(--white)!important;border:1px solid var(--border)!important;border-radius:14px!important;box-shadow:0 12px 32px rgba(35,28,18,.16)!important;}
 </style>
 <script id="vf-script">
 // Visual fixes from the owner's review — behaviour the CSS can't do.
@@ -31109,6 +31112,20 @@ document.addEventListener('keydown',e=>{
       return _ux.apply(this,arguments);
     };
   }
+})();
+
+// Task form date picker: a floating popover under the date chip
+(function(){
+  if(typeof toggleMiniCal!=='function')return;
+  const place=()=>{const w=document.getElementById('td-mini-cal'),b=document.getElementById('td-date-display');if(!w||!b||w.style.display==='none')return;
+    w.classList.add('vf-float');const r=b.getBoundingClientRect(),W=w.offsetWidth||300,H=w.offsetHeight||320;
+    let left=Math.min(Math.max(12,r.left),window.innerWidth-W-12),top=r.bottom+6;if(top+H>window.innerHeight-12)top=Math.max(12,r.top-H-6);
+    w.style.left=left+'px';w.style.top=top+'px';};
+  const _t=toggleMiniCal;toggleMiniCal=function(){const r=_t.apply(this,arguments);try{place();}catch(e){}return r;};
+  if(typeof renderMiniCal==='function'){const _r=renderMiniCal;renderMiniCal=function(){const r=_r.apply(this,arguments);try{place();}catch(e){}return r;};}
+  document.addEventListener('mousedown',e=>{const w=document.getElementById('td-mini-cal');if(!w||w.style.display==='none')return;
+    if(!e.target.closest('#td-mini-cal,#td-date-display'))w.style.display='none';},true);
+  window.addEventListener('resize',()=>{try{place();}catch(e){}});
 })();
 </script>
 <script id="qt2-script">
