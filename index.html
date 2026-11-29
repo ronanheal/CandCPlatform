@@ -5075,6 +5075,11 @@ function renderDashboard(){
   const _jobSub=j=>`${j.id}${j.company?' · '+esc(j.company):''}`;
   const dh=people[MY_PERSON].dashHide||[];const _show=k=>!dh.includes(k);
   const deadlinesHTML=_show('deadlines')?[
+    _attCard('Your tasks due soon',(()=>{try{const t0=new Date();t0.setHours(0,0,0,0);const out=[];
+      [0,1].forEach(off=>{const wd=getWeekData(MY_PERSON,off);Object.values(wd).forEach(a=>(a||[]).forEach(t=>{if(!t.due||t.done)return;
+        const d=new Date(String(t.due).slice(0,10)+'T00:00:00');const n=Math.round((d-t0)/864e5);if(n>3)return;
+        out.push({label:esc(String(t.title||'Task').split('\n')[0]),sub:esc(String(t.job||'')),meta:n<0?`${-n}d over`:n===0?'today':n===1?'tomorrow':`in ${n}d`,on:"navTo('todo')",_n:n});}));});
+      return out.sort((a,b)=>a._n-b._n);}catch(e){return[];}})(),'var(--danger-ink)','ti-flag','tdue'),
     _attCard('Due or overdue',dueJobs.map(j=>({label:esc(j.name),sub:_jobSub(j),meta:_inDays(j.dueDate)<0?`${-_inDays(j.dueDate)}d over`:_inDays(j.dueDate)===0?'Today':`in ${_inDays(j.dueDate)}d`,jid:j.id})),'var(--warn)','ti-flag','due'),
     _attCard('Deadline risk',riskJobs.map(r=>{const j=jobs.find(x=>x.id===r.jid);return j?{...r,label:esc(j.name),sub:_jobSub(j)}:r;}),'var(--danger-ink)','ti-alert-triangle','risk'),
     _attCard('Overdue invoices',overdueInv.map(i=>({label:esc(i.company?.name||i.jobName||'—'),sub:`${esc(i.number||'')} · ${fmtDollar(i.totalAmountIncTax||i.totalAmountExTax||0)}`,meta:`${-_inDays(i.dueDate)}d late`,jid:null,on:`openInvoiceDetail('${i.id}')`})),'var(--danger-ink)','ti-file-invoice','odinv'),
@@ -29797,7 +29802,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       if(w==='done'&&i===words.length-1&&words.some((x,k)=>k<i&&hoursOf(x.n))){take('done',i,1,{});continue;} // only with a time: "1.5h amends done"
       if(w==='urgent'||w==='asap'){take('urgent',i,1,{});continue;}
       // "due 27th", "due fri", "due 3/12", "due tomorrow": a deadline, kept in the title
-      if(w==='due'&&words[i+1]){
+      if((w==='due'||w==='by')&&words[i+1]){
         let dd=dayOf(words,i+1),len=dd?dd.len:0;
         const o=words[i+1].n.match(/^(\d{1,2})(?:st|nd|rd|th)?$/); // "due 27th" or "due 27" = the next 27th
         if(!dd&&o){const t0=new Date();t0.setHours(0,0,0,0);let d=new Date(t0.getFullYear(),t0.getMonth(),+o[1]);if(d<t0)d=new Date(t0.getFullYear(),t0.getMonth()+1,+o[1]);if(d.getDate()===+o[1]){dd={d};len=1;}}
@@ -31052,6 +31057,19 @@ document.addEventListener('keydown',e=>{
 /* Task form date picker floats under the date chip instead of pushing the form taller */
 :is(html,#vf#vf#vf) #td-mini-cal.vf-float{position:fixed!important;z-index:1300!important;margin:0!important;width:300px!important;
   background:var(--white)!important;border:1px solid var(--border)!important;border-radius:14px!important;box-shadow:0 12px 32px rgba(35,28,18,.16)!important;}
+/* Due date chip in the task form, and the due flag on cards */
+:is(html,#vf#vf#vf) #todo-modal .vf-due-wrap{position:relative;display:inline-flex;align-items:center;margin-left:4px;}
+:is(html,#vf#vf#vf) #todo-modal .vf-due-btn{color:var(--muted)!important;}
+:is(html,#vf#vf#vf) #todo-modal .vf-due-wrap.on .vf-due-btn{color:var(--ink)!important;}
+:is(html,#vf#vf#vf) #todo-modal .vf-due-x{display:none;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:50%;}
+:is(html,#vf#vf#vf) #todo-modal .vf-due-wrap.on .vf-due-x{display:inline-flex;}
+:is(html,#vf#vf#vf) #todo-modal .vf-due-x:hover{color:var(--ink);background:var(--off);}
+:is(html,#vf#vf#vf) #todo-modal .vf-due-inp{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;}
+:is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag{position:absolute;right:8px;bottom:6px;display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:var(--r-pill,999px);font:600 10.5px/1.2 var(--font);white-space:nowrap;pointer-events:auto;}
+:is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag i{font-size:11px;}
+:is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag.grey{background:var(--off);color:var(--muted);}
+:is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag.amber{background:color-mix(in srgb,#D08A2E 16%,transparent);color:#8A5A14;}
+:is(html,#vf#vf#vf) #day-cols .task-card .vf-due-flag.red{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--danger-ink,#B3261E);}
 </style>
 <script id="vf-script">
 // Visual fixes from the owner's review — behaviour the CSS can't do.
@@ -31126,6 +31144,61 @@ document.addEventListener('keydown',e=>{
   document.addEventListener('mousedown',e=>{const w=document.getElementById('td-mini-cal');if(!w||w.style.display==='none')return;
     if(!e.target.closest('#td-mini-cal,#td-date-display'))w.style.display='none';},true);
   window.addEventListener('resize',()=>{try{place();}catch(e){}});
+})();
+
+// ── Due date, separate from Scheduled ──────────────────────────────────────────────────────
+// Scheduled = the day you'll work on it (where the card sits). Due = when it has to be finished.
+// The form's due value is the quick-typing one (QT.due), so typing "due fri" / "by 3/12" and the chip agree.
+(function(){
+  const K=()=>window._pfmKit,QT=()=>K()?.QT;
+  const iso=d=>{const x=new Date(d);return`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;};
+  const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const nice=s=>{const d=new Date(s+'T00:00:00');return`${DN[d.getDay()]} ${d.getDate()} ${MN[d.getMonth()]}`;};
+  function chip(){
+    const when=document.querySelector('#todo-modal .ux-when');if(!when||!QT())return;
+    let b=document.getElementById('vf-due');
+    if(!b){
+      b=document.createElement('span');b.id='vf-due';b.className='vf-due-wrap';
+      b.innerHTML='<button type="button" class="tm-date-btn vf-due-btn" title="Due date: when it has to be finished (the scheduled date is when you\'ll work on it)"><i class="ti ti-flag" aria-hidden="true"></i><span class="vf-due-l"></span></button><button type="button" class="vf-due-x" aria-label="Clear the due date" title="Clear the due date"><i class="ti ti-x"></i></button><input type="date" class="vf-due-inp" tabindex="-1" aria-hidden="true">';
+      when.appendChild(b);
+      const inp=b.querySelector('.vf-due-inp');
+      b.querySelector('.vf-due-btn').onclick=()=>{inp.value=QT().due||'';try{inp.showPicker();}catch(e){inp.focus();inp.click();}};
+      inp.onchange=()=>{QT().due=inp.value||null;chip();};
+      b.querySelector('.vf-due-x').onclick=()=>{const q=QT();if(q.applied?.due&&typeof pfmQtUndo==='function')pfmQtUndo('due');q.due=null;chip();};
+    }
+    const v=QT().due;
+    b.classList.toggle('on',!!v);
+    b.querySelector('.vf-due-l').textContent=v?'Due '+nice(v):'Due date';
+  }
+  // keep the chip in step with typing (the chips box redraws on every parse) and with open/edit
+  try{const obs=new MutationObserver(()=>chip());const hook=()=>{const box=document.getElementById('pfm-qt');if(box&&!box._vfObs){box._vfObs=1;obs.observe(box,{childList:true,subtree:true});}};
+    document.addEventListener('input',e=>{if(e.target.id==='td-task'){hook();setTimeout(chip,0);}});}catch(e){}
+  if(typeof openTodoModal==='function'){const _o=openTodoModal;openTodoModal=function(){const r=_o.apply(this,arguments);try{chip();}catch(e){}return r;};}
+  if(typeof editTask==='function'){const _e=editTask;editTask=function(t){const r=_e.apply(this,arguments);try{if(QT())QT().due=t&&t.due?String(t.due).slice(0,10):null;chip();}catch(e){}return r;};}
+  // saving an edit keeps/changes/clears the due date (new tasks get it from the quick-typing save)
+  if(typeof saveTodo==='function'){const _s=saveTodo;saveTodo=function(){
+    const id=typeof editingTaskId!=='undefined'?editingTaskId:null,due=QT()?.due||null;
+    const r=_s.apply(this,arguments);
+    if(id&&!document.getElementById('todo-modal')?.classList.contains('on'))try{for(let off=-8;off<=8;off++){const wd=getWeekData(typeof _todoAssignTo!=='undefined'&&_todoAssignTo||currentPerson,off);
+      for(const a of Object.values(wd))for(const t of (a||[]))if(t.id===id){if(due)t.due=due;else delete t.due;renderTodo();return r;}}}catch(e){}
+    return r;};}
+  // ── the flag on cards ──
+  function flags(){
+    const t0=new Date();t0.setHours(0,0,0,0);const wd=getWeekData(currentPerson);
+    const mon=new Date(t0);mon.setDate(mon.getDate()-((mon.getDay()+6)%7)+weekOffset*7);
+    document.querySelectorAll('#day-cols .task-card[data-task-id]').forEach(c=>{
+      c.querySelector('.vf-due-flag')?.remove();
+      const day=+c.dataset.day,t=(wd[day]||[]).find(x=>String(x.id)===c.dataset.taskId);if(!t||!t.due||t.done)return;
+      const d=new Date(String(t.due).slice(0,10)+'T00:00:00'),n=Math.round((d-t0)/864e5);
+      const sched=new Date(mon);sched.setDate(mon.getDate()+day-1);const late=sched>d;
+      const txt=n<0?`Overdue · ${d.getDate()} ${MN[d.getMonth()]}`:n===0?'Due today':n===1?'Due tomorrow':n<7?`Due ${DN[d.getDay()]}`:`Due ${d.getDate()} ${MN[d.getMonth()]}`;
+      const f=document.createElement('span');f.className='vf-due-flag '+(n<=0||late?'red':n<=2?'amber':'grey');
+      f.innerHTML=`<i class="ti ti-flag" aria-hidden="true"></i>${txt}${late&&n>=0?' · after due':''}`;
+      f.title=late?`Scheduled after its due date (${nice(iso(d))})`:`Due ${nice(iso(d))}`;
+      c.appendChild(f);
+    });
+  }
+  if(typeof renderTodo==='function'){const _r=renderTodo;renderTodo=function(){const r=_r.apply(this,arguments);try{if(_todoViewMode!=='calendar'&&!window._focusToday)flags();}catch(e){}return r;};}
 })();
 </script>
 <script id="qt2-script">
