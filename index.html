@@ -11914,7 +11914,7 @@ function _parseGsCommand(raw){
 function _showShortcuts(){
   if(typeof window._ob2Shortcuts==='function')return window._ob2Shortcuts(); // ob2: grouped, keycaps, What's new
   document.getElementById('kb-modal')?.remove();
-  const rows=[['L','Add a task (or stop the running timer)'],['N','New task on the To Do board'],['J','New job'],['Q','New quote'],['E','Add an expense'],['F','Focus mode — today only (To Do)'],['P','Open or close the Parking space (To Do)'],['← →','Previous / next week (To Do)'],['⌘K','Search and commands'],['Esc','Close'],['?','This list']];
+  const rows=[['L','Add a task — or a card on a board (stops a running timer)'],['J','New job'],['Q','New quote'],['E','Add an expense'],['F','Focus mode — today only (To Do)'],['P','Open or close the Parking space (To Do)'],['← →','Previous / next week (To Do)'],['⌘K','Search and commands'],['Esc','Close'],['?','This list']];
   const m=document.createElement('div');m.className='modal-bg on';m.id='kb-modal';
   m.innerHTML=`<div class="modal" style="max-width:440px;"><div class="modal-hd"><span class="modal-hd-title">Keyboard shortcuts</span><button class="modal-x" onclick="this.closest('.modal-bg').remove()"><i class="ti ti-x"></i></button></div>
     <div class="modal-bd" style="padding-top:10px;">${rows.map(([k,d])=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--faint);font-size:13px;"><span>${d}</span><kbd class="kb-key">${k}</kbd></div>`).join('')}</div></div>`;
@@ -12248,19 +12248,15 @@ document.addEventListener('keydown',e=>{
     if(k==='e'){e.preventDefault();openLogExpense();return;}
     if(e.key==='?'){e.preventDefault();_showShortcuts();return;}
   }
-  // L = log time (or stop the running timer) from anywhere
+  // L = the one "add a task" key, everywhere (N retired, Nov 2026). Stops a running timer.
+  // On To Do it adds to the week you're looking at: today this week, Monday on another week.
   if((e.key==='l'||e.key==='L')&&!document.querySelector('.modal-bg.on')){
     e.preventDefault();
-    if(_getTimer())stopTimer();else{weekOffset=0;openTodoModal(null,_todayDayNum());}
+    if(_getTimer()){stopTimer();return;}
+    const onTodo=!document.getElementById('view-todo').classList.contains('hidden');
+    if(onTodo&&weekOffset!==0)openTodoModal(null,1);
+    else{weekOffset=0;openTodoModal(null,_todayDayNum());}
     return;
-  }
-  if(e.key==='n'||e.key==='N'){
-    const todoVisible=!document.getElementById('view-todo').classList.contains('hidden');
-    if(todoVisible){
-      e.preventDefault();
-      const dow=new Date().getDay();
-      openTodoModal(null,dow>=1&&dow<=5?dow:1);
-    }
   }
   const todoActive=!document.getElementById('view-todo').classList.contains('hidden');
   const schedActive=!document.getElementById('view-schedule')?.classList.contains('hidden');
@@ -17019,7 +17015,7 @@ function bvBulkCommit(){
   toast(`Added ${n} job${n!==1?'s':''}`,'success');
 }
 
-// ── Keyboard: N new card in the hovered column, / search, Esc closes popovers/drawer ──
+// ── Keyboard: L new card in the hovered column (same add key as tasks), / search, Esc ──
 window.addEventListener('keydown',e=>{
   const view=document.getElementById('view-boards');if(!view||view.classList.contains('hidden'))return;
   if(e.key==='Escape'){
@@ -17034,7 +17030,7 @@ window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||document.querySelector('.modal-bg.on'))return;
   if(b.type!=='custom'&&e.key!=='/')return;
   if(e.key==='/'){e.preventDefault();e.stopPropagation();const q=document.getElementById('bv-q');if(q){q.focus();q.select();}}
-  else if(e.key==='n'||e.key==='N'){
+  else if((e.key==='l'||e.key==='L')&&!(typeof _getTimer==='function'&&_getTimer())){ // a running timer: L stops it, as everywhere
     e.preventDefault();e.stopPropagation();
     const col=_bvColOf(b,_bvFocusCol)||b.columns.find(c=>!c.collapsed)||b.columns[0];
     if(col)bvQuickAdd(col.id,'bottom');
@@ -33418,7 +33414,7 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
     const R=(keys,d)=>`<div class="ob2-kb-row"><span>${d}</span>${keys}</div>`;
     const left=[
       S('Anywhere'),
-      R(K('L'),'Add a task (or stop the running timer)'),
+      R(K('L'),'Add a task, or a card on a board (stops a running timer)'),
       R(K('J'),'New job'),R(K('Q'),'New quote'),R(K('E'),'Add an expense'),
       R(K(CMD,'K'),'Search and commands'),
       R(K('Esc'),'Close whatever is open'),
@@ -33429,7 +33425,6 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
       R(T('add to board …'),'Add a card to a board'),
     ].join(''),right=[
       S('To Do'),
-      R(K('N'),'New task'),
       R(K('F'),'Today only'),
       R(K('P'),'Open or close the Parking space'),
       R(K('←','→'),'Previous / next week'),
