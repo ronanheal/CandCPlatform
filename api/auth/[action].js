@@ -6,7 +6,7 @@
 //
 // One function for all five keeps the deployment small. All POSTs check Origin (CSRF).
 // Env: SESSION_SECRET, ADMIN_EMAILS, DATA_KEY, STORE_KEY, BOOTSTRAP_TOKEN (optional, first admin only),
-// BLOB_READ_WRITE_TOKEN (Blob store connection).
+// plus the GitHub state-store settings in lib/ghstore.js. (Vercel Blob is no longer used, since 17 Nov 2026.)
 
 import {
   SESSION_COOKIE, WHO_COOKIE, json, sameOrigin, clientIp, readSession, newSession, clearCookie,
