@@ -4443,7 +4443,7 @@ function _mapStJob(j){
         const rate=it.sellRate||0;
         const usedSell=Math.round(logM/60*rate);const planSell=Math.round(planM/60*rate);
         const stStatus=it.jobItemStatus?.name||'';
-        return{id:'st-it-'+it.id,name:it.name||'Item',hours:planM>0?_stFmtH(planM):'—',rate:rate?'$'+rate:'—',used:usedSell?'$'+_stNumFmt.format(usedSell):'$0',total:planSell?'$'+_stNumFmt.format(planSell):'—',status:stStatus==='Complete'?'complete':stStatus==='Paused'?'paused':(stStatus==='In Progress'||logM>0)?'inprogress':'open',description:it.description||'',_stId:it.id,_planMins:planM,_logMins:logM,startDate:it.estimatedStartDate||it.earliestStartDate||null,dueDate:it.estimatedEndDate||it.latestEndDate||null,..._stItemChecklist(it)};
+        return{id:'st-it-'+it.id,name:it.name||'Item',hours:planM>0?_stFmtH(planM):'—',rate:rate?'$'+rate:'—',used:usedSell?'$'+_stNumFmt.format(usedSell):'$0',total:planSell?'$'+_stNumFmt.format(planSell):'—',status:stStatus==='Complete'?'complete':stStatus==='Paused'?'paused':(stStatus==='In Progress'||logM>0)?'inprogress':'open',description:it.description||'',_stId:it.id,_planMins:planM,_logMins:logM,_invoiced:it.jobCurrencyTotalAmountInvoicedExTax!=null?+it.jobCurrencyTotalAmountInvoicedExTax:null,startDate:it.estimatedStartDate||it.earliestStartDate||null,dueDate:it.estimatedEndDate||it.latestEndDate||null,..._stItemChecklist(it)};
       };
       const mapped=(j.phases||[]).map(ph=>{
         const mappedItems=(ph.items||[]).map(_mapItem);
@@ -35024,14 +35024,14 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
   // ── Expenses ──
   function expRows(j){
     const loc=(j.expenses||[]).map(e=>({id:e.id,src:'local',name:e.desc||e.name||'Expense',date:e.date,ref:e.ref||'',sup:e.supplier||'',cost:(parseFloat(e.cost||0)||0)*(+e.qty||1),sell:(()=>{try{return _expMoney({...e,_source:'local'}).total;}catch(x){return 0;}})(),status:String(e.status||'draft')}));
-    const st=(typeof stExpenses!=='undefined'?stExpenses||[]:[]).filter(e=>String(e.jobNumber||'')===String(j.id)||(j._stId&&e.jobId===j._stId)).map(e=>({id:'st-exp-'+e.id,src:'st',name:e.name||e.itemName||e.description||'Expense',date:e.date||e.expenseDate,ref:e.reference||'',sup:e.company?.name||e.supplierName||'',cost:+e.totalCost||0,sell:+e.totalExTax||0,status:String(e.loggedExpenseStatus?.name||e.loggedExpenseStatus||'draft')}));
+    const st=(typeof stExpenses!=='undefined'?stExpenses||[]:[]).filter(e=>String(e.jobNumber||'')===String(j.id)||(j._stId&&e.jobId===j._stId)).map(e=>({id:'st-exp-'+e.id,src:'st',name:e.name||e.itemName||e.description||'Expense',date:e.date||e.expenseDate,ref:e.reference||'',sup:e.company?.name||e.supplierName||'',cost:+e.totalCost||0,sell:+e.totalExTax||0,inv:e.totalAmountInvoicedExTax!=null?+e.totalAmountInvoicedExTax:null,status:String(e.loggedExpenseStatus?.name||e.loggedExpenseStatus||'draft')}));
     return[...loc,...st];
   }
   function expHTML(j){
     const q=S.q.trim().toLowerCase(),rows=expRows(j).filter(r=>hit(q,r.name,r.ref,r.sup,r.status));
-    const tc=rows.reduce((s,r)=>s+r.cost,0),ts=rows.reduce((s,r)=>s+r.sell,0);
-    const t=rows.length?`<table class="fb11-t"><thead><tr><th>Name</th><th>Date</th><th>Reference</th><th>Supplier</th><th class="r">Cost</th><th class="r">Sell</th><th>Status</th></tr></thead><tbody>${rows.map(r=>row(`openExpenseDetail('${E(r.id)}','${r.src}','${E(j.id)}')`,`<td>${E(r.name)}</td><td class="m">${fd(r.date&&String(r.date).slice(0,10))}</td><td class="m">${E(r.ref)||'—'}</td><td class="m">${E(r.sup)||'—'}</td><td class="r">${$2(r.cost)}</td><td class="r">${$2(r.sell)}</td><td class="m" style="text-transform:capitalize;">${E(r.status.toLowerCase())}</td>`)).join('')}</tbody>
-      <tfoot><tr><td colspan="4">Total</td><td class="r">${$2(tc)}</td><td class="r">${$2(ts)}</td><td></td></tr></tfoot></table>`
+    const tc=rows.reduce((s,r)=>s+r.cost,0),ts=rows.reduce((s,r)=>s+r.sell,0),ti=rows.reduce((s,r)=>s+(r.inv||0),0);
+    const t=rows.length?`<table class="fb11-t"><thead><tr><th>Name</th><th>Date</th><th>Reference</th><th>Supplier</th><th class="r">Cost</th><th class="r">Sell</th><th class="r">Invoiced</th><th>Status</th></tr></thead><tbody>${rows.map(r=>row(`openExpenseDetail('${E(r.id)}','${r.src}','${E(j.id)}')`,`<td>${E(r.name)}</td><td class="m">${fd(r.date&&String(r.date).slice(0,10))}</td><td class="m">${E(r.ref)||'—'}</td><td class="m">${E(r.sup)||'—'}</td><td class="r">${$2(r.cost)}</td><td class="r">${$2(r.sell)}</td><td class="r">${r.inv==null?'—':$2(r.inv)}</td><td class="m" style="text-transform:capitalize;">${E(r.status.toLowerCase())}</td>`)).join('')}</tbody>
+      <tfoot><tr><td colspan="4">Total</td><td class="r">${$2(tc)}</td><td class="r">${$2(ts)}</td><td class="r">${$2(ti)}</td><td></td></tr></tfoot></table>`
       :`<div class="fb11-none">${S.q?'No expenses match this search':'No expenses on this job yet'}</div>`;
     return bar('Search expenses','',`${rows.length} expense${rows.length===1?'':'s'}`)+card(t);
   }
@@ -35101,19 +35101,26 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     const tp=(p.sellUsed||0)-(p.staffCost||0);
     const tT=`<table class="fb11-t"><thead><tr><th>Team member</th><th class="r">Time</th><th class="r">Cost</th><th class="r">Sell</th><th class="r">Profit</th></tr></thead><tbody>${tRows||`<tr><td colspan="5" class="m">No time logged yet</td></tr>`}</tbody>
       <tfoot><tr><td>Total time</td><td class="r">${fh(p.loggedMins)}</td><td class="r">${$0(p.staffCost)}</td><td class="r">${$0(p.sellUsed)}</td><td class="r${tp<0?' fb11-neg':''}">${$0(tp)}</td></tr></tfoot></table>`;
-    const ex={};expRows(j).forEach(r=>{const g=ex[r.name]||(ex[r.name]={n:0,c:0,s:0});g.n++;g.c+=r.cost;g.s+=r.sell;});
-    const eRows=Object.keys(ex).sort((a,b)=>ex[b].s-ex[a].s).map(k=>{const g=ex[k],pr=g.s-g.c;return`<tr><td>${E(k)}${g.n>1?` <span class="m">(${g.n})</span>`:''}</td><td class="r">${$0(g.c)}</td><td class="r">${$0(g.s)}</td><td class="r${pr<0?' fb11-neg':''}">${$0(pr)}</td></tr>`;}).join('');
+    const ex={};let exInv=0;expRows(j).forEach(r=>{const g=ex[r.name]||(ex[r.name]={n:0,c:0,s:0,i:0});g.n++;g.c+=r.cost;g.s+=r.sell;g.i+=r.inv||0;exInv+=r.inv||0;});
+    const eRows=Object.keys(ex).sort((a,b)=>ex[b].s-ex[a].s).map(k=>{const g=ex[k],pr=g.s-g.c;return`<tr><td>${E(k)}${g.n>1?` <span class="m">(${g.n})</span>`:''}</td><td class="r">${$0(g.c)}</td><td class="r">${$0(g.s)}</td><td class="r">${$0(g.i)}</td><td class="r${pr<0?' fb11-neg':''}">${$0(pr)}</td></tr>`;}).join('');
     const ep=(p.expSell||0)-(p.expCost||0);
-    const eT=`<table class="fb11-t"><thead><tr><th>Expense</th><th class="r">Cost</th><th class="r">Sell</th><th class="r">Profit</th></tr></thead><tbody>${eRows||`<tr><td colspan="4" class="m">No expenses yet</td></tr>`}</tbody>
-      <tfoot><tr><td>Total expenses</td><td class="r">${$0(p.expCost)}</td><td class="r">${$0(p.expSell)}</td><td class="r${ep<0?' fb11-neg':''}">${$0(ep)}</td></tr></tfoot></table>`;
+    const eT=`<table class="fb11-t"><thead><tr><th>Expense</th><th class="r">Cost</th><th class="r">Sell</th><th class="r">Invoiced</th><th class="r">Profit</th></tr></thead><tbody>${eRows||`<tr><td colspan="5" class="m">No expenses yet</td></tr>`}</tbody>
+      <tfoot><tr><td>Total expenses</td><td class="r">${$0(p.expCost)}</td><td class="r">${$0(p.expSell)}</td><td class="r">${$0(exInv)}</td><td class="r${ep<0?' fb11-neg':''}">${$0(ep)}</td></tr></tfoot></table>`;
     const tot=Math.max(p.cost||0,1),w=n=>Math.max(0,Math.round((n||0)/tot*1000)/10);
     const notes=[];
     if(partial)notes.push('The team member rows cover the time entries Rosella has loaded. The totals cover all time on the job.');
     if(est)notes.push(`Cost is an estimate: some people have no cost rate in Streamtime, so their time is valued at the $${_defCostRate()}/h workspace default.`);
-    notes.push('Invoiced amounts per person and per expense are not tracked in Rosella yet, so those columns are left out.');
+    const its=[];((j.id===activeJobId&&Array.isArray(phases)&&phases.length)?phases:(j.phases||[])).forEach(ph=>(ph.items||[]).forEach(it=>{if(it._invoiced!=null)its.push({ph:ph.name,it});}));
+    const n$=v=>parseFloat(String(v||'').replace(/[$,]/g,''))||0;
+    let iP=0,iU=0,iI=0;
+    const iRows=its.map(({ph,it})=>{const pl=n$(it.total),us=n$(it.used),iv=+it._invoiced||0,left=Math.max(us,pl)-iv;iP+=pl;iU+=us;iI+=iv;
+      return`<tr><td>${E(it.name)}<div class="fb11-sub">${E(ph)}</div></td><td class="r">${$0(pl)}</td><td class="r">${$0(us)}</td><td class="r">${$0(iv)}</td><td class="r${left<0?' fb11-neg':''}">${$0(left)}</td></tr>`;}).join('');
+    const iT=its.length?card(`<table class="fb11-t"><thead><tr><th>Item</th><th class="r">Planned</th><th class="r">Used</th><th class="r">Invoiced</th><th class="r">Left to invoice</th></tr></thead><tbody>${iRows}</tbody>
+      <tfoot><tr><td>Total items</td><td class="r">${$0(iP)}</td><td class="r">${$0(iU)}</td><td class="r">${$0(iI)}</td><td class="r">${$0(Math.max(iU,iP)-iI)}</td></tr></tfoot></table>`,'Job items'):'';
+    notes.push(its.length?'Invoiced amounts come from Streamtime. Invoiced time per team member is not available from Streamtime.':'Invoiced amounts per job item appear here after the next Streamtime sync. Invoiced time per team member is not available from Streamtime.');
     return`<div class="fb11-split" aria-hidden="true"><i style="width:${w(p.staffCost)}%;background:${SLATE};"></i><i style="width:${w(p.expCost)}%;background:${SAND};"></i></div>
       <div class="fb11-keys"><span><i style="background:${SLATE};"></i>Time cost <b>${$0(p.staffCost)}</b></span><span><i style="background:${SAND};"></i>Expenses cost <b>${$0(p.expCost)}</b></span></div>
-      ${card(tT,'Time')}${card(eT,'Expenses')}
+      ${card(tT,'Time')}${card(eT,'Expenses')}${iT}
       <div class="fb11-total"><span>Cost<b>${$0(p.cost)}</b></span><span>Sell<b>${$0(p.revenue)}</b></span><span>Profit<b class="${p.margin<0?'fb11-neg':''}">${$0(p.margin)}</b></span><span>Margin<b>${p.revenue>0?p.marginPct+'%':'—'}</b></span></div>
       <div class="fb11-note">${notes.join(' ')}</div>`;
   }

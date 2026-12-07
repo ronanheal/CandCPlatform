@@ -24,6 +24,7 @@ JOB_SCALARS = (
 ITEM_SCALARS = (
     "id", "name", "description", "sellRate",
     "totalLoggedMinutes", "totalPlannedMinutes",
+    "jobCurrencyTotalAmountInvoicedExTax",  # invoiced so far per item (job panel, Total used)
     "estimatedStartDate", "estimatedEndDate", "earliestStartDate", "latestEndDate",
     "status",  # read as a fallback for jobItemStatus (index.html:3665); absent in today's data
 )
