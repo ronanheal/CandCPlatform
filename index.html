@@ -4660,7 +4660,7 @@ async function initStreamtime(silent){
     _stLoad.set({frac:.62,label:'Loading time…'});
     await _stYield();
     // Logged times
-    if(ltRes.ok)stLoggedTimes=await ltRes.json();
+    if(ltRes.ok){stLoggedTimes=await ltRes.json();try{if(typeof window._applyTimeEdits==='function')window._applyTimeEdits();}catch(e){}}
     // Re-append natively-logged time entries (Log Time on mark-done). The fetch above just
     // replaced stLoggedTimes wholesale, so without this they'd vanish on every sync/reload.
     // Dedup: once ST ingests the same work (same user + job + date + minutes) the native
@@ -8924,7 +8924,7 @@ function renderProgressTab(){
         <td style="text-align:center;"><span class="prog-status-dot ${r.done?'done':'sched'}" title="${r.done?'Logged (done)':'Scheduled (not done yet)'}"></span></td>
         <td style="text-align:right;white-space:nowrap;">${formatHrs(r.hours)||'0h'}</td>
         <td style="text-align:right;white-space:nowrap;">$${r.sell.toLocaleString()}</td>
-        <td style="width:30px;text-align:center;">${String(r.id).startsWith('st-')?`<i class="ti ti-dots-vertical prog-row-menu" style="opacity:.35;" onclick="toast('This time was logged in Streamtime, so edit it there. Rosella cannot write changes back to Streamtime yet','info',5000)" title="Logged in Streamtime: edit it there"></i>`:`<i class="ti ti-dots-vertical prog-row-menu" onclick="openReallocate(event,'${r.person}','${r.wk}',${r.day},'${r.id}',${r.offset})" title="Edit this time"></i>`}</td>
+        <td style="width:30px;text-align:center;">${String(r.id).startsWith('st-lt-')&&typeof window.fb10EditSt==='function'?`<i class="ti ti-dots-vertical prog-row-menu" data-lt="${esc(String(r.id).slice(6))}" onclick="fb10EditSt('${esc(r.id)}')" title="Correct this time in Rosella"></i>`:String(r.id).startsWith('st-')?`<i class="ti ti-dots-vertical prog-row-menu" style="opacity:.35;" onclick="toast('This time was logged in Streamtime, so edit it there. Rosella cannot write changes back to Streamtime yet','info',5000)" title="Logged in Streamtime: edit it there"></i>`:`<i class="ti ti-dots-vertical prog-row-menu" onclick="openReallocate(event,'${r.person}','${r.wk}',${r.day},'${r.id}',${r.offset})" title="Edit this time"></i>`}</td>
       </tr>`).join('');
     return`<tbody class="prog-group">
       <tr class="prog-group-hd" onclick="toggleProgGroup('${pKey}')">
@@ -8942,7 +8942,7 @@ function renderProgressTab(){
       ${_profitHTML(j)}
       <div class="prog-card" style="margin-top:18px;padding:0;overflow:hidden;">
         <div class="prog-card-hd" style="padding:16px 18px 12px;display:flex;align-items:center;">Time on this job
-          <span class="prog-dim" style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;">Logged and scheduled time · ⋮ edits time logged in Rosella</span>
+          <span class="prog-dim" style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;">Logged and scheduled time · ⋮ edits or corrects an entry</span>
         </div>
         ${entries.length?`<table class="prog-table">
           <thead><tr><th>Date</th><th>Team member</th><th>Phase</th><th>Item / task</th><th style="text-align:center;">Status</th><th style="text-align:right;">Hours</th><th style="text-align:right;">Sell ex GST</th><th></th></tr></thead>
@@ -34744,6 +34744,173 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     }
   },true);
   document.addEventListener('input',e=>{const inp=e.target;if(inp&&LISTS[inp.id])setTimeout(()=>mark(inp,inp.value.trim()?0:-1),0);},true);
+})();
+</script>
+<style id="fb10-style">
+/* Dec 2026: correct Streamtime-logged time inside Rosella (Streamtime itself is never changed) */
+.fb10-note{display:flex;gap:8px;align-items:flex-start;padding:9px 11px;margin-bottom:14px;border:1px solid var(--border);border-radius:8px;font-size:12px;line-height:1.45;color:var(--muted);}
+.fb10-note i{font-size:15px;margin-top:1px;}
+.fb10-tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--border);border-radius:4px;font-size:10.5px;line-height:16px;color:var(--muted);white-space:nowrap;vertical-align:1px;}
+.fb10-was{font-size:11.5px;color:var(--muted);margin-top:10px;}
+</style>
+<script id="fb10-script">
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const KEY='cc_time_edits';
+  const load=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){return{};}};
+  const save=o=>{try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}};
+  const num=v=>parseFloat(String(v||'').replace(/[$,]/g,''))||0;
+  const F=['minutes','notes','job','jobId','jobItemUser','itemName','totalExTax','totalCostExTax'];
+  const findLt=id=>(stLoggedTimes||[]).find(x=>x&&String(x.id)===String(id))||null;
+  const itemsOf=j=>{const o=[];((j&&j.id===activeJobId&&Array.isArray(phases)&&phases.length)?phases:(j&&j.phases)||[]).forEach(ph=>(ph.items||[]).forEach(it=>o.push({it,ph})));return o;};
+  function restore(lt){if(lt._orig){F.forEach(k=>{lt[k]=lt._orig[k];});}delete lt._edited;}
+  function applyOne(lt,e){
+    if(!lt._orig){lt._orig={};F.forEach(k=>{lt._orig[k]=lt[k];});}
+    restore(lt);
+    const o=lt._orig,oMin=+o.minutes||0;
+    const mins=e.minutes>0?Math.round(e.minutes):oMin;
+    let moved=false;
+    if(e.job&&String(e.job)!==String(o.job?.number||'')){
+      const j=(jobs||[]).find(x=>String(x.id)===String(e.job));
+      if(j&&j._stId){lt.job={...(o.job||{}),id:j._stId,number:j.id,name:j.name,isBillable:j.billable!==false};lt.jobId=j._stId;moved=true;}
+    }
+    let rate=0;
+    if(e.item!==undefined){
+      const j=(jobs||[]).find(x=>String(x.id)===String(lt.job?.number||''));
+      const hit=itemsOf(j).find(x=>String(x.it.id)===String(e.item));
+      if(hit){
+        if(String(hit.it._stId??'')!==String(o.jobItemUser?.jobItemId??'')||moved){lt.jobItemUser={...(o.jobItemUser||{}),jobItemId:hit.it._stId??null};lt.itemName=hit.it.name;rate=num(hit.it.rate);moved=true;}
+      }else if(e.item===''&&moved){lt.jobItemUser={...(o.jobItemUser||{}),jobItemId:null};lt.itemName='';}
+    }
+    lt.minutes=mins;
+    if(e.notes!=null)lt.notes=e.notes;
+    // sell: a new item uses its rate; otherwise keep the entry's own rate per minute
+    if(o.totalExTax!=null){lt.totalExTax=moved&&rate>0?Math.round(mins/60*rate*100)/100:(oMin>0?Math.round(o.totalExTax/oMin*mins*100)/100:o.totalExTax);}
+    if(o.totalCostExTax!=null&&oMin>0)lt.totalCostExTax=Math.round(o.totalCostExTax/oMin*mins*100)/100;
+    lt._edited=true;
+  }
+  // Streamtime jobs carry ready-made totals, so a correction is added on top as a difference
+  let DELTA=null;
+  function deltas(){
+    if(DELTA)return DELTA;
+    DELTA={};
+    const add=(num,m,s)=>{if(num==null||num==='')return;const d=DELTA[String(num)]||(DELTA[String(num)]={m:0,s:0});d.m+=m;d.s+=s;};
+    (stLoggedTimes||[]).forEach(lt=>{if(!lt||!lt._edited||!lt._orig)return;const o=lt._orig;
+      add(o.job?.number,-(+o.minutes||0),-(+o.totalExTax||0));add(lt.job?.number,+lt.minutes||0,+lt.totalExTax||0);});
+    return DELTA;
+  }
+  if(typeof computeJobStats==='function'){
+    const _cs=computeJobStats;
+    window.computeJobStats=computeJobStats=function(j){
+      const s=_cs.apply(this,arguments);
+      try{
+        const d=j&&j._streamtime&&deltas()[String(j.id)];
+        if(d&&(d.m||d.s)){const o={...s,loggedMins:Math.max(0,(s.loggedMins||0)+d.m),sellUsed:Math.max(0,(s.sellUsed||0)+d.s)};
+          if(o.plannedMins>0)o.hPct=Math.round(o.loggedMins/o.plannedMins*100);if(o.plannedSell>0)o.bPct=Math.round(o.sellUsed/o.plannedSell*100);return o;}
+      }catch(e){}
+      return s;
+    };
+  }
+  function bust(){DELTA=null;try{_perfLTc=null;}catch(e){}}
+  // Called after every Streamtime load, so the corrections sit on top of fresh data
+  window._applyTimeEdits=function(){
+    const ed=load(),ids=Object.keys(ed);if(!ids.length)return 0;
+    let n=0;const want=new Set(ids);
+    (stLoggedTimes||[]).forEach(lt=>{if(lt&&want.has(String(lt.id))){try{applyOne(lt,ed[String(lt.id)]);n++;}catch(e){}}});
+    if(n)bust();
+    return n;
+  };
+  function refresh(){
+    bust();
+    try{resetTodoStore(true);}catch(e){}
+    try{renderProgressTab();}catch(e){}
+    try{_refreshJobStats();}catch(e){}
+  }
+  const fmt=m=>typeof formatHrs==='function'?(formatHrs((m||0)/60)||'0h'):Math.round(m||0)+'m';
+  function fillItems(sel,jobNum,cur){
+    const j=(jobs||[]).find(x=>String(x.id)===String(jobNum));
+    sel.innerHTML='<option value="">No item</option>'+itemsOf(j).map(({it,ph})=>`<option value="${E(it.id)}"${cur!=null&&String(it._stId??'')===String(cur)?' selected':''}>${E(ph.name)} — ${E(it.name)}</option>`).join('');
+  }
+  window.fb10Items=()=>{const s=$('fb10-item');if(s)fillItems(s,$('fb10-job').value,null);};
+  window.fb10EditSt=function(rowId){
+    if(typeof can==='function'&&!can('editJobs')){toast('You need edit access to jobs to correct time','info');return;}
+    const id=String(rowId).replace(/^st-lt-/,''),lt=findLt(id);
+    if(!lt){toast('Could not find this time entry','error');return;}
+    const o=lt._orig||lt,u=(typeof stUsersById!=='undefined'&&stUsersById[lt.userId])||{},p=(typeof people!=='undefined'&&people[u.key])||{};
+    const curJob=String(lt.job?.number||'');
+    const opts=(jobs||[]).filter(x=>x._stId&&(x.status==='inplay'||String(x.id)===curJob)).map(x=>`<option value="${E(x.id)}"${String(x.id)===curJob?' selected':''}>${E(x.id)} ${E(x.name)}</option>`).join('');
+    $('fb10-modal')?.remove();
+    const m=document.createElement('div');m.className='modal-bg on';m.id='fb10-modal';
+    m.innerHTML=`<div class="modal" style="max-width:460px;" role="dialog" aria-label="Correct time">
+      <div class="modal-hd"><span class="modal-hd-title">Correct time</span><button class="modal-x" aria-label="Close" onclick="document.getElementById('fb10-modal').remove()"><i class="ti ti-x"></i></button></div>
+      <div class="modal-bd" style="padding:16px 20px;">
+        <div class="fb10-note"><i class="ti ti-info-circle" aria-hidden="true"></i><span>This time was logged in Streamtime. The correction shows in Rosella only, in this browser. Streamtime keeps the original.</span></div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">${E(p.name||'')}${lt.date?' · '+E(String(lt.date).slice(0,10)):''}</div>
+        <div style="display:flex;gap:10px;margin-bottom:14px;">
+          <div style="flex:1;min-width:0;"><label class="tm-lbl" for="fb10-notes">Description</label><input class="form-inp" id="fb10-notes" style="width:100%;" value="${E(lt.notes||'')}"></div>
+          <div style="width:110px;"><label class="tm-lbl" for="fb10-hours">Time</label><input class="form-inp" id="fb10-hours" style="width:100%;" value="${E(fmt(lt.minutes))}" placeholder="1h 30m"></div>
+        </div>
+        <label class="tm-lbl" for="fb10-job">Job</label><select class="tm-field-sel" id="fb10-job" onchange="fb10Items()">${opts}</select>
+        <label class="tm-lbl" for="fb10-item" style="margin-top:14px;display:block;">Item</label><select class="tm-field-sel" id="fb10-item"></select>
+        ${lt._edited?`<div class="fb10-was">In Streamtime: ${E(fmt(o.minutes))} · ${E(o.job?.number||'')} ${E(o.job?.name||'')}${o.itemName?' · '+E(o.itemName):''}</div>`:''}
+      </div>
+      <div class="modal-ft" style="display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--border);">
+        ${lt._edited?`<button class="d-action" onclick="fb10Revert('${E(id)}')">Back to Streamtime’s version</button>`:''}
+        <span style="flex:1;"></span>
+        <button class="d-action" onclick="document.getElementById('fb10-modal').remove()">Cancel</button>
+        <button class="d-action primary" onclick="fb10Save('${E(id)}')">Save correction</button>
+      </div></div>`;
+    m.addEventListener('click',e=>{if(e.target===m)m.remove();});
+    document.body.appendChild(m);
+    fillItems($('fb10-item'),curJob,lt.jobItemUser?.jobItemId??null);
+    setTimeout(()=>$('fb10-hours')?.focus(),40);
+  };
+  window.fb10Save=function(id){
+    const lt=findLt(id);if(!lt)return;
+    const h=parseHrsInput($('fb10-hours').value);
+    if(!(h>0)){toast('Enter the time, like 1h 30m','warn');$('fb10-hours').focus();return;}
+    const before={m:lt.minutes,job:String(lt.job?.number||''),item:lt.itemName||''};
+    const ed=load();
+    ed[String(id)]={minutes:Math.round(h*60),notes:$('fb10-notes').value.trim(),job:$('fb10-job').value,item:$('fb10-item').value,at:Date.now(),by:typeof MY_PERSON!=='undefined'?MY_PERSON:''};
+    save(ed);applyOne(lt,ed[String(id)]);
+    const after={m:lt.minutes,job:String(lt.job?.number||''),item:lt.itemName||''};
+    const what=[];
+    if(before.m!==after.m)what.push(`${fmt(before.m)} to ${fmt(after.m)}`);
+    if(before.item!==after.item)what.push(`item ${E(before.item||'none')} to ${E(after.item||'none')}`);
+    try{
+      const d=`<strong>${E(lt.notes||lt.itemName||'time')}</strong>`;
+      if(before.job!==after.job){
+        logActivity(before.job,MY_PERSON,'time_edit',`Corrected in Rosella: ${d} (${fmt(after.m)}) moved to job ${E(after.job)}. Streamtime unchanged`);
+        logActivity(after.job,MY_PERSON,'time_edit',`Corrected in Rosella: ${d} (${fmt(after.m)}) moved here from job ${E(before.job)}. Streamtime unchanged`);
+      }else if(what.length)logActivity(after.job,MY_PERSON,'time_edit',`Corrected in Rosella: ${d}, ${what.join(', ')}. Streamtime unchanged`);
+    }catch(e){}
+    $('fb10-modal')?.remove();refresh();
+    toast('Correction saved in Rosella. Streamtime is unchanged','success',4500);
+  };
+  window.fb10Revert=function(id){
+    const lt=findLt(id);if(!lt)return;
+    const ed=load();delete ed[String(id)];save(ed);restore(lt);delete lt._orig;
+    $('fb10-modal')?.remove();refresh();
+    toast('Back to Streamtime’s version','success');
+  };
+  // mark corrected rows in the time table
+  if(typeof renderProgressTab==='function'){
+    const _rp=renderProgressTab;
+    window.renderProgressTab=renderProgressTab=function(){
+      const r=_rp.apply(this,arguments);
+      try{
+        const ed=load();if(!Object.keys(ed).length)return r;
+        document.querySelectorAll('.prog-row-menu[data-lt]').forEach(i=>{
+          if(!ed[i.dataset.lt])return;
+          const td=i.closest('tr')?.children[3];
+          if(td&&!td.querySelector('.fb10-tag'))td.insertAdjacentHTML('beforeend','<span class="fb10-tag" title="Corrected in Rosella. Streamtime keeps the original">Corrected</span>');
+        });
+      }catch(e){}
+      return r;
+    };
+  }
+  try{if(typeof stLoggedTimes!=='undefined'&&stLoggedTimes.length)window._applyTimeEdits();}catch(e){}
 })();
 </script>
 </body>
