@@ -8926,7 +8926,7 @@ function renderProgressTab(){
       ${_profitHTML(j)}
       <div class="prog-card" style="margin-top:18px;padding:0;overflow:hidden;">
         <div class="prog-card-hd" style="padding:16px 18px 12px;display:flex;align-items:center;">Time on this job
-          <span class="prog-dim" style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;">Logged &amp; scheduled todos · click ⋮ to reallocate</span>
+          <span class="prog-dim" style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;">Logged and scheduled time · ⋮ edits time logged in Rosella</span>
         </div>
         ${entries.length?`<table class="prog-table">
           <thead><tr><th>Date</th><th>Team member</th><th>Phase</th><th>Item / task</th><th style="text-align:center;">Status</th><th style="text-align:right;">Hours</th><th style="text-align:right;">Sell ex GST</th><th></th></tr></thead>
@@ -32726,6 +32726,7 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
     }));});});}catch(e){}
     return m;
   }
+  window._jb3SchedMins=schedMins;
   const row=(label,valHTML,bar,sub)=>`<div class="jb3-r"><div class="jb3-r-top"><span class="jb3-r-l">${label}</span><span class="jb3-r-v">${valHTML}</span></div>${bar||''}${sub?`<div class="jb3-r-s">${sub}</div>`:''}</div>`;
   const bar1=(p,c)=>`<div class="jb3-bar" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,p))}%;background:${c};"></i></div>`;
   function panelHTML(j){
@@ -34158,6 +34159,226 @@ tr.fb6-nb-row td.i-name>span:first-of-type{color:var(--muted);}
       return r;
     };
   }
+})();
+</script>
+<style id="fb7-style">
+/* Dec 2026: Key info + Progress cards lead the job; each Progress row opens that part of the job */
+.fb7-cards{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:stretch;}
+@media (max-width:900px){.fb7-cards{grid-template-columns:1fr;}}
+.fb7-card{background:var(--surface,#fff);border:1px solid var(--border);border-radius:14px;padding:18px 20px 16px;min-width:0;}
+.fb7-h{font-size:15px;font-weight:600;color:var(--ink);margin:0 0 12px;}
+.fb7-kv{display:grid;grid-template-columns:18px auto minmax(0,1fr);column-gap:10px;row-gap:8px;align-items:center;font-size:13px;}
+.fb7-kv i{font-size:15px;color:var(--muted);}
+.fb7-kv .k{color:var(--muted);white-space:nowrap;}
+.fb7-kv .v{color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb7-link{all:unset;cursor:pointer;color:var(--ink);border-radius:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom;}
+.fb7-link:hover{text-decoration:underline;text-underline-offset:3px;}
+.fb7-link:focus-visible,.fb7-row:focus-visible,.fb7-big:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+.fb7-link.q{color:var(--muted);}
+.fb7-sep{border-top:1px solid var(--faint,var(--border));margin:14px 0 12px;}
+.fb7-big{all:unset;display:block;width:100%;box-sizing:border-box;border-radius:8px;}
+button.fb7-big{cursor:pointer;margin:-6px -8px;padding:6px 8px;width:calc(100% + 16px);}
+button.fb7-big:hover,button.fb7-big[aria-expanded="true"]{background:color-mix(in srgb,var(--ink) 5%,transparent);}
+.fb7-big .l{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:2px;}
+.fb7-big .l i{font-size:14px;margin-left:auto;}
+.fb7-big .n{font-family:var(--display);font-size:26px;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums;}
+.fb7-big .n span{color:var(--muted);}
+.fb7-big .n .over{color:var(--red);}
+.fb7-big .s{font-size:11.5px;color:var(--muted);margin-top:2px;}
+.fb7-big .s .over{color:var(--red);}
+.fb7-row{all:unset;display:block;width:calc(100% + 16px);box-sizing:border-box;cursor:pointer;margin:0 -8px;padding:7px 8px 8px;border-radius:8px;}
+.fb7-row:hover,.fb7-row[aria-expanded="true"]{background:color-mix(in srgb,var(--ink) 5%,transparent);}
+.fb7-row-t{display:flex;align-items:baseline;gap:10px;font-size:13px;margin-bottom:6px;}
+.fb7-row-t .l{color:var(--ink);font-weight:500;}
+.fb7-row-t .v{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.fb7-row-t .v b{color:var(--ink);font-weight:600;}
+.fb7-row-t .v b.over{color:var(--red);}
+.fb7-row-t>i{font-size:14px;color:var(--muted);align-self:center;}
+.fb7-bar{height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden;display:flex;}
+.fb7-bar i{display:block;height:100%;}
+.fb7-drawer{margin-top:14px;}
+.fb7-drawer:empty{display:none;}
+.fb7-drawer-hd{display:flex;align-items:center;margin-bottom:8px;font-size:12px;color:var(--muted);}
+.fb7-drawer-hd button{all:unset;cursor:pointer;margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:6px;color:var(--muted);}
+.fb7-drawer-hd button:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 5%,transparent);}
+.fb7-drawer .prog-card{margin-top:0!important;}
+.fb7-flash{animation:fb7flash 1.4s ease-out;}
+@keyframes fb7flash{0%{box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 35%,transparent);}100%{box-shadow:0 0 0 3px transparent;}}
+@media (prefers-reduced-motion:reduce){.fb7-flash{animation:none;}}
+#fb7-act-time{margin-top:14px;}
+</style>
+<script id="fb7-script">
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const money=()=>{try{return _showMoney();}catch(e){return true;}};
+  const $$=n=>'$'+Math.round(n||0).toLocaleString('en-NZ');
+  const fmtM=m=>{m=Math.round(m||0);const h=Math.floor(Math.abs(m)/60),r=Math.abs(m)%60;return (h?h+'h':'')+(r?r+'m':'')||'0h';};
+  const pct=(a,b)=>b>0?Math.max(0,Math.min(100,Math.round(a/b*100))):0;
+  const curJob=()=>(jobs||[]).find(x=>x.id===activeJobId)||null;
+  const SLATE='#6B7FA3',SLATE2='#A9B6CF',SAND='#C4A35D',RED='var(--red)';
+  let OPEN=null,OPEN_JOB=null; // which part is open under the cards
+
+  const bar=segs=>`<div class="fb7-bar" aria-hidden="true">${segs.map(([w,c])=>`<i style="width:${w}%;background:${c};"></i>`).join('')}</div>`;
+  const row=(key,label,val,segs,icon,exp)=>`<button type="button" class="fb7-row" onclick="fb7Open('${key}')"${exp?` aria-expanded="${OPEN===key}"`:''}><div class="fb7-row-t"><span class="l">${label}</span><span class="v">${val}</span><i class="ti ti-${icon||'chevron-right'}" aria-hidden="true"></i></div>${bar(segs)}</button>`;
+
+  function quotesOf(j){
+    let n=0,v=0;
+    try{_c2JobQuotes(j).forEach(q=>{n++;let ex=+q.totalAmountExTax;if(!isFinite(ex)||!ex){try{ex=_c2Totals(_c2QuoteLinesOf(q),q.discount).ex;}catch(e){ex=0;}}v+=ex||0;});}catch(e){}
+    return{n,v};
+  }
+  function invoicesOf(j){
+    let v=0,n=0;
+    try{(stInvoices||[]).forEach(i=>{if(!((j._stId&&i.jobId===j._stId)||String(i.jobNumber||'')===String(j.id)))return;const s=String(i.invoiceStatus?.name||'').toLowerCase();if(/draft|void/.test(s))return;n++;v+=(+i.totalAmountExTax||0);});}catch(e){}
+    try{_nativeInvoiceRows({}).forEach(i=>{if(String(i._jobId).split('~')[0]!==j.id||i._cn)return;const s=String(i.invoiceStatus?.name||'').toLowerCase();if(/draft|void/.test(s))return;n++;v+=(+i.totalAmountExTax||0);});}catch(e){}
+    return{n,v};
+  }
+  function cardsHTML(j){
+    const s=computeJobStats(j),m=money();
+    const plan=s.plannedMins||0,log=s.loggedMins||0;
+    let sch=0;try{sch=window._jb3SchedMins?window._jb3SchedMins(j):0;}catch(e){}
+    const unsch=plan-log-sch;
+    const value=j._finalBudget||s.plannedSell||0;
+    const pSell=j._plannedTimeSell||s.plannedSell||0,used=s.sellUsed||0;
+    const exp=s.expUsed||0,expPlan=j._expPlanned||0;
+    const client=(typeof clientsData!=='undefined'?clientsData:[]).find(c=>c.name===j.company);
+    // Key info
+    let kv=`<i class="ti ti-file" aria-hidden="true"></i><span class="k">Job number</span><span class="v">${E(j.id)}</span>`;
+    kv+=`<i class="ti ti-briefcase" aria-hidden="true"></i><span class="k">Company</span><span class="v">${j.company?(client?`<button type="button" class="fb7-link" onclick="fb7Open('client')" title="Open ${E(j.company)}">${E(j.company)}</button>`:E(j.company)):'—'}</span>`;
+    kv+=`<i class="ti ti-user" aria-hidden="true"></i><span class="k">Contact</span><span class="v"><button type="button" class="fb7-link${j.contact?'':' q'}" onclick="fb7Open('settings')" title="Edit in job settings">${j.contact?E(j.contact):'Add a contact'}</button></span>`;
+    kv+=`<i class="ti ti-receipt" aria-hidden="true"></i><span class="k">PO No</span><span class="v"><button type="button" class="fb7-link${j.po?'':' q'}" onclick="fb7Open('settings')" title="Edit in job settings">${j.po?E(j.po):'Add a PO number'}</button></span>`;
+    let key=`<div class="fb7-kv">${kv}</div>`;
+    if(m){
+      const tot=used+exp,tp=pSell+expPlan,over=tp>0&&tot>tp;
+      key+=`<div class="fb7-sep"></div><div class="fb7-big"><div class="l">Budget${j._finalBudget?' (from quote)':' (job plan)'}</div><div class="n">${value>0?$$(value):'—'}</div><div class="s">${j.billable!==false?'Billable':'Non-billable'}</div></div>
+        <div class="fb7-sep"></div><button type="button" class="fb7-big" onclick="fb7Open('profit')" aria-expanded="${OPEN==='profit'}"><div class="l">Total used sell / planned sell (${E(window.fb6Cur?window.fb6Cur(j):'NZD')})<i class="ti ti-chevron-right" aria-hidden="true"></i></div><div class="n"><b class="${over?'over':''}" style="font-weight:inherit;">${$$(tot)}</b> <span>/ ${tp>0?$$(tp):'—'}</span></div><div class="s">${tp>0?(over?`<span class="over">${$$(tot-tp)} over</span> · `:`${$$(tp-tot)} left · `):''}Revenue, cost and margin</div></button>`;
+    }else{
+      const phs=(Array.isArray(phases)&&phases.length)?phases:(j.phases||[]);let items=0,done=0;phs.forEach(ph=>(ph.items||[]).forEach(it=>{items++;if(it.status==='complete')done++;}));
+      key+=`<div class="fb7-sep"></div><div class="fb7-big"><div class="l">Items complete</div><div class="n">${done} <span>/ ${items}</span></div></div>`;
+    }
+    // Progress
+    const hOver=plan>0&&log>plan;
+    let pr=row('time','Time (h)',`<b class="${hOver?'over':''}">${fmtM(log)}</b> / ${plan>0?fmtM(plan):'—'}`,[[pct(log,plan),hOver?RED:SLATE]],'',true);
+    if(m){const o=pSell>0&&used>pSell;pr+=row('time','Time ($)',`<b class="${o?'over':''}">${$$(used)}</b> / ${pSell>0?$$(pSell):'—'}`,[[pct(used,pSell),o?RED:SLATE]]);}
+    const base=Math.max(plan,log+sch,1);
+    pr+=row('sched','Scheduled (h)',plan>0?(unsch>0?`<b>${fmtM(unsch)}</b> unscheduled`:unsch===0?`<b>${fmtM(sch)}</b> scheduled, all planned`:`<b class="over">${fmtM(-unsch)}</b> over the plan`):`<b>${fmtM(sch)}</b> scheduled`,[[pct(log,base),SLATE],[Math.min(100-pct(log,base),pct(sch,base)),SLATE2]],'external-link');
+    if(m){
+      const o=expPlan>0&&exp>expPlan;
+      pr+=row('expenses','Expenses',`<b class="${o?'over':''}">${$$(exp)}</b>${expPlan>0?` / ${$$(expPlan)}`:''}`,[[expPlan>0?pct(exp,expPlan):(exp>0?100:0),o?RED:SAND]]);
+      const q=quotesOf(j);
+      pr+=row('quote','Quotes',q.n?`<b>${$$(q.v)}</b> approved`:'None approved',[[q.n?100:0,SLATE]]);
+      const iv=invoicesOf(j);
+      pr+=row('invoices','Invoices',iv.n?`<b>${$$(iv.v)}</b> issued`:'None issued',[[value>0?pct(iv.v,value):(iv.n?100:0),'var(--ink)']]);
+    }
+    return`<div class="fb7-cards"><section class="fb7-card" aria-label="Key info"><h3 class="fb7-h">Key info</h3>${key}</section><section class="fb7-card" aria-label="Progress"><h3 class="fb7-h">Progress</h3>${pr}</section></div><div class="fb7-drawer" id="fb7-drawer"></div>`;
+  }
+  const TITLE={profit:'Profitability',time:'Time on this job'};
+  function fillDrawer(j){
+    const d=$('fb7-drawer');if(!d)return;
+    if(!OPEN||OPEN_JOB!==j.id){d.innerHTML='';return;}
+    const hd=`<div class="fb7-drawer-hd"><span>${TITLE[OPEN]}</span><button type="button" onclick="fb7Open(null)"><i class="ti ti-x" aria-hidden="true"></i>Close</button></div>`;
+    if(OPEN==='profit'){d.innerHTML=hd+(typeof _profitHTML==='function'?_profitHTML(j):'');return;}
+    if(OPEN==='time'){
+      d.innerHTML=hd;
+      try{renderProgressTab();}catch(e){}
+      const t=$('dtab-progress')?.querySelector('.prog-card');if(t)d.appendChild(t);
+    }
+  }
+  function draw(j){
+    const el=$('plan-stats');if(!el)return;
+    if(!j){el.innerHTML='';return;}
+    if(OPEN_JOB!==j.id){OPEN=null;OPEN_JOB=j.id;}
+    el.innerHTML=cardsHTML(j);fillDrawer(j);
+  }
+  const tabBtn=t=>[...document.querySelectorAll('.d-tab')].find(b=>(b.getAttribute('onclick')||'').includes("'"+t+"'"));
+  window.fb7Open=function(key){
+    const j=curJob();if(!j)return;
+    if(key==='client'){const c=clientsData.find(c=>c.name===j.company);if(c)openClientDetail(c.id);return;}
+    if(key==='settings'){try{openJobSettingsModal();}catch(e){}return;}
+    if(key==='quote'||key==='invoices'){const b=tabBtn(key);if(b)b.click();return;}
+    if(key==='sched'){
+      try{weekOffset=0;}catch(e){}
+      window._fb6SchedJob=j.id;navTo('schedule');
+      try{if(typeof c2SetSched==='function')c2SetSched('mode','jobs');}catch(e){}
+      return;
+    }
+    if(key==='expenses'){
+      const w=$('exp-wrap');
+      if(w&&w.offsetParent!==null&&w.children.length){w.scrollIntoView({behavior:'smooth',block:'center'});w.classList.remove('fb7-flash');void w.offsetWidth;w.classList.add('fb7-flash');}
+      else if(typeof openExpenseModal==='function'&&(typeof can!=='function'||can('editJobs')))openExpenseModal();
+      else toast('No expenses on this job yet','info');
+      return;
+    }
+    OPEN=(key&&OPEN!==key)?key:null;OPEN_JOB=j.id;
+    draw(j);
+    if(OPEN)$('fb7-drawer')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+  };
+  if(typeof renderStats==='function'){
+    const _rs=renderStats;
+    window.renderStats=renderStats=function(j){
+      const r=_rs.apply(this,arguments);
+      try{draw(j);}catch(e){console.warn('fb7 cards',e);}
+      return r;
+    };
+  }
+  // The time table re-draws itself (collapse a person, edit time): keep the open drawer in step
+  if(typeof renderProgressTab==='function'){
+    const _rp=renderProgressTab;let busy=false;
+    window.renderProgressTab=renderProgressTab=function(){
+      const r=_rp.apply(this,arguments);
+      if(busy)return r;busy=true;
+      try{
+        const j=curJob(),src=$('dtab-progress')?.querySelector('.prog-card');
+        const d=$('fb7-drawer'),a=$('fb7-act-time');
+        if(src&&j&&OPEN==='time'&&d&&d.querySelector('.prog-card')!==src){d.querySelector('.prog-card')?.remove();d.appendChild(src);}
+        else if(src&&a){a.innerHTML='';a.appendChild(src);}
+      }catch(e){}
+      busy=false;return r;
+    };
+  }
+
+  // ───────── Progress and Activity are one tab ─────────
+  // Profitability sits behind "Total used sell" on the Key info card; the time table is the
+  // Activity tab's "Time" view. The old Progress tab is gone.
+  let ACT='updates';
+  const hideProgress=()=>{const b=tabBtn('progress');if(b)b.style.display='none';};
+  function actTime(){
+    const el=$('dtab-activity');if(!el||ACT!=='time')return;
+    const f=el.querySelector('.jp-act-filters');if(!f)return;
+    while(f.nextSibling)f.nextSibling.remove();
+    const host=document.createElement('div');host.id='fb7-act-time';f.after(host);
+    try{renderProgressTab();}catch(e){}
+  }
+  if(typeof window._jpActFilter==='function'){
+    const _af=window._jpActFilter;
+    window._jpActFilter=function(f){ACT=f;return _af.apply(this,arguments);};
+  }
+  if(typeof renderActivityTab==='function'){
+    const _ra=renderActivityTab;
+    window.renderActivityTab=renderActivityTab=function(){
+      const r=_ra.apply(this,arguments);
+      try{
+        const b=[...document.querySelectorAll('#dtab-activity .jp-act-filters button')].find(x=>(x.getAttribute('onclick')||'').includes("'time'"));
+        if(b&&b.firstChild&&b.firstChild.nodeType===3)b.firstChild.textContent='Time ';
+        actTime();
+      }catch(e){}
+      return r;
+    };
+  }
+  if(typeof window.switchDTab==='function'){
+    const _sd=window.switchDTab;
+    window.switchDTab=function(el,tab){
+      if(tab==='progress'){ACT='time';try{window._jpActFilter('time');}catch(e){}return _sd.call(this,tabBtn('activity'),'activity');}
+      const r=_sd.apply(this,arguments);hideProgress();return r;
+    };
+    try{switchDTab=window.switchDTab;}catch(e){}
+  }
+  if(typeof window.openJobDetail==='function'){
+    const _oj=window.openJobDetail;
+    window.openJobDetail=function(){const r=_oj.apply(this,arguments);try{hideProgress();}catch(e){}return r;};
+    try{openJobDetail=window.openJobDetail;}catch(e){}
+  }
+  hideProgress();
 })();
 </script>
 </body>
