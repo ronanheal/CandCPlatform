@@ -15111,7 +15111,7 @@ let _c2InvJobId=null; // job whose invoice the invoice modal is showing
     const rows=['ContactName,InvoiceNumber,Description,Quantity,UnitAmount,TaxType,AccountCode'];
     const _tax=j.invNoGst?'ZERORATED':'OUTPUT2';
     // an expense line goes to its expense type's account code (Settings → Job items), else 200
-    const _acc=l=>{const m=/^Expenses — (.+)$/.exec(String(l.desc||''));return(m&&_expAccount(m[1]))||'200';};
+    const _acc=l=>{const own=(j.invAccounts||{})[String(l.desc||'').trim()];if(own)return own;const m=/^Expenses — (.+)$/.exec(String(l.desc||''));return(m&&_expAccount(m[1]))||'200';};
     // Time lines go as qty 1 at the line amount (hours in the description) so Xero's total matches to the cent.
     _c2Totals(j.invLines,null).rows.forEach(l=>rows.push(l.mins!=null
       ?`${q(j.company)},${q(j.invNum)},${q(`${l.desc} (${_c2QtyLabel(l)} @ ${_c2m2(l.unit)}/h)`)},1,${l.amount},"${_tax}","${_acc(l)}"`
@@ -33966,7 +33966,7 @@ tr.fb6-nb-row td.i-name>span:first-of-type{color:var(--muted);}
   // ───────── Several invoices per job ─────────
   // The job's inv* fields are the invoice that is open; the job's other invoices wait in
   // j.invOthers as snapshots and swap in when picked. Saved with the job's other edits.
-  const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual'];
+  const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts'];
   const others=j=>Array.isArray(j&&j.invOthers)?j.invOthers:[];
   const snapOf=j=>{const o={};IK.forEach(k=>{o[k]=j[k]==null?null:JSON.parse(JSON.stringify(j[k]));});return o;};
   const isReal=j=>!!j.invNum&&(!!j.invStatus||(Array.isArray(j.invLines)&&j.invLines.length>0)||(Array.isArray(j.invPayments)&&j.invPayments.length>0));
@@ -34571,6 +34571,8 @@ body.printing .fb9-d-txt,#print-area .fb9-d-txt{display:inline;}
 .fb9-ed-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:var(--muted);}
 .fb9-mv{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle;}
 .fb9-ed-ck{width:15px;height:15px;margin:0 6px 0 0;vertical-align:middle;accent-color:var(--ink);}
+td.fb9-ed-a,th.fb9-ed-a{width:84px;}
+td.fb9-ed-a input{width:76px;}
 td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
 </style>
 <script id="fb9-script">
@@ -34650,12 +34652,28 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
       if(!st.lines[i]||tr.querySelector('.fb9-ed-c'))return;
       const n=st.lines.length,nm=E(st.lines[i].desc||'line');
       const td=document.createElement('td');td.className='fb9-ed-c';
+      if(st.lines[i].account===undefined){const jj=invJob();st.lines[i].account=(jj&&jj.invAccounts||{})[String(st.lines[i].desc||'').trim()]||'';}
+      const m=/^Expenses — (.+)$/.exec(String(st.lines[i].desc||''));
+      const ac=document.createElement('td');ac.className='fb9-ed-a';
+      ac.innerHTML=`<input class="form-inp" maxlength="12" inputmode="numeric" placeholder="${E((m&&_expAccount(m[1]))||'200')}" value="${E(st.lines[i].account||'')}" aria-label="Xero account code for ${nm}" oninput="fb9EdAcc(${i},this.value)">`;
+      tr.insertBefore(ac,tr.lastElementChild);
       td.innerHTML=`<input type="checkbox" class="fb9-ed-ck" aria-label="Select ${nm} to merge"${SEL.has(i)?' checked':''} onchange="fb9EdSel(${i},this.checked)"><span class="fb9-mv"><button type="button" class="cc-icon-btn" title="Move up" aria-label="Move ${nm} up"${i===0?' disabled':''} onclick="fb9EdMove(${i},-1)"><i class="ti ti-chevron-up"></i></button><button type="button" class="cc-icon-btn" title="Move down" aria-label="Move ${nm} down"${i===n-1?' disabled':''} onclick="fb9EdMove(${i},1)"><i class="ti ti-chevron-down"></i></button></span>`;
       tr.insertBefore(td,tr.firstChild);
     });
     const hr=body.closest('table')?.querySelector('thead tr');
-    if(hr&&!hr.querySelector('.fb9-ed-c')){const th=document.createElement('th');th.className='fb9-ed-c';hr.insertBefore(th,hr.firstChild);}
+    if(hr&&!hr.querySelector('.fb9-ed-c')){const th=document.createElement('th');th.className='fb9-ed-c';hr.insertBefore(th,hr.firstChild);const ta=document.createElement('th');ta.className='fb9-ed-a';ta.textContent='Account';ta.title='Xero account code. Blank uses the expense type code, or 200';hr.insertBefore(ta,hr.lastElementChild);}
     const b=$('fb9-merge');if(b)b.disabled=SEL.size<2;
+  }
+  window.fb9EdAcc=(i,v)=>{const st=_c2Ed.il;if(st&&st.lines[i])st.lines[i].account=String(v||'').trim().slice(0,12);};
+  if(typeof saveC2InvLines==='function'){
+    const _sl=saveC2InvLines;
+    window.saveC2InvLines=saveC2InvLines=function(jobId){
+      const j=jobs.find(x=>x.id===jobId),st=typeof _c2Ed!=='undefined'&&_c2Ed.il,map={};
+      if(st)st.lines.forEach(l=>{const d=String(l.desc||'').trim();if(d&&l.account)map[d]=l.account;});
+      const r=_sl.apply(this,arguments);
+      if(j&&!$('c2-il-modal')){j.invAccounts=Object.keys(map).length?map:null;keep(j,['invAccounts']);}
+      return r;
+    };
   }
   window.fb9EdSel=(i,on)=>{if(on)SEL.add(i);else SEL.delete(i);const b=$('fb9-merge');if(b)b.disabled=SEL.size<2;};
   window.fb9EdMove=(i,d)=>{
@@ -34669,6 +34687,7 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     const idx=[...SEL].sort((a,b)=>a-b),ls=idx.map(i=>st.lines[i]).filter(Boolean);
     const amt=ls.reduce((s,l)=>s+(l.mins!=null?l.mins/60:_c2num(l.qty))*_c2num(l.unit),0);
     const merged={desc:ls.map(l=>String(l.desc||'').trim()).filter(Boolean).join(' + '),qty:1,unit:Math.round(amt*100)/100};
+    const codes=[...new Set(ls.map(l=>l.account||''))];merged.account=codes.length===1?codes[0]:'';
     st.lines=st.lines.filter((l,i)=>!SEL.has(i));st.lines.splice(idx[0],0,merged);st.touched=true;SEL.clear();
     _c2EdRender('il');
     toast('Lines merged into one. Edit its description if you like','info');
