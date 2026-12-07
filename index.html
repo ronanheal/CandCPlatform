@@ -1531,7 +1531,7 @@ body{background:#E9E9ED;}
 
 /* ══ v2.32 — Column picker: show/hide via container classes (no re-render needed) ══ */
 .jobs-table.hc-company .cj-company,.jobs-table.hc-budget .cj-budget,.jobs-table.hc-hours .cj-hours,.jobs-table.hc-labels .cj-labels,.jobs-table.hc-status .cj-status{display:none;}
-#invoices-list.hc-company .ci-company,#invoices-list.hc-num .ci-num,#invoices-list.hc-job .ci-job,#invoices-list.hc-po .ci-po,#invoices-list.hc-sent .ci-sent,#invoices-list.hc-due .ci-due,#invoices-list.hc-paid .ci-paid,#invoices-list.hc-status .ci-status{display:none;}
+#invoices-list.hc-company .ci-company,#invoices-list.hc-num .ci-num,#invoices-list.hc-job .ci-job,#invoices-list.hc-po .ci-po,#invoices-list.hc-labels .ci-labels,#invoices-list.hc-sent .ci-sent,#invoices-list.hc-due .ci-due,#invoices-list.hc-paid .ci-paid,#invoices-list.hc-status .ci-status{display:none;}
 #quotes-list.hc-co .qinv-card-co,#quotes-list.hc-co .qinv-head-row .qinv-card-co,#quotes-list.hc-val .qinv-card-val,#quotes-list.hc-status .qinv-card-status,#quotes-list.hc-date .qinv-card-date{display:none;}
 .colpick{position:fixed;background:var(--white);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-m);z-index:1200;min-width:190px;padding:6px 0;}
 .colpick-title{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:6px 14px 4px;}
@@ -2534,6 +2534,7 @@ body.dark .todo-view-toggle #focus-btn.on,body.dark .todo-view-toggle .tvt-btn.o
   <div class="ctx-r" onclick="ctxDo('todo')"><i class="ti ti-calendar-plus"></i> Add todo for item</div>
   <div class="ctx-r" onclick="ctxDo('note')"><i class="ti ti-note"></i> Edit item note</div>
   <div class="ctx-r" onclick="ctxDo('member')"><i class="ti ti-user-plus"></i> Add team member</div>
+  <div class="ctx-r" onclick="ctxDo('dup')"><i class="ti ti-copy"></i> Duplicate item</div>
   <div class="ctx-sep"></div>
   <div class="ctx-r danger" onclick="ctxDo('delete')"><i class="ti ti-trash"></i> Delete item</div>
 </div>
@@ -5626,7 +5627,9 @@ function openExpenseDetail(expId,source,jobId){
       </div>
       <div class="field-row">
         <div class="field"><label>Date</label><input id="ed-date" class="form-inp" type="date" value="${(e.date||'').slice(0,10)}" style="width:100%;" ${dis}></div>
+        ${canEdit?`<div class="field" style="flex:2;"><label>Reference</label><input id="ed-ref" class="form-inp" value="${esc(e.ref||'')}" maxlength="80" placeholder="e.g. Media spend, supplier invoice number" style="width:100%;"></div>`:''}
       </div>
+      ${canEdit?`<div class="field"><label>Notes</label><textarea id="ed-notes" class="form-inp" rows="2" maxlength="600" placeholder="Anything the team should know about this expense" style="width:100%;resize:vertical;">${esc(e.notes||'')}</textarea></div>`:''}
       ${!canEdit?`<div style="font-size:11px;color:var(--muted);background:var(--off);border-radius:8px;padding:8px 10px;margin-top:4px;">Synced from Streamtime — core fields are read-only here. Edit in Streamtime, or itemise the actual purchases below.</div>`:''}
       <div id="ed-subs-wrap" style="margin-top:14px;"></div>
     </div>
@@ -5672,8 +5675,11 @@ function _removeExpDetailSub(expId,idx){_ensureExpSubEdits(expId).splice(idx,1);
 function saveExpenseDetail(expId,jobId){
   const j=jobs.find(x=>x.id===jobId);if(!j)return;
   const e=(j.expenses||[]).find(x=>x.id===expId);if(!e)return;
+  const _was=e.status||'draft';
   e.desc=(document.getElementById('ed-desc')?.value||'').trim();
   e.status=document.getElementById('ed-status')?.value||'draft';
+  {const r=document.getElementById('ed-ref'),n=document.getElementById('ed-notes');if(r)e.ref=r.value.trim();if(n)e.notes=n.value.trim();}
+  logActivity(jobId,MY_PERSON,'expense_edit',`Updated expense <strong>${esc(e.desc||'Expense')}</strong>${_was!==e.status?` — marked <strong>${esc(e.status)}</strong>`:''}`);
   e.qty=parseFloat(document.getElementById('ed-qty')?.value)||1;
   e.cost=parseFloat(document.getElementById('ed-cost')?.value)||0;
   e.markup=parseFloat(document.getElementById('ed-markup')?.value)||0;
@@ -5689,7 +5695,9 @@ function saveExpenseDetail(expId,jobId){
 function deleteExpenseDetail(expId,jobId){
   const j=jobs.find(x=>x.id===jobId);if(!j)return;
   ccConfirm('Delete this expense? This cannot be undone.',()=>{
+    const _gone=(j.expenses||[]).find(x=>x.id===expId);
     j.expenses=(j.expenses||[]).filter(x=>x.id!==expId);
+    if(_gone)logActivity(jobId,MY_PERSON,'expense_delete',`Deleted expense <strong>${esc(_gone.desc||'Expense')}</strong>`);
     saveData();
     document.getElementById('exp-detail-modal')?.remove();
     renderExpensesList();
@@ -7931,7 +7939,7 @@ function jobStatusLabel(j){
 // container) keep the preference automatically.
 const COL_DEFS={
   jobs:{target:()=>document.querySelector('.jobs-table'),cols:[['company','Company'],['budget','Budget'],['hours','Hours'],['labels','Labels / Progress'],['status','Status']]},
-  inv:{target:()=>document.getElementById('invoices-list'),cols:[['company','Company'],['num','Invoice #'],['job','Job'],['po','PO'],['sent','Sent date'],['due','Due date'],['paid','Paid date'],['status','Status']]},
+  inv:{target:()=>document.getElementById('invoices-list'),cols:[['company','Company'],['num','Invoice #'],['job','Job'],['labels','Labels'],['po','PO'],['sent','Sent date'],['due','Due date'],['paid','Paid date'],['status','Status']]},
   qt:{target:()=>document.getElementById('quotes-list'),cols:[['co','Company'],['val','Value'],['status','Status'],['date','Sent date']]},
 };
 function _hiddenCols(key){try{return JSON.parse(localStorage.getItem('cc_hidecols_'+key)||'[]');}catch(e){return[];}}
@@ -7953,7 +7961,8 @@ function openColPicker(e,key){
   if(existing){existing.remove();return;}
   const def=COL_DEFS[key];const hidden=_hiddenCols(key);
   const pop=document.createElement('div');pop.className='colpick';pop.id='colpick-pop';
-  pop.innerHTML=`<div class="colpick-title">Show columns</div>`+def.cols.map(([id,label])=>`<label><input type="checkbox" ${hidden.includes(id)?'':'checked'} onchange="toggleCol('${key}','${id}',this.checked)">${label}</label>`).join('');
+  pop.innerHTML=`<div class="colpick-title">Show columns</div>`+def.cols.map(([id,label])=>`<label><input type="checkbox" ${hidden.includes(id)?'':'checked'} onchange="toggleCol('${key}','${id}',this.checked)">${label}</label>`).join('')
+    +(key==='inv'?`<div class="colpick-title" style="margin-top:8px;">Show</div><label><input type="checkbox" ${window._fb4InvArch?'checked':''} onchange="window._fb4InvArch=this.checked;renderInvoices()">Invoices on archived jobs</label>`:'');
   document.body.appendChild(pop);
   const r=e.currentTarget.getBoundingClientRect();
   pop.style.top=(r.bottom+6)+'px';
@@ -7991,17 +8000,17 @@ function renderJobs(){
   });
   // Apply chip filters
   let filteredJobs=sorted.filter(j=>{
-    if(j.status==='archived'&&!window._fb2JobsArch&&!_jobsFilters.some(f=>f.type==='status'&&f.value==='Archived'))return false;
+    if(j.status==='archived'&&!window._fb2JobsArch&&!_jobsFilters.some(f=>f.type==='status'&&String(f.value).split('|').includes('Archived')))return false;
     if(q&&(typeof _fb2JobMatch==='function'?!_fb2JobMatch(j,q):!(`${j.id} ${j.name} ${j.company} ${j.po||""} ${(j.labels||[]).join(" ")} ${j.contact||""}`).toLowerCase().includes(q)))return false; // PO, labels and contact too
     return true;
   });
   _jobsFilters.forEach(f=>{
     if(!f.value)return;
     switch(f.type){
-      case 'status':    filteredJobs=filteredJobs.filter(j=>jobStatusLabel(j)===f.value);break;
+      case 'status':    filteredJobs=filteredJobs.filter(j=>String(f.value).split('|').includes(jobStatusLabel(j)));break;
       case 'workflow':  filteredJobs=filteredJobs.filter(j=>{const m={live:'Live',quote:'Quote',completed:'Completed',invoiced:'Invoiced'};return m[j.workflowStatus||'live']===f.value;});break;
       case 'company':   filteredJobs=filteredJobs.filter(j=>j.company===f.value);break;
-      case 'label':     filteredJobs=filteredJobs.filter(j=>(j.labels||[]).includes(f.value));break;
+      case 'label':     filteredJobs=filteredJobs.filter(j=>String(f.value).split('|').some(v=>(j.labels||[]).includes(v)));break;
       case 'nolabel':   filteredJobs=filteredJobs.filter(j=>!(j.labels||[]).length);break;
       case 'lead':      filteredJobs=filteredJobs.filter(j=>j.lead===f.value);break;
       case 'member':    filteredJobs=filteredJobs.filter(j=>(j.members||[]).includes(f.value));break;
@@ -8102,7 +8111,7 @@ function renderJobs(){
             <div style="font-size:10px;color:${hPct>=100?'var(--red)':'var(--muted)'};">${hPct}%</div>
           </div>
         </td>
-        <td class="cj-labels"><div class="job-labels-cell">${labels||'<span style="font-size:12px;color:var(--muted);">—</span>'}</div>${progHTML}</td>
+        <td class="cj-labels"><div class="job-labels-cell">${labels||'<span style="font-size:12px;color:var(--muted);">—</span>'}<button type="button" class="fb4-lbl-add" title="Add or remove labels" aria-label="Edit labels for job ${esc(j.id)}" onclick="fb4JobLabels('${esc(j.id)}',this,event)"><i class="ti ti-tag" aria-hidden="true"></i></button></div>${progHTML}</td>
         <td class="cj-status">${wfCls==='wf-live'?`<span class="wf-quiet"><i></i>Live</span>`:`<span class="wf-badge ${wfCls}">${wfLabel}</span>`}${j.po?`<div style="font-size:10px;color:var(--muted);margin-top:3px;">${/^po\b/i.test(String(j.po).trim())?'':'PO '}${esc(j.po)}</div>`:''}</td>`;
       frag.appendChild(tr);
       _jobsRenderedCount=i+1;
@@ -9765,7 +9774,7 @@ function renderPhases(){
     const sell=pSell(ph);const hrs=pHrs(ph);const cnt=ph.items.length;
     const statusIcon=ph.status==='complete'?'<i class="ti ti-circle-check" style="color:var(--ok);font-size:13px;"></i>':'<i class="ti ti-circle-dot" style="color:var(--red);font-size:13px;"></i>';
     const pausedTag=ph.paused?`<span class="paused-badge" style="margin-right:4px;"><i class="ti ti-pause" style="font-size:10px;"></i> Paused</span>`:'';
-    const addActions=_readonly?'':`<div class="plan-row-actions"><div class="add-i-row" onclick="showAddItemForm('${ph.id}')"><i class="ti ti-plus" style="font-size:11px"></i> Add item</div><div class="add-i-row" style="border-left:1px solid var(--border);" onclick="showAddExpenseInline('${ph.id}')"><i class="ti ti-receipt" style="font-size:11px"></i> Add expense</div></div>`;
+    const addActions=_readonly?'':`<div class="plan-row-actions"><div class="add-i-row" onclick="showAddItemForm('${ph.id}')"><i class="ti ti-plus" style="font-size:11px"></i> Add item</div><div class="add-i-row" style="border-left:1px solid var(--border);" onclick="showAddExpenseInline('${ph.id}')"><i class="ti ti-receipt" style="font-size:11px"></i> Add expense</div><div class="add-i-row" style="border-left:1px solid var(--border);" onclick="addPhase()"><i class="ti ti-layout-list" style="font-size:11px"></i> New phase</div></div>`;
     const phMenu=_readonly?'':`<i class="ti ti-dots ph-mb" onclick="showPctx(event,'${ph.id}')"></i>`;
     // Non-billable is a job-level setting (default billable), not inferred from $0 rates.
     const jobNonBill=_j&&_j.billable===false;
@@ -10030,7 +10039,7 @@ function showAddExpenseInline(afterPhaseId){
       </div>
       <div style="flex:1;min-width:60px;">
         <div style="font-size:10px;color:var(--muted);margin-bottom:3px;text-transform:uppercase;letter-spacing:.05em;">Markup %</div>
-        <input class="form-inp" id="ei-markup" placeholder="20" value="20" type="number" min="0" style="width:100%;" oninput="_calcInlineExp()">
+        <input class="form-inp" id="ei-markup" placeholder="0" value="0" type="number" min="0" style="width:100%;" oninput="_calcInlineExp()">
       </div>
       <div style="flex:1;min-width:50px;">
         <div style="font-size:10px;color:var(--muted);margin-bottom:3px;text-transform:uppercase;letter-spacing:.05em;">Qty</div>
@@ -10085,7 +10094,11 @@ function ctxDo(a){
   document.getElementById('ctx').classList.remove('on');if(!ctxTarget)return;
   const ph=phases.find(p=>p.id===ctxTarget.phId);
   const item=ph?.items.find(i=>i.id===ctxTarget.itemId);
-  if(a==='delete'){ph.items=ph.items.filter(i=>i.id!==ctxTarget.itemId);renderPhases();}
+  if(a==='delete'){ph.items=ph.items.filter(i=>i.id!==ctxTarget.itemId);if(item)logActivity(activeJobId,MY_PERSON,'item_delete',`Deleted <strong>${esc(item.name)}</strong> from <strong>${esc(ph.name)}</strong>`);renderPhases();}
+  else if(a==='dup'){
+    if(item&&ph){const c={id:uid('i'),name:item.name,hours:item.hours,rate:item.rate,used:'$0',total:item.total,status:'open',_local:true};if(item.note)c.note=item.note;
+      ph.items.splice(ph.items.indexOf(item)+1,0,c);logActivity(activeJobId,MY_PERSON,'item_add',`Duplicated <strong>${esc(item.name)}</strong> in <strong>${esc(ph.name)}</strong>`);renderPhases();saveData();}
+  }
   else if(a==='todo'){
     // Open todo modal pre-filled with item name, note, and job
     openTodoModal(activeJobId);
@@ -10115,10 +10128,12 @@ function pctxDo(a){
   if(a==='delete'){
     const _phIdx=phases.findIndex(p=>p.id===pctxTarget);
     const _phSnap=JSON.parse(JSON.stringify(phases[_phIdx]));
-    phases.splice(_phIdx,1);renderPhases();saveData();
+    phases.splice(_phIdx,1);
+    {const _n=(_phSnap.items||[]).length;logActivity(activeJobId,MY_PERSON,'phase_delete',`Deleted phase <strong>${esc(_phSnap.name||'Phase')}</strong>${_n?` and its ${_n} item${_n!==1?'s':''}`:''}`);}
+    renderPhases();saveData();
     let _undone=false;
     toast(`Phase deleted <button class="toast-undo" onclick="_undoPhaseDelete('${pctxTarget}',${_phIdx})">Undo</button>`,'info',8000);
-    window['_undoPhaseDelete']=(id,idx)=>{if(_undone)return;_undone=true;phases.splice(idx,0,_phSnap);renderPhases();saveData();toast('Phase restored','success');};
+    window['_undoPhaseDelete']=(id,idx)=>{if(_undone)return;_undone=true;phases.splice(idx,0,_phSnap);logActivity(activeJobId,MY_PERSON,'phase_restore',`Restored phase <strong>${esc(_phSnap.name||'Phase')}</strong>`);renderPhases();saveData();toast('Phase restored','success');};
   }
   else if(a==='additem')showAddItemForm(pctxTarget);
   else if(a==='rename'){const ph=phases.find(p=>p.id===pctxTarget);const n=prompt('Rename phase:',ph.name);if(n?.trim()){ph.name=n.trim();renderPhases();saveData();}}
@@ -10150,7 +10165,7 @@ function showAddExpenseForm(){
         </div>
         <div class="field" style="flex:1;">
           <label>Markup %</label>
-          <input id="exp-markup" class="form-inp" placeholder="20" value="20" style="width:100%;" oninput="_calcExpSell()">
+          <input id="exp-markup" class="form-inp" placeholder="0" value="0" style="width:100%;" oninput="_calcExpSell()">
         </div>
         <div class="field" style="flex:1;">
           <label>Qty</label>
@@ -10313,16 +10328,16 @@ function renderExpenses(){
     const open=!!_expExpanded[e.id];
     const descCell=hasSubs
       ? `<span style="cursor:pointer;" onclick="toggleExpSubs('${e.id}')"><i class="ti ti-chevron-${open?'down':'right'}" style="font-size:11px;color:var(--muted);margin-right:4px;"></i>${_expDescHTML(e.desc)}</span><span style="font-size:10px;color:var(--muted);margin-left:5px;background:var(--off);padding:1px 4px;border-radius:6px;">${subs.length} lines</span>`
-      : _expDescHTML(e.desc||e.description);
+      : `<span class="fb4-exp-link" role="button" tabindex="0" title="Open this expense" onclick="openExpenseDetail('${e.id}','${e._source}','${esc(j.id)}')" onkeydown="if(event.key==='Enter')this.click()">${_expDescHTML(e.desc||e.description)}</span>`;
     let html=`<tr>
-      <td style="font-weight:500;">${descCell}${e._source==='st'?'<span class="st-tag" title="From Streamtime">ST</span>':''}</td>
+      <td style="font-weight:500;">${descCell}${e._source==='st'?'<span class="st-tag" title="From Streamtime">ST</span>':''}${hasSubs?`<button type="button" class="fb4-exp-open" title="Open this expense" aria-label="Open this expense" onclick="openExpenseDetail('${e.id}','${e._source}','${esc(j.id)}')"><i class="ti ti-pencil" aria-hidden="true"></i></button>`:''}${e.ref?`<div class="fb4-exp-ref">${esc(e.ref)}</div>`:''}</td>
       <td style="color:var(--muted);">${e.date?new Date(e.date+'T00:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'2-digit'}):'-'}</td>
       <td style="text-align:center;">${qty}</td>
       <td>${_money(Math.round(cost*100)/100)}</td>
       <td style="color:var(--muted);">${markup?markup+'%':'—'}</td>
       <td>${_money(Math.round(unitSell*100)/100)}</td>
       <td style="text-align:right;font-weight:500;">${_money(Math.round(sTotal*100)/100)}</td>
-      <td style="text-align:right;">${canEdit?`<span class="exp-badg ${status}" style="cursor:pointer;" onclick="cycleExpenseStatus('${e.id}')" title="Click to change status">${status.charAt(0).toUpperCase()+status.slice(1)}</span>`:`<span class="exp-badg ${status}">${status.charAt(0).toUpperCase()+status.slice(1)}</span>`}</td>
+      <td style="text-align:right;">${canEdit?`<select class="exp-badg ${status} fb4-exp-st" aria-label="Expense status" onchange="fb4SetExpStatus('${e.id}',this.value)">${['draft','approved','invoiced'].map(x=>`<option value="${x}"${x===status?' selected':''}>${x.charAt(0).toUpperCase()+x.slice(1)}</option>`).join('')}</select>`:`<span class="exp-badg ${status}">${status.charAt(0).toUpperCase()+status.slice(1)}</span>`}</td>
     </tr>`;
     if(hasSubs&&open){
       const subSum=subs.reduce((a,s)=>a+(+s.amount||0),0);
@@ -10848,6 +10863,18 @@ function printSplitInvoice(jobId,siId){
   const totals=`<tr><td style="padding:5px 10px;color:var(--muted);">${si.label} (ex GST)</td><td style="padding:5px 10px;text-align:right;">$${Math.round(si.amount).toLocaleString()}</td></tr><tr><td style="padding:5px 10px;color:var(--muted);">GST (15%)</td><td style="padding:5px 10px;text-align:right;">$${gst.toLocaleString()}</td></tr><tr style="border-top:1px solid var(--border);"><td style="padding:7px 10px;font-weight:600;">Total (inc GST)</td><td style="padding:7px 10px;text-align:right;font-weight:600;font-family:var(--display);font-size:15px;">$${(Math.round(si.amount)+gst).toLocaleString()}</td></tr>`;
   _docModalShell('Tax invoice',pill,meta,'',totals,'');
 }
+// Approved expenses on a job (platform and Streamtime) — they go on a job-plan invoice as their own
+// section. Draft ones are left off, and so are ones already invoiced.
+function _invPlanExpenses(j){
+  const out=[];if(!j)return out;
+  (j.expenses||[]).forEach(e=>{if((e.status||'draft')!=='approved')return;out.push({desc:_stHtmlText(e.desc||'Expense'),total:Math.round((_expMoney(e).total||0)*100)/100});});
+  (typeof stExpenses!=='undefined'&&Array.isArray(stExpenses)?stExpenses:[]).forEach(e=>{
+    if(!(String(e.jobNumber)===String(j.id)||(j._stId&&String(e.jobId)===String(j._stId))))return;
+    if(String(e.loggedExpenseStatus||'draft').toLowerCase()!=='approved')return;
+    out.push({desc:_stHtmlText(e.description||e.itemName||'Expense'),total:Math.round((+(e.totalExTax||0))*100)/100});
+  });
+  return out.filter(e=>e.total>0);
+}
 function renderInvoice(j){
   const wrap=document.getElementById('inv-body');if(!wrap)return;
   const now=new Date();
@@ -10861,6 +10888,9 @@ function renderInvoice(j){
     const lines=ph.items.map(i=>`<div class="inv-line"><span class="inv-ln">${esc(i.name)}</span><span class="inv-lv">${_c2m2(_num(i.total))}</span></div>`).join('');
     return`<div class="inv-sec"><div class="inv-sec-h">${esc(ph.name)}</div>${lines}<div class="inv-sub"><span class="inv-sub-l">Subtotal</span><span>${_c2m2(phTotal)}</span></div></div>`;
   }).join('');
+  const _ixp=_invPlanExpenses(j);let expSection='';
+  if(_ixp.length){const xt=_ixp.reduce((a,e)=>a+e.total,0);subtotal+=xt;
+    expSection=`<div class="inv-sec"><div class="inv-sec-h">Expenses</div>${_ixp.map(e=>`<div class="inv-line"><span class="inv-ln">${esc(e.desc)}</span><span class="inv-lv">${_c2m2(e.total)}</span></div>`).join('')}<div class="inv-sub"><span class="inv-sub-l">Subtotal</span><span>${_c2m2(xt)}</span></div></div>`;}
   const gst=Math.round(subtotal*0.15);
   const total=subtotal+gst;
   j.invTotal=subtotal;
@@ -10881,11 +10911,11 @@ function renderInvoice(j){
       <div><div class="inv-ml">Issued</div><div class="inv-mv">${fmt(now)}</div></div>
       <div><div class="inv-ml">Due</div><div class="inv-mv">${fmt(due)} · 20 days</div></div>
       <div><div class="inv-ml">Client</div><div class="inv-mv">${esc(j.company)}</div></div>
-      <div><div class="inv-ml">Reference</div><div class="inv-mv inv-editable" contenteditable="true" id="inv-ref">${j.id} ${esc((j.company||'').split(' ')[0])} ${now.getFullYear()}</div></div>
+      <div><div class="inv-ml">Reference</div><div class="inv-mv inv-editable" contenteditable="true" id="inv-ref" data-ph="Add a reference"></div></div>
     </div>
     <div class="inv-job-title">${j.id} ${esc(j.name)}</div>
     ${_splitInvoicesHTML(j)}
-    ${phSections}
+    ${phSections}${expSection}
     <div class="inv-tot"><span class="inv-tot-l">Subtotal ex GST</span><span>${_c2m2(subtotal)}</span></div>
     <div class="inv-tot" style="border-top:none;padding-top:0;"><span class="inv-tot-l">GST 15%</span><span>${_c2m2(gst)}</span></div>
     <div class="inv-tot" style="font-size:16px;"><span>Total inc GST</span><span style="font-weight:500;">${_c2m2(total)}</span></div>`;
@@ -12809,7 +12839,7 @@ function _applyQtFilters(quotes,jobByStId,qtRealStatus){
     if(!f.value)return;
     const job=qt=>jobByStId[qt.jobId]||jobs.find(j=>j.id===String(qt.jobNumber));
     switch(f.type){
-      case 'status':    quotes=quotes.filter(qt=>qtRealStatus(qt)===f.value.toLowerCase());break;
+      case 'status':    quotes=quotes.filter(qt=>f.value.toLowerCase().split('|').includes(qtRealStatus(qt)));break;
       case 'company':   quotes=quotes.filter(qt=>(qt.company||'')===f.value);break;
       case 'job_number':quotes=quotes.filter(qt=>String(qt.jobNumber||job(qt)?.id||'')===String(f.value).trim());break; // exact match (L3)
       case 'job_name':  quotes=quotes.filter(qt=>(qt.jobName||'').toLowerCase().includes(f.value.toLowerCase()));break;
@@ -13219,6 +13249,7 @@ function renderInvoices(){
     ${_invTh('company','Company')}
     ${_invTh('num','Inv #')}
     ${_invTh('job','Job')}
+    <th class="inv-th ci-labels">Labels</th>
     ${_invTh('po','PO')}
     ${_invTh('sent','Sent date')}
     ${_invTh('due','Due date')}
@@ -13236,6 +13267,7 @@ function renderInvoices(){
       <td class="inv-td ci-company" style="color:var(--muted);font-size:12px;" title="${esc(i.company?.name||'')}">${esc(i.company?.name||'—')}</td>
       <td class="inv-td ci-num" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;">${esc(String(i.number||i.id))}${i._native?'<span class="st-tag" title="Raised in the platform">Platform</span>':''}</td>
       <td class="inv-td ci-job"><span style="font-size:11px;color:var(--muted);margin-right:4px;">${job?job.id:''}</span>${job?esc(job.name):'—'}</td>
+      <td class="inv-td ci-labels"><div class="job-labels-cell">${job?(job.labels||[]).slice(0,3).map(l=>{const c=labelColor(l);return`<span class="job-label-pip" style="background:${c}18;color:${c};border:1px solid ${c}44;">${esc(l)}</span>`;}).join(''):''}${job?`<button type="button" class="fb4-lbl-add" title="Add or remove labels" aria-label="Edit labels for job ${esc(job.id)}" onclick="fb4JobLabels('${esc(job.id)}',this,event)"><i class="ti ti-tag" aria-hidden="true"></i></button>`:''}</div></td>
       <td class="inv-td ci-po" style="font-size:12px;color:var(--muted);">${po||'—'}</td>
       <td class="inv-td ci-sent" style="font-size:12px;color:var(--muted);">${fmtDate(i.sentDate)}</td>
       <td class="inv-td ci-due" style="font-size:12px;color:${isOverdue?'var(--red)':'var(--muted)'};">${i.dueDate?fmtDate(i.dueDate):'—'}</td>
@@ -14630,6 +14662,7 @@ function _c2PlanLines(j){
     const o={desc:(multi&&ph.name?ph.name+' — ':'')+(it.name||'Item'),qty,unit};if(mins!=null)o.mins=mins;
     out.push(o);
   }));
+  _invPlanExpenses(j).forEach(e=>out.push({desc:'Expenses — '+e.desc,qty:1,unit:e.total}));
   return out;
 }
 
@@ -15090,7 +15123,7 @@ function openC2InvSource(jobId){
   document.getElementById('c2-src-modal')?.remove();
   const now=new Date();
   const qs=_c2JobQuotes(j);
-  _c2Src={jobId,type:qs.length?'quote':'time',quoteId:qs[0]?String(qs[0].id):null,
+  _c2Src={jobId,type:'plan',quoteId:qs[0]?String(qs[0].id):null,
     from:_localISO(new Date(now.getFullYear(),now.getMonth(),1)),to:_localISO(now)};
   const m=document.createElement('div');m.className='modal-bg on';m.id='c2-src-modal';
   m.innerHTML=`<div class="modal c2-modal-wide">
@@ -15161,7 +15194,9 @@ function _c2SetInvLines(j,lines,source){
 function c2ApplyInvSource(){
   const j=jobs.find(x=>x.id===_c2Src.jobId);if(!j)return;
   if(_c2Src.type==='plan'){
-    const go=()=>{_c2SetInvLines(j,null,null);document.getElementById('c2-src-modal')?.remove();_c2ReopenInvoice(j);toast('Invoice uses the job plan','success');};
+    const go=()=>{const fresh=!j.invStatus;if(fresh)j.invStatus='draft';_c2SetInvLines(j,null,null);document.getElementById('c2-src-modal')?.remove();
+      if(fresh)logActivity(j.id,MY_PERSON,'invoice_lines',`Draft invoice #${esc(j.invNum)} created from the job plan`);
+      _c2ReopenInvoice(j);toast(fresh?'Draft invoice created — it is listed under Jobs → Invoices':'Invoice uses the job plan','success');};
     if(Array.isArray(j.invLines)&&j.invLines.length){ccConfirm('Replace this invoice’s lines with the job plan?',go,'Replace');return;}
     go();return;
   }
@@ -15170,6 +15205,7 @@ function c2ApplyInvSource(){
   const src=_c2Src.type==='quote'?{type:'quote',quoteId:String(res.quote.id),label:String(res.quote.quoteNumber||res.quote.id)}:{type:'time',from:_c2Src.from||null,to:_c2Src.to||null};
   const t=_c2Totals(res.lines,null);
   const go=()=>{
+    if(!j.invStatus)j.invStatus='draft';
     _c2SetInvLines(j,res.lines.map(l=>({desc:l.desc,qty:l.qty,unit:l.unit,mins:l.mins})),src);
     document.getElementById('c2-src-modal')?.remove();
     logActivity(j.id,MY_PERSON,'invoice_lines',`Invoice #${esc(j.invNum)} built from ${esc(_c2InvSourceLabel(j).toLowerCase())} — ${_c2m2(t.ex)} ex GST`);
@@ -27538,7 +27574,7 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
       const ab=$('jobs-incl-arch');if(ab&&ab.checked!==window._fb2JobsArch)ab.checked=window._fb2JobsArch;
       renderPills();
       const cnt=$('jobs-count');const q=_jobSearch;
-      const archOn=window._fb2JobsArch||_jobsFilters.some(f=>f.type==='status'&&f.value==='Archived');
+      const archOn=window._fb2JobsArch||_jobsFilters.some(f=>f.type==='status'&&String(f.value).split('|').includes('Archived'));
       if(cnt&&q&&!archOn){
         const n=jobs.filter(j=>j.status==='archived'&&_fb2JobMatch(j,q)).length;
         if(n)cnt.insertAdjacentHTML('beforeend',` · <button type="button" class="fb2-arch-hint" onclick="_fb2SetJobsArch(true)">${n} archived match${n!==1?'es':''}, show</button>`);
@@ -29568,7 +29604,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   };
 
   // The feed
-  let _actFilter='all';
+  let _actFilter='updates';
   const KIND=a=>a._st||a.action==='time_log'?'time':a.action==='comment'||a.action==='attach'?'notes':'changes';
   const tStr=ts=>{if(!ts)return'';const d=new Date(ts);let h=d.getHours();const ap=h<12?'am':'pm';h=h%12||12;return`${h}:${String(d.getMinutes()).padStart(2,'0')}${ap}`;};
   const full=ts=>ts?new Date(ts).toLocaleString('en-NZ',{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
@@ -29596,13 +29632,13 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
         events.push({ts,personKey:stUser.key,detail:`Logged <strong>${formatHrs((lt.minutes||0)/60)||'0h'}</strong>${item}${value?` — $${value.toLocaleString()}`:''}${note?` — ${esc(note)}`:''}${billTag}`,_st:true,_noTime:true});
       });
     }
-    const counts={all:events.length,changes:0,notes:0,time:0};events.forEach(a=>counts[KIND(a)]++);
-    const shown=_actFilter==='all'?events:events.filter(a=>KIND(a)===_actFilter);
+    const counts={all:events.length,changes:0,notes:0,time:0};events.forEach(a=>counts[KIND(a)]++);counts.updates=counts.changes+counts.notes;
+    const shown=_actFilter==='all'?events:_actFilter==='updates'?events.filter(a=>KIND(a)!=='time'):events.filter(a=>KIND(a)===_actFilter);
     const composerHTML=canEdit('jobComments')?`<div class="act-add-row">
       <textarea id="act-comment-inp" rows="1" placeholder="Add a note for the team to reference later…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();addActivityComment('${esc(j.id)}');}"></textarea>
       <button class="d-action primary" onclick="addActivityComment('${esc(j.id)}')"><i class="ti ti-send" style="font-size:12px;"></i> Add</button>
     </div>`:'';
-    const filters=`<div class="jp-act-filters" role="group" aria-label="Show">${[['all','All'],['changes','Changes'],['notes','Notes'],['time','Time logged']].map(([k,l])=>`<button type="button" class="fb2-pill${_actFilter===k?' on':''}" aria-pressed="${_actFilter===k}" onclick="_jpActFilter('${k}')">${l} <span style="opacity:.6;">${counts[k]}</span></button>`).join('')}</div>`;
+    const filters=`<div class="jp-act-filters" role="group" aria-label="Show">${[['updates','Changes & notes'],['notes','Notes'],['time','Time logged'],['all','All']].map(([k,l])=>`<button type="button" class="fb2-pill${_actFilter===k?' on':''}" aria-pressed="${_actFilter===k}" onclick="_jpActFilter('${k}')">${l} <span style="opacity:.6;">${counts[k]}</span></button>`).join('')}</div>`;
     const head=`<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;">Activity (${events.length})</div>${composerHTML}${filters}`;
     if(!shown.length){el.innerHTML=`${head}<div style="font-size:13px;color:var(--muted);margin-top:12px;">${events.length?'Nothing of this kind yet.':'No activity yet on this job.'}</div>`;return;}
     shown.sort((a,b)=>b.ts-a.ts);
@@ -30289,7 +30325,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       if(!x||typeof x!=='object')return null;
       const type=str(x.type),def=defs.find(d=>d.type===type);if(!def||hide.includes(type))return null;
       let v=str(x.value);if(!v)return null;
-      if(def.input==='select'&&!(def.opts||[]).includes(v))return null;
+      if(def.input==='select'&&!v.split('|').every(p=>(def.opts||[]).includes(p)))return null;
       if(def.input==='date'&&!/^\d{4}-\d{2}-\d{2}$/.test(v))return null;
       if(def.input==='number'&&!isFinite(+v))return null;
       if(def.input==='lead'&&!(typeof people!=='undefined'&&people[v]))return null;
@@ -30627,7 +30663,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     const pop=getPop('sf-view-pop',btn,'View');pop.dataset.mode=mode;
     const g=_filterGroupBy(mode)||'none';
     pop.innerHTML=`<div class="fb3-qf-lbl">Group by</div>`+GROUPS[mode].map(k=>`<button type="button" class="fb3-qf-row${k===g?' on':''}" role="menuitemradio" aria-checked="${k===g}" onclick="_sfGroup('${mode}','${k}')"><span>${GLBL[k]}</span><i class="ti ti-check fb3-qf-tick" aria-hidden="true"></i></button>`).join('')
-      +(mode==='inv'?`<div class="fb3-qf-lbl">Show</div><label class="fb3-qf-row fb3-qf-sw"><span>Uninvoiced jobs</span><input type="checkbox" ${$('inv-show-tbi')?.checked?'checked':''} onchange="var c=document.getElementById('inv-show-tbi');if(c){c.checked=this.checked;renderInvoices();}"></label>`:'')
+      +(mode==='inv'?`<div class="fb3-qf-lbl">Show</div><label class="fb3-qf-row fb3-qf-sw"><span>Uninvoiced jobs</span><input type="checkbox" ${$('inv-show-tbi')?.checked?'checked':''} onchange="var c=document.getElementById('inv-show-tbi');if(c){c.checked=this.checked;renderInvoices();}"></label><label class="fb3-qf-row fb3-qf-sw"><span>Invoices on archived jobs</span><input type="checkbox" ${window._fb4InvArch?'checked':''} onchange="window._fb4InvArch=this.checked;renderInvoices();"></label>`:'')
       +`<div class="fb3-qf-foot"><button type="button" class="fb3-qf-save" onclick="_sfColumns('${mode}')"><i class="ti ti-columns" aria-hidden="true"></i> Choose columns…</button></div>`;
     placePop(pop,btn);
     if(focus)pop.querySelector('button,input')?.focus();
@@ -33498,5 +33534,250 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
 /* Jobs: the count reads as part of the subtitle, not a stray line under New job (Dec 2026) */
 :is(html,#jh#jh) .view-sub .jobs-count{margin:0!important;font-size:inherit!important;color:inherit!important;font-variant-numeric:tabular-nums;}
 </style>
+<style id="fb4-style">
+/* Feedback batch, Dec 2026: filter menus with several values, labels in lists, expense and invoice tidy-ups */
+.fb4-mv{display:inline-flex;align-items:center;gap:4px;max-width:230px;padding:0;border:none;background:none;font-family:var(--font);font-size:12px;color:var(--ink);cursor:pointer;}
+.fb4-mv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb4-mv i{font-size:11px;color:var(--muted);}
+.fb4-mv:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px;}
+.fb4-pop{position:fixed;z-index:1200;display:flex;flex-direction:column;background:var(--white);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-m,0 8px 24px rgba(0,0,0,.14));padding:8px;font-family:var(--font);}
+.fb4-pop-hd{font-size:11px;font-weight:600;color:var(--muted);padding:2px 6px 8px;}
+.fb4-pop-q{width:100%;box-sizing:border-box;height:32px;margin-bottom:6px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--white);font-family:var(--font);font-size:12px;color:var(--ink);outline:none;}
+.fb4-pop-q:focus{border-color:var(--ink);}
+.fb4-pop-list{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:2px;}
+.fb4-pop-row,.fb4-pop-item{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;border:none;border-radius:8px;background:none;font-family:var(--font);font-size:12px;color:var(--ink);text-align:left;cursor:pointer;}
+.fb4-pop-row:hover,.fb4-pop-item:hover,.fb4-pop-item:focus-visible{background:var(--off);outline:none;}
+.fb4-pop-row input{accent-color:var(--ink);margin:0;cursor:pointer;}
+.fb4-pop-row span:last-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb4-pop-dot{width:8px;height:8px;border-radius:50%;flex:none;}
+.fb4-pop-item i{font-size:14px;color:var(--muted);}
+.fb4-pop-none{padding:8px;font-size:12px;color:var(--muted);}
+.fb4-pop-ft{display:flex;justify-content:flex-end;padding-top:6px;margin-top:6px;border-top:1px solid var(--faint,var(--border));}
+.fb4-pop-clear{border:none;background:none;font-family:var(--font);font-size:12px;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;}
+.fb4-pop-clear:hover{color:var(--ink);background:var(--off);}
+/* Labels cell: a quiet tag button to add or remove labels without opening the job */
+.fb4-lbl-add{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;padding:0;border:1px dashed var(--border);border-radius:50%;background:none;color:var(--muted);cursor:pointer;opacity:0;transition:opacity .12s;}
+.fb4-lbl-add i{font-size:12px;}
+tr:hover .fb4-lbl-add,.fb4-lbl-add:focus-visible{opacity:1;}
+.fb4-lbl-add:hover{color:var(--ink);border-color:var(--ink);}
+@media (hover:none){.fb4-lbl-add{opacity:.7;}}
+#invoices-list .ci-labels .job-labels-cell{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;overflow:hidden;}
+#invoices-list .ci-labels .job-label-pip{margin:0;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#invoices-list .inv-table th.ci-labels{width:170px;}
+/* Expenses on the job plan */
+.fb4-exp-link{cursor:pointer;}
+.fb4-exp-link:hover{text-decoration:underline;text-underline-offset:3px;}
+.fb4-exp-link:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px;}
+.fb4-exp-open{margin-left:6px;padding:2px 4px;border:none;background:none;color:var(--muted);cursor:pointer;border-radius:6px;}
+.fb4-exp-open:hover{color:var(--ink);background:var(--off);}
+.fb4-exp-ref{margin-top:2px;font-size:11px;font-weight:400;color:var(--muted);}
+select.fb4-exp-st{appearance:none;-webkit-appearance:none;border:none;font-family:var(--font);cursor:pointer;text-align:center;text-align-last:center;padding-right:8px;}
+select.fb4-exp-st:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+/* Invoice: empty reference shows a prompt on screen only; deposits are a quiet link until one exists */
+#inv-ref:empty::before{content:attr(data-ph);color:var(--muted);}
+body.printing #inv-ref:empty::before,#print-area #inv-ref:empty::before{content:'';}
+.fb4-split{margin:0 0 16px;}
+.fb4-split-add{display:inline-flex;align-items:center;gap:6px;padding:4px 0;border:none;background:none;font-family:var(--font);font-size:12px;color:var(--muted);cursor:pointer;}
+.fb4-split-add:hover{color:var(--ink);}
+/* To Do: done cards show their job and note in full, with no fade over the last line */
+#view-todo .day-done .task-card.done-c{height:auto!important;min-height:52px;flex-shrink:0;}
+#view-todo .day-done .task-card.done-c::after{display:none!important;}
+#view-todo .day-done .task-card.done-c .tc-title{color:color-mix(in srgb,var(--ink) 62%,var(--muted))!important;}
+#view-todo .day-done .task-card.done-c .tc-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;}
+/* Boards: the fold arrow sits at the right of a folded card too, where it is on an open one */
+.r5-one>.r5-ib:first-child{order:8;margin-left:auto;}
+.r5-one>.r5-ib:first-child~.r5-ib,.r5-one>.r5-ib:first-child~.r5-mb{order:9;}
+</style>
+<script id="fb4-script">
+/* Feedback batch, Dec 2026 */
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const parts=v=>String(v==null?'':v).split('|').filter(Boolean);
+  const barId=m=>m==='qt'?'qt-fbar':m==='inv'?'inv-fbar':'jobs-fbar';
+  const setArr=(m,a)=>{if(m==='qt')_qtFilters=a;else if(m==='inv')_invFilters=a;else _jobsFilters=a;};
+  const blank=f=>!f||f.value===''||f.value==null;
+
+  // ── Popover shared by the filter menus and the label picker ──
+  let pop=null;
+  function outside(e){if(pop&&!pop.contains(e.target)&&!(e.target.closest&&e.target.closest('.fb4-mv,.fb4-lbl-add,.us-fadd,[onclick*="_addFilter"]')))closePop();}
+  function onKey(e){if(e.key==='Escape'&&pop){e.stopPropagation();closePop();}}
+  function closePop(){if(!pop)return;pop.remove();pop=null;document.removeEventListener('mousedown',outside,true);document.removeEventListener('keydown',onKey,true);}
+  function mkPop(anchor,html,w,kind){
+    closePop();
+    pop=document.createElement('div');pop.className='fb4-pop';pop.setAttribute('role','dialog');pop.dataset.kind=kind||'';pop.innerHTML=html;
+    pop.addEventListener('click',e=>e.stopPropagation());
+    document.body.appendChild(pop);
+    const r=anchor.getBoundingClientRect(),pw=w||240;
+    pop.style.width=pw+'px';
+    pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pw-8))+'px';
+    const below=window.innerHeight-r.bottom-16;
+    if(below>=220||below>=r.top){pop.style.top=(r.bottom+6)+'px';pop.style.maxHeight=Math.max(160,below)+'px';}
+    else{pop.style.bottom=(window.innerHeight-r.top+6)+'px';pop.style.maxHeight=Math.max(160,r.top-16)+'px';}
+    setTimeout(()=>{document.addEventListener('mousedown',outside,true);document.addEventListener('keydown',onKey,true);},0);
+    return pop;
+  }
+
+  // ── 1 · Invoices can be filtered by job label, job status and an exact due date ──
+  try{
+    if(!INV_FILTER_DEFS.some(d=>d.type==='label')){
+      INV_FILTER_DEFS.splice(1,0,{type:'label',label:'Job label',input:'jobs_label'},{type:'job_status',label:'Job status',input:'jobs_status'});
+      const i=INV_FILTER_DEFS.findIndex(d=>d.type==='due_after');
+      INV_FILTER_DEFS.splice(i<0?INV_FILTER_DEFS.length:i,0,{type:'due_on',label:'Due date',input:'date'});
+    }
+  }catch(e){}
+  const MINE=['status','label','job_status','due_on'];
+  const _aif=window._applyInvFilters;
+  if(typeof _aif==='function')window._applyInvFilters=_applyInvFilters=function(inv,jobByStId,getSt){
+    const all=_invFilters,mine=all.filter(f=>f.value&&MINE.includes(f.type));
+    try{_invFilters=all.filter(f=>!mine.includes(f));inv=_aif.call(this,inv,jobByStId,getSt);}finally{_invFilters=all;}
+    const job=i=>jobByStId[i.jobId]||jobs.find(j=>j.id===String(i.jobNumber));
+    mine.forEach(f=>{
+      const vs=parts(f.value);
+      if(f.type==='status'){const want=new Set();vs.forEach(v=>{if(v==='Unpaid')['sent','awaiting','overdue'].forEach(x=>want.add(x));else want.add(v.toLowerCase());});inv=inv.filter(i=>want.has(getSt(i)));}
+      else if(f.type==='label')inv=inv.filter(i=>{const l=(job(i)||{}).labels||[];return vs.some(v=>l.includes(v));});
+      else if(f.type==='job_status')inv=inv.filter(i=>{const j=job(i);return!!j&&vs.includes(jobStatusLabel(j));});
+      else if(f.type==='due_on')inv=inv.filter(i=>String(i.dueDate||'').slice(0,10)===f.value);
+    });
+    // Invoices on archived jobs stay out of the way unless asked for (View → Invoices on archived jobs)
+    const askArch=mine.some(f=>f.type==='job_status'&&parts(f.value).includes('Archived'));
+    if(!window._fb4InvArch&&!askArch)inv=inv.filter(i=>{const j=job(i);return!(j&&j.status==='archived');});
+    return inv;
+  };
+
+  // ── 2 · Status and label chips take several values (ticked in a menu) ──
+  const MULTI={jobs:['status','label'],inv:['status','label','job_status'],qt:['status']};
+  function optsFor(mode,f){
+    const def=_filterDefs(mode).find(d=>d.type===f.type)||{};
+    if(def.input==='select')return(def.opts||[]).slice();
+    if(def.input==='jobs_status')return[...new Set(jobs.map(j=>jobStatusLabel(j)).filter(Boolean))].sort();
+    if(def.input==='jobs_label')return globalLabels.map(l=>l.name);
+    return[];
+  }
+  function openMulti(mode,fid,anchor){
+    const f=_filterArr(mode).find(x=>x.id===fid);if(!f)return;
+    if(pop&&pop.dataset.kind==='mv-'+fid){closePop();return;}
+    const def=_filterDefs(mode).find(d=>d.type===f.type)||{};
+    const opts=optsFor(mode,f),sel=new Set(parts(f.value)),isLabel=def.input==='jobs_label';
+    const p=mkPop(anchor,`<div class="fb4-pop-hd">${E(def.label||'Filter')}</div>${opts.length>8?`<input class="fb4-pop-q" type="search" placeholder="Search…" aria-label="Search ${E((def.label||'options').toLowerCase())}">`:''}<div class="fb4-pop-list"></div><div class="fb4-pop-ft"><button type="button" class="fb4-pop-clear">Clear</button></div>`,240,'mv-'+fid);
+    const list=p.querySelector('.fb4-pop-list'),q=p.querySelector('.fb4-pop-q');
+    const draw=()=>{const qq=(q?q.value:'').toLowerCase();const shown=opts.filter(o=>!qq||o.toLowerCase().includes(qq));
+      list.innerHTML=shown.length?shown.map(o=>`<label class="fb4-pop-row"><input type="checkbox" value="${E(o)}"${sel.has(o)?' checked':''}>${isLabel?`<span class="fb4-pop-dot" style="background:${E(labelColor(o))}"></span>`:''}<span>${E(o)}</span></label>`).join(''):'<div class="fb4-pop-none">No matches</div>';};
+    draw();
+    list.addEventListener('change',e=>{const c=e.target;if(!c||c.type!=='checkbox')return;if(c.checked)sel.add(c.value);else sel.delete(c.value);_setFilter(mode,fid,'value',opts.filter(o=>sel.has(o)).join('|'));});
+    if(q)q.addEventListener('input',draw);
+    p.querySelector('.fb4-pop-clear').onclick=()=>{sel.clear();_setFilter(mode,fid,'value','');draw();};
+    (q||list.querySelector('input'))?.focus();
+  }
+  if(typeof _renderFilterBar==='function'){
+    const _rfb=_renderFilterBar;
+    window._renderFilterBar=_renderFilterBar=function(mode){
+      const r=_rfb.apply(this,arguments);
+      try{
+        const el=$(barId(mode));if(!el)return r;
+        const fs=_filterArr(mode);
+        el.querySelectorAll('.fchip').forEach((chip,i)=>{
+          const f=fs[i];if(!f||!(MULTI[mode]||[]).includes(f.type))return;
+          const ctl=chip.querySelectorAll('select,input')[1];if(!ctl)return;
+          const vs=parts(f.value);
+          const b=document.createElement('button');b.type='button';b.className='fb4-mv';b.setAttribute('aria-haspopup','dialog');
+          b.innerHTML=`<span>${vs.length?E(vs.length>2?vs.slice(0,2).join(', ')+' +'+(vs.length-2):vs.join(', ')):'Any'}</span><i class="ti ti-chevron-down" aria-hidden="true"></i>`;
+          b.title=vs.join(', ');
+          b.onclick=ev=>{ev.stopPropagation();openMulti(mode,f.id,b);};
+          ctl.replaceWith(b);
+        });
+      }catch(e){console.warn('fb4 filter bar',e);}
+      return r;
+    };
+  }
+
+  // ── 3 · "Filter" and "+" open the list of everything you can filter by ──
+  const ICON=d=>d.input==='date'?'ti-calendar':d.input==='number'?'ti-coin':d.input==='lead'?'ti-user':d.input==='jobs_label'?'ti-tag':/company/.test(d.input)?'ti-building':d.input==='text'?'ti-search':'ti-filter';
+  function addKind(mode,type){
+    const arr=_filterArr(mode).filter(f=>!blank(f));
+    const f={id:uid('f'),type,value:''};arr.push(f);setArr(mode,arr);
+    _saveFilterState(mode);_filterRender(mode);
+    requestAnimationFrame(()=>{
+      const chips=document.querySelectorAll('#'+barId(mode)+' .fchip');const c=chips[chips.length-1];if(!c)return;
+      const mv=c.querySelector('.fb4-mv');if(mv){openMulti(mode,f.id,mv);return;}
+      const v=c.querySelectorAll('select,input')[1];if(v){v.focus();try{if(v.showPicker&&(v.tagName==='SELECT'||v.type==='date'))v.showPicker();}catch(e){}}
+    });
+  }
+  if(typeof _addFilter==='function'){
+    window._addFilter=_addFilter=function(mode){
+      const ev=window.event;let anchor=ev&&ev.target&&ev.target.closest?ev.target.closest('button'):null;
+      if(!anchor||!document.body.contains(anchor))anchor=$(barId(mode));
+      if(!anchor||!anchor.getBoundingClientRect().width){addKind(mode,_filterDefs(mode)[0].type);return;}
+      if(pop&&pop.dataset.kind==='add-'+mode){closePop();return;}
+      const defs=_filterDefs(mode);
+      const p=mkPop(anchor,`<div class="fb4-pop-hd">Filter by</div><input class="fb4-pop-q" type="search" placeholder="Search filters…" aria-label="Search filters"><div class="fb4-pop-list" role="menu"></div>`,230,'add-'+mode);
+      const list=p.querySelector('.fb4-pop-list'),q=p.querySelector('.fb4-pop-q');
+      const draw=()=>{const qq=q.value.toLowerCase();const sh=defs.filter(d=>!qq||d.label.toLowerCase().includes(qq));
+        list.innerHTML=sh.length?sh.map(d=>`<button type="button" class="fb4-pop-item" role="menuitem" data-t="${E(d.type)}"><i class="ti ${ICON(d)}" aria-hidden="true"></i><span>${E(d.label)}</span></button>`).join(''):'<div class="fb4-pop-none">No filters match</div>';};
+      draw();
+      list.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;closePop();addKind(mode,t);});
+      q.addEventListener('input',draw);
+      p.addEventListener('keydown',e=>{
+        const items=[...list.querySelectorAll('[data-t]')],i=items.indexOf(document.activeElement);
+        if(e.key==='ArrowDown'){e.preventDefault();(items[i+1]||items[0])?.focus();}
+        else if(e.key==='ArrowUp'){e.preventDefault();if(i<=0)q.focus();else items[i-1].focus();}
+        else if(e.key==='Enter'&&document.activeElement===q&&items[0]){e.preventDefault();items[0].click();}
+      });
+      q.focus();
+    };
+  }
+
+  // ── 4 · Add or remove a job's labels from a list row ──
+  window.fb4JobLabels=function(jobId,anchor,ev){
+    if(ev){ev.stopPropagation();}
+    const j=jobs.find(x=>String(x.id)===String(jobId));if(!j||!anchor)return;
+    if(typeof can==='function'&&!can('editJobDetails')){toast('Changing labels needs the “Edit job details” permission','warn');return;}
+    if(pop&&pop.dataset.kind==='lbl-'+jobId){closePop();return;}
+    const sel=new Set(j.labels||[]);
+    const p=mkPop(anchor,`<div class="fb4-pop-hd">Labels on ${E(j.id)}</div>${globalLabels.length>8?'<input class="fb4-pop-q" type="search" placeholder="Search labels…" aria-label="Search labels">':''}<div class="fb4-pop-list"></div>`,230,'lbl-'+jobId);
+    const list=p.querySelector('.fb4-pop-list'),q=p.querySelector('.fb4-pop-q');
+    const draw=()=>{const qq=(q?q.value:'').toLowerCase();const sh=globalLabels.filter(l=>!qq||l.name.toLowerCase().includes(qq));
+      list.innerHTML=sh.length?sh.map(l=>`<label class="fb4-pop-row"><input type="checkbox" value="${E(l.name)}"${sel.has(l.name)?' checked':''}><span class="fb4-pop-dot" style="background:${E(l.color)}"></span><span>${E(l.name)}</span></label>`).join(''):`<div class="fb4-pop-none">${globalLabels.length?'No labels match':'No labels yet. Add them in Settings.'}</div>`;};
+    draw();
+    list.addEventListener('change',e=>{
+      const c=e.target;if(!c||c.type!=='checkbox')return;
+      if(c.checked)sel.add(c.value);else sel.delete(c.value);
+      const known=globalLabels.map(l=>l.name);
+      j.labels=[...(j.labels||[]).filter(n=>sel.has(n)),...known.filter(n=>sel.has(n)&&!(j.labels||[]).includes(n))];
+      _keepJobEdits(j,['labels']);
+      try{if(typeof activeJobId!=='undefined'&&activeJobId===j.id){activeLabels=[...j.labels];renderLabels();}}catch(err){}
+      try{if($('invoices-list')&&$('invoices-list').offsetParent)renderInvoices();else renderJobs();}catch(err){}
+    });
+    if(q)q.addEventListener('input',draw);
+    (q||list.querySelector('input'))?.focus();
+  };
+
+  // ── 5 · Expense status picked from a menu on the job plan ──
+  window.fb4SetExpStatus=function(id,val){
+    const j=jobs.find(x=>x.id===activeJobId);const e=j&&(j.expenses||[]).find(x=>x.id===id);
+    if(!e||!['draft','approved','invoiced'].includes(val))return;
+    e.status=val;
+    logActivity(j.id,MY_PERSON,'expense_edit',`Expense <strong>${E(e.desc||'Expense')}</strong> marked <strong>${val}</strong>`);
+    renderExpenses();
+  };
+
+  // ── 6 · A draft invoice shows the invoice: deposits are one quiet link, payments wait until it is sent ──
+  if(typeof _splitInvoicesHTML==='function'){
+    const _s=_splitInvoicesHTML;
+    window._splitInvoicesHTML=_splitInvoicesHTML=function(j){
+      if(j&&!(j.splitInvoices||[]).length)return`<div class="fb4-split no-print"><div id="split-inv-form-${E(j.id)}"></div><button type="button" class="fb4-split-add" onclick="showSplitInvoiceForm('${E(j.id)}')"><i class="ti ti-plus" aria-hidden="true"></i> Deposit or split invoice</button></div>`;
+      return _s.apply(this,arguments);
+    };
+  }
+  if(typeof _c2PaymentsHTML==='function'){
+    const _p=_c2PaymentsHTML;
+    window._c2PaymentsHTML=_c2PaymentsHTML=function(j){
+      let cns=0;try{cns=_fdCNs(j).length;}catch(e){}
+      if(j&&(!j.invStatus||j.invStatus==='draft')&&!(j.invPayments||[]).length&&!cns)return'<div id="c2-pay" hidden></div>';
+      return _p.apply(this,arguments);
+    };
+  }
+})();
+</script>
 </body>
 </html>
