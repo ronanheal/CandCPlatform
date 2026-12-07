@@ -2537,6 +2537,9 @@ body.dark .todo-view-toggle #focus-btn.on,body.dark .todo-view-toggle .tvt-btn.o
   <div class="ctx-r" onclick="ctxDo('note')"><i class="ti ti-note"></i> Edit item note</div>
   <div class="ctx-r" onclick="ctxDo('member')"><i class="ti ti-user-plus"></i> Add team member</div>
   <div class="ctx-r" onclick="ctxDo('dup')"><i class="ti ti-copy"></i> Duplicate item</div>
+  <div class="ctx-r" onclick="ctxDo('check')"><i class="ti ti-list-check"></i> Add checklist item</div>
+  <div class="ctx-r" onclick="ctxDo('sched')"><i class="ti ti-calendar-week"></i> View schedule</div>
+  <div class="ctx-r" onclick="ctxDo('nb')"><i class="ti ti-coin-off"></i> <span id="ctx-nb-l">Mark as non-billable</span></div>
   <div class="ctx-sep"></div>
   <div class="ctx-r danger" onclick="ctxDo('delete')"><i class="ti ti-trash"></i> Delete item</div>
 </div>
@@ -2840,7 +2843,7 @@ body.dark .todo-view-toggle #focus-btn.on,body.dark .todo-view-toggle .tvt-btn.o
         <option value="paid">Paid</option>
       </select>
       <button class="inv-act" onclick="printInvoice()"><i class="ti ti-printer" style="font-size:12px;"></i> Print / PDF</button>
-      <button class="inv-act" onclick="copyInvoiceToXero()">Copy to Xero</button>
+      <button class="inv-act fb6-xero-btn" onclick="copyInvoiceToXero()" title="Copies the lines as a CSV for Xero. A direct Xero connection is not set up yet"><svg class="fb6-xero" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#13B5EA"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>Copy to Xero</button>
       <button class="inv-x" onclick="closeInvoice()"><i class="ti ti-x"></i></button>
     </div>
     <div class="inv-body" id="inv-body"><!-- populated by renderInvoice() --></div>
@@ -8905,7 +8908,7 @@ function renderProgressTab(){
         <td style="text-align:center;"><span class="prog-status-dot ${r.done?'done':'sched'}" title="${r.done?'Logged (done)':'Scheduled (not done yet)'}"></span></td>
         <td style="text-align:right;white-space:nowrap;">${formatHrs(r.hours)||'0h'}</td>
         <td style="text-align:right;white-space:nowrap;">$${r.sell.toLocaleString()}</td>
-        <td style="width:30px;text-align:center;">${String(r.id).startsWith('st-')?`<i class="ti ti-dots-vertical prog-row-menu" style="opacity:.35;" onclick="toast('Move Streamtime time in Streamtime — changes here can\\'t be written back yet','info')" title="Reallocate in Streamtime"></i>`:`<i class="ti ti-dots-vertical prog-row-menu" onclick="openReallocate(event,'${r.person}','${r.wk}',${r.day},'${r.id}',${r.offset})" title="Reallocate this time"></i>`}</td>
+        <td style="width:30px;text-align:center;">${String(r.id).startsWith('st-')?`<i class="ti ti-dots-vertical prog-row-menu" style="opacity:.35;" onclick="toast('This time was logged in Streamtime, so edit it there. Rosella cannot write changes back to Streamtime yet','info',5000)" title="Logged in Streamtime: edit it there"></i>`:`<i class="ti ti-dots-vertical prog-row-menu" onclick="openReallocate(event,'${r.person}','${r.wk}',${r.day},'${r.id}',${r.offset})" title="Edit this time"></i>`}</td>
       </tr>`).join('');
     return`<tbody class="prog-group">
       <tr class="prog-group-hd" onclick="toggleProgGroup('${pKey}')">
@@ -8951,17 +8954,21 @@ function openReallocate(ev,person,wk,day,taskId,offset){
   modal.className='modal-bg on';modal.id='realloc-modal';
   const jobOpts=jobs.filter(x=>x.status==='inplay').map(x=>`<option value="${x.id}" ${x.id===(t.jobId||'')?'selected':''}>${x.id} ${x.name}</option>`).join('');
   modal.innerHTML=`<div class="modal" style="max-width:420px;">
-    <div class="modal-hd"><span class="modal-hd-title">Reallocate time</span><button class="modal-x" onclick="document.getElementById('realloc-modal').remove()"><i class="ti ti-x"></i></button></div>
+    <div class="modal-hd"><span class="modal-hd-title">Edit time</span><button class="modal-x" onclick="document.getElementById('realloc-modal').remove()"><i class="ti ti-x"></i></button></div>
     <div class="modal-bd" style="padding:16px 20px;">
-      <div style="font-size:13px;margin-bottom:14px;"><strong>${esc(t.title)}</strong> · ${formatHrs(t.hours)||'0h'} · ${people[person]?.name||person}</div>
-      <div class="tm-lbl">Move to job</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">${esc(people[person]?.name||person)}</div>
+      <div style="display:flex;gap:10px;margin-bottom:14px;">
+        <div style="flex:1;min-width:0;"><label class="tm-lbl" for="realloc-title">Description</label><input class="form-inp" id="realloc-title" style="width:100%;" value="${esc(t.title||'')}"></div>
+        <div style="width:110px;"><label class="tm-lbl" for="realloc-hours">Time</label><input class="form-inp" id="realloc-hours" style="width:100%;" value="${esc(formatHrs(t.hours)||'0h')}" placeholder="1h 30m"></div>
+      </div>
+      <div class="tm-lbl">Job</div>
       <select class="tm-field-sel" id="realloc-job" onchange="_reallocFillItems()">${jobOpts}</select>
-      <div class="tm-lbl" style="margin-top:14px;">Move to item</div>
+      <div class="tm-lbl" style="margin-top:14px;">Item</div>
       <select class="tm-field-sel" id="realloc-item"></select>
     </div>
     <div class="modal-ft" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--border);">
       <button class="d-action" onclick="document.getElementById('realloc-modal').remove()">Cancel</button>
-      <button class="d-action primary" onclick="applyReallocate()">Move time</button>
+      <button class="d-action primary" onclick="applyReallocate()">Save</button>
     </div>
   </div>`;
   modal.addEventListener('click',e=>{if(e.target===modal)modal.remove();});
@@ -8993,17 +9000,22 @@ function applyReallocate(){
   const newItemName=itemSel.selectedOptions[0]?.dataset?.name||'';
   const newJob=jobs.find(x=>x.id===newJobId);
   const oldJobId=t.jobId;
+  const _hIn=document.getElementById('realloc-hours'),_tIn=document.getElementById('realloc-title');
+  const _oldH=t.hours,_oldT=t.title,_oldI=t.itemId||null;
+  if(_hIn){const h=parseHrsInput(_hIn.value);if(!(h>0)){toast('Enter the time, like 1h 30m','warn');_hIn.focus();return;}t.hours=Math.round(h*60)/60;}
+  if(_tIn&&_tIn.value.trim())t.title=_tIn.value.trim();
   t.jobId=newJobId||null;
   t.job=newJob?`${newJob.id} ${newJob.name}`:'';
   t.itemId=newItemId;
   t.item=newItemName;
   saveData();
   if(oldJobId&&oldJobId!==newJobId)logActivity(oldJobId,MY_PERSON,'time_realloc',`Moved <strong>${esc(t.title)}</strong> (${formatHrs(t.hours)||'0h'}) to <strong>${newJob?esc(newJob.name):'no job'}</strong>`);
-  if(newJobId)logActivity(newJobId,MY_PERSON,'time_realloc',`<strong>${esc(t.title)}</strong> (${formatHrs(t.hours)||'0h'}) moved onto this job${newItemName?` — ${esc(newItemName)}`:''}`);
+  if(newJobId&&(oldJobId!==newJobId||_oldI!==newItemId))logActivity(newJobId,MY_PERSON,'time_realloc',`<strong>${esc(t.title)}</strong> (${formatHrs(t.hours)||'0h'}) moved onto this job${newItemName?` — ${esc(newItemName)}`:''}`);
+  if(newJobId&&oldJobId===newJobId&&(_oldH!==t.hours||_oldT!==t.title))logActivity(newJobId,MY_PERSON,'time_edit',`Edited time <strong>${esc(t.title)}</strong>: ${formatHrs(_oldH)||'0h'} to ${formatHrs(t.hours)||'0h'}`);
   document.getElementById('realloc-modal')?.remove();
   renderProgressTab();
   _refreshJobStats();
-  toast('Time reallocated','success');
+  toast('Time updated','success');
 }
 // Quote display options stored per-job
 function _getQuoteOpts(jobId){
@@ -10105,6 +10117,7 @@ function ctxDo(a){
   document.getElementById('ctx').classList.remove('on');if(!ctxTarget)return;
   const ph=phases.find(p=>p.id===ctxTarget.phId);
   const item=ph?.items.find(i=>i.id===ctxTarget.itemId);
+  if(a==='nb'||a==='sched'||a==='check'){if(item&&typeof window.fb6ItemDo==='function')window.fb6ItemDo(a,ph,item);return;}
   if(a==='delete'){ph.items=ph.items.filter(i=>i.id!==ctxTarget.itemId);if(item)logActivity(activeJobId,MY_PERSON,'item_delete',`Deleted <strong>${esc(item.name)}</strong> from <strong>${esc(ph.name)}</strong>`);renderPhases();}
   else if(a==='dup'){
     if(item&&ph){const c={id:uid('i'),name:item.name,hours:item.hours,rate:item.rate,used:'$0',total:item.total,status:'open',_local:true};if(item.note)c.note=item.note;
@@ -10894,9 +10907,11 @@ function renderInvoice(j){
   // Build phase sections from phases array
   let subtotal=0;
   const phSections=phases.map(ph=>{
-    const phTotal=ph.items.reduce((s,i)=>s+_num(i.total),0);
+    const _bill=ph.items.filter(i=>!(window.fb6IsNB&&window.fb6IsNB(j,i)));
+    if(!_bill.length&&ph.items.length)return'';
+    const phTotal=_bill.reduce((s,i)=>s+_num(i.total),0);
     subtotal+=phTotal;
-    const lines=ph.items.map(i=>`<div class="inv-line"><span class="inv-ln">${esc(i.name)}</span><span class="inv-lv">${_c2m2(_num(i.total))}</span></div>`).join('');
+    const lines=_bill.map(i=>`<div class="inv-line"><span class="inv-ln">${esc(i.name)}</span><span class="inv-lv">${_c2m2(_num(i.total))}</span></div>`).join('');
     return`<div class="inv-sec"><div class="inv-sec-h">${esc(ph.name)}</div>${lines}<div class="inv-sub"><span class="inv-sub-l">Subtotal</span><span>${_c2m2(phTotal)}</span></div></div>`;
   }).join('');
   const _ixp=_invPlanExpenses(j);let expSection='';
@@ -13284,7 +13299,7 @@ function renderInvoices(){
       <td class="inv-td ci-sent" style="font-size:12px;color:var(--muted);">${fmtDate(i.sentDate)}</td>
       <td class="inv-td ci-due" style="font-size:12px;color:${isOverdue?'var(--red)':'var(--muted)'};">${i.dueDate?fmtDate(i.dueDate):'—'}</td>
       <td class="inv-td ci-paid" style="font-size:12px;color:${i.paidDate?'var(--ok-ink)':'var(--muted)'};">${i.paidDate?fmtDate(i.paidDate):'—'}</td>
-      <td class="inv-td ci-status">${_invStatusPill(i)}</td>
+      <td class="inv-td ci-status">${_invStatusPill(i)}${i._native&&window.fb6Xero?window.fb6Xero(i.invoiceStatus?.name):''}</td>
       <td class="inv-td" style="text-align:right;font-family:var(--display);font-size:14px;font-variant-numeric:tabular-nums;">${amt!=null?'$'+amt.toLocaleString():'—'}</td>
     </tr>`;
   };
@@ -14665,6 +14680,7 @@ function _c2PlanLines(j){
   const out=[];const phs=_c2JobPhases(j);
   const multi=phs.filter(p=>(p.items||[]).length).length>1;
   phs.forEach(ph=>(ph.items||[]).forEach(it=>{
+    if(window.fb6IsNB&&window.fb6IsNB(j,it))return; // non-billable items never reach an invoice
     const h=_c2hrs(it.hours),rate=_c2num(it.rate),tot=_c2num(it.total);
     let qty,unit,mins=null;
     // Hour lines carry exact minutes, like time lines: 8h 40m × $150 is $1,300, not 8.6667 × $150 = $1,300.01.
@@ -15111,6 +15127,7 @@ function _c2TimeLines(j,from,to){
     if(lt.job?.isBillable===false){skippedNonBill+=mins;return;}
     entries++;
     const it=(lt.jobItemUser?.jobItemId!=null&&byStId[String(lt.jobItemUser.jobItemId)])||byName[(lt.itemName||'').trim().toLowerCase()]||null;
+    if(it&&window.fb6IsNB&&window.fb6IsNB(j,it)){entries--;skippedNonBill+=mins;return;}
     const key=it?('it:'+(it.id||it.name)):('nm:'+(lt.itemName||'').trim().toLowerCase());
     const g=groups[key]||(groups[key]={desc:it?.name||lt.itemName||'Time (no item)',item:it,mins:0,stSell:0,stMins:0});
     g.mins+=mins;
@@ -15408,12 +15425,13 @@ function _c2DecorateSchedule(){
 // The item's own rate is kept in _c2Base so switching card / no card restores it.
 // Streamtime items keep their Streamtime rates — their data is never rewritten.
 const C2_RC_KEY='cc_rate_cards';
+const FB6_CURS=['NZD','AUD','USD','GBP','EUR','CAD','SGD'];
 function _c2Cards(){const l=_ccLoad(C2_RC_KEY,[]);return Array.isArray(l)?l:[];}
 function _c2Card(id){return id?_c2Cards().find(c=>c.id===id)||null:null;}
 function _c2CardMeta(c){
   const n=Object.keys(c.rates||{}).filter(k=>_c2num(c.rates[k])>0).length;
   const m=_c2num(c.multiplier)||100;
-  return`${m!==100?`${m}% of item rates`:'Item rates'}${n?` · ${n} item rate${n!==1?'s':''} set`:''}`;
+  return`${c.currency&&c.currency!=='NZD'?c.currency+' · ':''}${m!==100?`${m}% of item rates`:'Item rates'}${n?` · ${n} item rate${n!==1?'s':''} set`:''}`;
 }
 function _c2CardRate(card,it){
   const base=_c2num(it._c2Base!==undefined?it._c2Base:it.rate);
@@ -15473,8 +15491,9 @@ function openC2RateCard(id){
       <div class="field-row">
         <div class="field" style="flex:2;"><label>Name</label><input id="c2-rc-name" class="form-inp" style="width:100%;" value="${esc(c.name)}" placeholder="e.g. Not-for-profit"></div>
         <div class="field" style="flex:1;"><label>Multiplier %</label><input id="c2-rc-mult" class="form-inp" type="number" min="1" step="any" style="width:100%;" value="${esc(_c2num(c.multiplier)||100)}"></div>
+        <div class="field" style="flex:1;"><label for="c2-rc-cur">Currency</label><select id="c2-rc-cur" class="cc-select" style="width:100%;">${FB6_CURS.map(k=>`<option${(c.currency||'NZD')===k?' selected':''}>${k}</option>`).join('')}</select></div>
       </div>
-      <div class="c2-hint" style="margin-bottom:8px;">Set a rate for an item type to override it, or leave it blank to use the item’s own rate × the multiplier (e.g. 90% = 10% off).</div>
+      <div class="c2-hint" style="margin-bottom:8px;">Set a rate for an item type to override it, or leave it blank to use the item’s own rate × the multiplier (e.g. 90% = 10% off). Rates are in the card’s currency; nothing is converted.</div>
       <table class="c2-rc-table">${types.map((t,i)=>`<tr><td>${esc(t)}</td><td><input class="form-inp c2-rc-rate" data-type="${esc(t)}" type="number" min="0" step="1" placeholder="$/h" value="${_c2num((c.rates||{})[t])>0?esc(_c2num(c.rates[t])):''}"></td></tr>`).join('')}</table>
     </div>
     <div class="modal-ft"><button class="modal-cancel" onclick="document.getElementById('c2-rc-modal').remove()">Cancel</button><button class="modal-save" onclick="saveC2RateCard(${id?`'${esc(id)}'`:'null'})">Save rate card</button></div>
@@ -15492,8 +15511,9 @@ function saveC2RateCard(id){
   document.querySelectorAll('#c2-rc-modal .c2-rc-rate').forEach(inp=>{const v=_c2num(inp.value);if(v>0)rates[inp.dataset.type]=Math.round(v);});
   const list=_c2Cards();
   if(list.some(c=>c.id!==id&&c.name.toLowerCase()===name.toLowerCase())){toast('A rate card with that name already exists','warn');return;}
-  if(id){const c=list.find(x=>x.id===id);if(!c)return;Object.assign(c,{name,multiplier:mult,rates});}
-  else list.push({id:uid('rc'),name,multiplier:mult,rates});
+  const currency=document.getElementById('c2-rc-cur')?.value||'NZD';
+  if(id){const c=list.find(x=>x.id===id);if(!c)return;Object.assign(c,{name,multiplier:mult,rates,currency});}
+  else list.push({id:uid('rc'),name,multiplier:mult,rates,currency});
   if(!_c2SaveCards(list))return;
   document.getElementById('c2-rc-modal')?.remove();
   let n=0;
@@ -17357,7 +17377,8 @@ FE.wipRows=function(){
   const natInv={};
   try{(typeof _nativeInvoiceRows==='function'?_nativeInvoiceRows({}):[]).forEach(r=>{
     const st=r.invoiceStatus?.name;if(st==='Draft'||st==='Voided')return;
-    natInv[r._jobId]=(natInv[r._jobId]||0)+(+r.totalAmountExTax||0);
+    const _jk=String(r._jobId).split('~')[0];
+    natInv[_jk]=(natInv[_jk]||0)+(+r.totalAmountExTax||0);
   });}catch(e){console.warn('WIP: native invoices unavailable',e);}
   const w=FE.wip;
   return (jobs||[]).filter(j=>j.status==='inplay'&&(w.nb||j.billable!==false)&&(w.client==='all'||j.company===w.client)).map(j=>{
@@ -18133,12 +18154,12 @@ function _fdWithInvoices(extra,fn,self,args){
   // (Separate documents from any Streamtime invoice on the same job — added, never replaced.)
   const repRows=()=>{
     const out=[];
-    jobs.forEach(j=>{
+    (typeof window.fb6InvViews==='function'?window.fb6InvViews():jobs).forEach(j=>{
       if(!j.invNum)return;const st=j.invStatus||'draft';if(st!=='sent'&&st!=='paid')return;
       let t;try{t=_c2InvTotals(j);}catch(e){return;}
       const ex=_c2r(t.ex-_fdCreditedEx(j)),inc=_c2r(t.inc-_fdCredited(j));if(!(ex>0))return;
       const d=j.invIssueDate||j.invPaidDate||'';if(!d)return;
-      out.push({id:'nat-'+j.id,_native:true,number:j.invNum,jobId:j._stId||('nat-job-'+j.id),jobNumber:j.id,company:{name:j.company||''},
+      out.push({id:'nat-'+j.id+(j._fb6View?'~'+j.invNum:''),_native:true,number:j.invNum,jobId:j._stId||('nat-job-'+j.id),jobNumber:j.id,company:{name:j.company||''},
         invoiceDate:d,sentDate:d,dueDate:j.invDueDate||'',paidDate:st==='paid'?(j.invPaidDate||''):'',
         invoiceStatus:{name:st==='paid'?'Paid':'Awaiting Payment'},totalAmountExTax:ex,totalAmountIncTax:inc,amountPaidIncTax:_c2Paid(j)});
     });
@@ -32841,6 +32862,7 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
     }else if(it._subTotal){
       ck=sec('Checklist',`<div class="jb3-dt"><b>${it._subDone||0} of ${it._subTotal}</b> ticked off in Streamtime</div>${bar1(pctOf(it._subDone||0,it._subTotal),'var(--ok)')}<div class="jb3-d-empty" style="margin-top:4px;">The checklist lines themselves aren’t synced from Streamtime yet.</div>`);
     }else ck=sec('Checklist','<div class="jb3-d-empty">No checklist</div>');
+    try{if(typeof window.fb6Ck==='function')ck=window.fb6Ck(j,it,ck);}catch(e){}
     // Team
     const team=teamOf(j,it);
     const stJob=it._stId!=null&&(j.status!=='inplay');
@@ -32877,7 +32899,8 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
       const after=nm.querySelector(':scope > span');
       let hint='';
       if(it.description&&/\S/.test(_stHtmlText(it.description)))hint+=`<i class="ti ti-align-left jb3-hint" title="Has notes" aria-label="Has notes"></i>`;
-      const ckT=Array.isArray(it.checklist)?it.checklist.length:(it._subTotal||0),ckD=Array.isArray(it.checklist)?it.checklist.filter(c=>c.done).length:(it._subDone||0);
+      let ckT=Array.isArray(it.checklist)?it.checklist.length:(it._subTotal||0),ckD=Array.isArray(it.checklist)?it.checklist.filter(c=>c.done).length:(it._subDone||0);
+      try{const x=window.fb6CkCount&&window.fb6CkCount(it);if(x){ckT+=x.t;ckD+=x.d;}}catch(e){}
       if(ckT)hint+=`<span class="jb3-ckp${ckD>=ckT?' done':''}" title="Checklist: ${ckD} of ${ckT} done"><i class="ti ti-list-check" aria-hidden="true"></i>${ckD}/${ckT}</span>`;
       if(hint&&after)after.insertAdjacentHTML('afterend',hint);
       if(open)openRow(tr,it);
@@ -33850,15 +33873,15 @@ tr.fb5-off td:not(:first-child){text-decoration:line-through;}
       if(!((j._stId&&i.jobId===j._stId)||String(i.jobNumber||'')===String(j.id)))return;
       rows.push({i,native:false});
     });
-    try{_nativeInvoiceRows({}).forEach(i=>{if(i._jobId===j.id)rows.push({i,native:true});});}catch(e){}
+    try{_nativeInvoiceRows({}).forEach(i=>{if(!i._cn&&String(i._jobId).split('~')[0]===j.id)rows.push({i,native:true});});}catch(e){}
     rows.sort((a,b)=>String(b.i.sentDate||b.i._issue||'').localeCompare(String(a.i.sentDate||a.i._issue||'')));
     let issued=0,paid=0;
     rows.forEach(({i})=>{const s=status(i);if(s!=='draft'&&s!=='voided')issued+=(+i.totalAmountExTax||0);if(s==='paid')paid+=(+i.totalAmountExTax||0);});
-    const canMake=j.status!=='archived'&&(typeof can!=='function'||can('editJobs'))&&!rows.some(r=>r.native);
+    const canMake=j.status!=='archived'&&(typeof can!=='function'||can('editJobs'));
     const body=rows.length?`<table class="fb5-inv-t"><thead><tr><th>Invoice</th><th>Status</th><th>Issued</th><th>Due</th><th>Paid</th><th class="r">Ex GST</th><th class="r">Inc GST</th></tr></thead><tbody>${rows.map(({i,native})=>{
       const s=status(i),p=PILL[s]||PILL.draft;
-      const open=native?'openInvoice()':`openInvoiceDocPreview('${E(i.id)}')`;
-      return`<tr tabindex="0" onclick="${open}" onkeydown="if(event.key==='Enter')this.click()"><td>${E(String(i.number||i.id))}${native?'<span class="st-tag" title="Raised in the platform">Platform</span>':''}</td><td><span class="inv-pill ${p[0]}">${p[1]}</span></td><td class="m">${fd(i.sentDate||(native?i._issue:''))}</td><td class="m">${fd(i.dueDate)}</td><td class="m">${fd(i.paidDate)}</td><td class="r">${i.totalAmountExTax!=null?$2(i.totalAmountExTax):'—'}</td><td class="r">${i.totalAmountIncTax!=null?$2(i.totalAmountIncTax):'—'}</td></tr>`;}).join('')}</tbody></table>`
+      const open=native?`openInvoiceForJob('${E(i._jobId)}')`:`openInvoiceDocPreview('${E(i.id)}')`;
+      return`<tr tabindex="0" onclick="${open}" onkeydown="if(event.key==='Enter')this.click()"><td>${E(String(i.number||i.id))}${native?'<span class="st-tag" title="Raised in the platform">Platform</span>':''}</td><td><span class="inv-pill ${p[0]}">${p[1]}</span>${native&&window.fb6Xero?window.fb6Xero(s):''}</td><td class="m">${fd(i.sentDate||(native?i._issue:''))}</td><td class="m">${fd(i.dueDate)}</td><td class="m">${fd(i.paidDate)}</td><td class="r">${i.totalAmountExTax!=null?$2(i.totalAmountExTax):'—'}</td><td class="r">${i.totalAmountIncTax!=null?$2(i.totalAmountIncTax):'—'}</td></tr>`;}).join('')}</tbody></table>`
       :`<div class="fb5-inv-none">No invoices on this job yet</div>`;
     el.innerHTML=`<div class="fb5-inv-hd"><div><div class="fb5-inv-ttl">Invoices</div><div class="fb5-inv-sub">${rows.length?`${rows.length} invoice${rows.length!==1?'s':''} · ${$2(issued)} issued ex GST · ${$2(paid)} paid`:'Draft, issued and paid invoices for this job'}</div></div>${canMake?`<button type="button" class="d-action primary" onclick="fb5NewInvoice()"><i class="ti ti-plus" aria-hidden="true" style="font-size:12px;"></i> New invoice</button>`:''}</div>
       <div class="fb5-inv-card">${body}</div>
@@ -33887,6 +33910,254 @@ tr.fb5-off td:not(:first-child){text-decoration:line-through;}
     if(tab==='invoices'&&!money())return _sdt.call(this,document.querySelector('.d-tab'),'plan');
     return _sdt.apply(this,arguments);
   };
+})();
+</script>
+<style id="fb6-style">
+/* Dec 2026: several invoices per job, Xero mark, item menu extras, rate-card currency */
+.fb6-xero{width:14px;height:14px;flex:none;vertical-align:-2px;}
+.fb6-xero-btn{display:inline-flex;align-items:center;gap:6px;}
+.fb6-xero-off{display:inline-flex;margin-left:6px;vertical-align:-2px;filter:grayscale(1);opacity:.45;cursor:help;}
+.fb6-nb{display:inline-block;margin-left:8px;padding:1px 6px;border:1px solid var(--border);border-radius:4px;font-size:10.5px;line-height:16px;color:var(--muted);white-space:nowrap;vertical-align:1px;}
+.fb6-sched-on td{background:color-mix(in srgb,var(--ink) 5%,transparent);}
+tr.fb6-nb-row td.i-name>span:first-of-type{color:var(--muted);}
+.fb6-ck{list-style:none;margin:0;padding:0;}
+.fb6-ck li{display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:12.5px;line-height:1.45;}
+.fb6-ck li.done>span{color:var(--muted);text-decoration:line-through;}
+.fb6-ck li>i{font-size:15px;color:var(--muted);margin-top:1px;}
+.fb6-ck-b{all:unset;cursor:pointer;display:inline-flex;font-size:15px;color:var(--muted);margin-top:1px;border-radius:4px;}
+.fb6-ck-b:hover{color:var(--ink);}
+.fb6-ck-b:focus-visible,.fb6-ck-x:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.fb6-ck li.done .fb6-ck-b{color:var(--ok);}
+.fb6-ck-x{all:unset;cursor:pointer;margin-left:auto;font-size:13px;color:var(--muted);opacity:0;border-radius:4px;}
+.fb6-ck li:hover .fb6-ck-x,.fb6-ck-x:focus-visible{opacity:1;}
+.fb6-ck-add{display:flex;gap:6px;margin-top:6px;}
+.fb6-ck-add input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface,#fff);font:inherit;font-size:12.5px;color:var(--ink);}
+.fb6-ck-st{font-size:11px;color:var(--muted);margin-top:4px;}
+.fb6-cur{margin:10px 0 0;font-size:11.5px;color:var(--muted);}
+.fb6-sched-on{outline:2px solid var(--ink)!important;outline-offset:1px;}
+</style>
+<script id="fb6-script">
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const canEdit=()=>typeof can!=='function'||can('editJobs');
+
+  // ───────── Several invoices per job ─────────
+  // The job's inv* fields are the invoice that is open; the job's other invoices wait in
+  // j.invOthers as snapshots and swap in when picked. Saved with the job's other edits.
+  const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices'];
+  const others=j=>Array.isArray(j&&j.invOthers)?j.invOthers:[];
+  const snapOf=j=>{const o={};IK.forEach(k=>{o[k]=j[k]==null?null:JSON.parse(JSON.stringify(j[k]));});return o;};
+  const isReal=j=>!!j.invNum&&(!!j.invStatus||(Array.isArray(j.invLines)&&j.invLines.length>0)||(Array.isArray(j.invPayments)&&j.invPayments.length>0));
+  const view=(j,s)=>({...j,...s,splitInvoices:s.splitInvoices||[],_fb6View:true});
+  const put=(j,s)=>{IK.forEach(k=>{j[k]=s&&s[k]!=null?s[k]:null;});if(!j.splitInvoices)j.splitInvoices=[];};
+  const keep=j=>_keepJobEdits(j,[...IK,'invOthers']);
+  function select(j,num){
+    if(String(j.invNum)===String(num))return true;
+    const list=others(j).slice(),i=list.findIndex(s=>String(s.invNum)===String(num));
+    if(i<0)return false;
+    const s=list.splice(i,1)[0];
+    if(isReal(j))list.push(snapOf(j));
+    j.invOthers=list;put(j,s);keep(j);
+    return true;
+  }
+  window.fb6InvViews=function(){const out=[];(jobs||[]).forEach(j=>{out.push(j);others(j).forEach(s=>out.push(view(j,s)));});return out;};
+
+  if(typeof _nextInvNum==='function'){
+    const _nx=_nextInvNum;
+    window._nextInvNum=_nextInvNum=function(){
+      let n=_nx.apply(this,arguments),m=0;
+      (jobs||[]).forEach(j=>others(j).forEach(s=>{const v=parseInt(s.invNum);if(v)m=Math.max(m,v+1);}));
+      if(m>n){n=m;try{localStorage.setItem('cc_inv_counter',String(n+1));}catch(e){}}
+      return n;
+    };
+  }
+  let CUR=null; // the invoice view being listed, so helpers that look the job up get that invoice
+  if(typeof _fdJob==='function'){
+    const _fj=_fdJob;
+    window._fdJob=_fdJob=function(id){
+      const s=String(id);
+      if(CUR&&s===CUR.id)return CUR;
+      if(s.includes('~')){const k=s.indexOf('~'),j=_fj(s.slice(0,k)),sn=j&&others(j).find(x=>String(x.invNum)===s.slice(k+1));return j?(sn?view(j,sn):j):null;}
+      return _fj.apply(this,arguments);
+    };
+  }
+  if(typeof _nativeInvoiceRows==='function'){
+    const _nr=_nativeInvoiceRows;
+    window._nativeInvoiceRows=_nativeInvoiceRows=function(jobByStId){
+      const map=jobByStId||{},extra=[],all=jobs;
+      try{
+        all.forEach(j=>others(j).forEach(s=>{
+          const v=view(j,s);CUR=v;jobs=[v];
+          let rows=[];try{rows=_nr.call(this,{});}catch(e){}
+          rows.forEach(r=>{if(!r._cn){r.id='nat-'+j.id+'~'+s.invNum;}extra.push(r);});
+        }));
+      }finally{jobs=all;CUR=null;}
+      const rows=_nr.call(this,map);
+      extra.forEach(r=>{if(String(r.jobId).startsWith('nat-job-')){const j=all.find(x=>x.id===r.jobNumber);if(j)map[r.jobId]=j;}});
+      const out=rows.concat(extra);
+      // every platform row names its own invoice, so a click opens that one
+      out.forEach(r=>{if(r._native&&!r._cn&&!String(r._jobId).includes('~'))r._jobId=r._jobId+'~'+r.number;});
+      return out;
+    };
+  }
+  if(typeof openInvoiceForJob==='function'){
+    const _oij=openInvoiceForJob;
+    window.openInvoiceForJob=openInvoiceForJob=function(id){
+      let s=String(id||'');
+      if(s.startsWith('cn:')){
+        const p=s.split(':'),j=jobs.find(x=>x.id===p[1]);
+        if(j&&!(j.creditNotes||[]).some(c=>String(c.id)===p[2])){const sn=others(j).find(o=>(o.creditNotes||[]).some(c=>String(c.id)===p[2]));if(sn)select(j,sn.invNum);}
+        return _oij.call(this,id);
+      }
+      if(s.includes('~')){const k=s.indexOf('~'),j=jobs.find(x=>x.id===s.slice(0,k));if(j)select(j,s.slice(k+1));s=s.slice(0,k);}
+      return _oij.call(this,s);
+    };
+  }
+  // New invoice on a job: park the one that is open, start a blank one, pick what goes on it
+  window.fb5NewInvoice=function(){
+    const j=jobs.find(x=>x.id===activeJobId);if(!j)return;
+    const had=isReal(j);
+    if(had){j.invOthers=[...others(j),snapOf(j)];put(j,null);keep(j);}
+    openInvoice();
+    try{
+      openC2InvSource(j.id);
+      // lines already on an earlier invoice start unticked
+      const used=new Set();
+      others(j).forEach(s=>{if(s.invStatus!=='voided')(s.invLines||[]).forEach(l=>used.add(String(l.desc||'').trim().toLowerCase()));});
+      if(used.size&&typeof _c2Src!=='undefined'&&typeof _c2PlanLines==='function'){
+        _c2Src.off=_c2Src.off||{};let n=0;
+        _c2PlanLines(j).forEach((l,i)=>{if(used.has(String(l.desc||'').trim().toLowerCase())){_c2Src.off[i]=true;n++;}});
+        if(n&&typeof _c2SrcRender==='function')_c2SrcRender();
+      }
+    }catch(e){console.warn('fb6 new invoice',e);}
+  };
+
+  // ───────── Xero mark ─────────
+  // Xero is not connected yet: the mark is grey on issued invoices so the place for it exists.
+  const XSVG='<svg class="fb6-xero" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#13B5EA"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  window.fb6Xero=function(status){
+    const s=String(status||'').toLowerCase();
+    if(!s||/draft|void|credit/.test(s))return'';
+    return`<span class="fb6-xero-off" title="Not in Xero: the Xero connection is not set up yet" aria-label="Not in Xero yet">${XSVG}</span>`;
+  };
+
+  // ───────── Item extras: non-billable, checklist, schedule ─────────
+  // Kept on the job (j.itemX) so they also hold for items that come from Streamtime.
+  const curJob=()=>(jobs||[]).find(x=>x.id===activeJobId)||null;
+  const ix=(j,it,make)=>{if(!j||!it)return null;if(!j.itemX){if(!make)return null;j.itemX={};}if(!j.itemX[it.id]&&make)j.itemX[it.id]={};return j.itemX[it.id]||null;};
+  const keepX=j=>_keepJobEdits(j,['itemX']);
+  window.fb6IsNB=(j,it)=>!!(ix(j,it)||{}).nb;
+  const ckOf=(j,it)=>{const x=ix(j,it);return x&&Array.isArray(x.ck)?x.ck:[];};
+  window.fb6CkCount=it=>{const l=ckOf(curJob(),it);return{t:l.length,d:l.filter(c=>c.done).length};};
+  const findItem=id=>{for(const ph of (phases||[]))for(const it of (ph.items||[]))if(String(it.id)===String(id))return it;return null;};
+  const redraw=()=>{try{renderPhases();}catch(e){}};
+
+  window.fb6Ck=function(j,it,stHtml){
+    const loc=ckOf(j,it),st=Array.isArray(it.checklist)?it.checklist:[];
+    const edit=canEdit()&&j.status!=='archived';
+    if(!loc.length&&!edit)return stHtml;
+    const id=E(it.id);
+    const li=c=>`<li class="${c.done?'done':''}">${edit?`<button type="button" class="fb6-ck-b" aria-pressed="${!!c.done}" aria-label="${c.done?'Untick':'Tick'} ${E(c.text)}" onclick="fb6CkToggle('${id}','${E(c.id)}')"><i class="ti ti-${c.done?'square-check':'square'}" aria-hidden="true"></i></button>`:`<i class="ti ti-${c.done?'square-check':'square'}" aria-hidden="true"></i>`}<span>${E(c.text)}</span>${edit?`<button type="button" class="fb6-ck-x" aria-label="Remove ${E(c.text)}" onclick="fb6CkDel('${id}','${E(c.id)}')"><i class="ti ti-x" aria-hidden="true"></i></button>`:''}</li>`;
+    const add=edit?`<div class="fb6-ck-add"><input id="fb6ck-in-${id}" placeholder="Add a checklist item" aria-label="Add a checklist item" onkeydown="if(event.key==='Enter'){event.preventDefault();fb6CkAdd('${id}',this);}"></div>`:'';
+    if(!st.length&&it._subTotal){ // Streamtime gives only a count here: keep it, list ours under it
+      return stHtml+`<div><div class="jb3-d-h">Added in Rosella${loc.length?` · ${loc.filter(c=>c.done).length}/${loc.length}`:''}</div><ul class="fb6-ck">${loc.map(li).join('')}</ul>${add}</div>`;
+    }
+    const tot=st.length+loc.length,dn=st.filter(c=>c.done).length+loc.filter(c=>c.done).length;
+    const stLi=st.map(c=>`<li class="${c.done?'done':''}"><i class="ti ti-${c.done?'square-check':'square'}" aria-hidden="true"></i><span>${E(c.text)}</span></li>`).join('');
+    return`<div><div class="jb3-d-h">Checklist${tot?` · ${dn}/${tot}`:''}</div>${tot?`<ul class="fb6-ck">${stLi}${loc.map(li).join('')}</ul>`:''}${st.length&&edit?'<div class="fb6-ck-st">Lines from Streamtime are ticked off in Streamtime</div>':''}${add||(!tot?'<div class="jb3-d-empty">No checklist</div>':'')}</div>`;
+  };
+  const ckChange=(itemId,fn,focus)=>{
+    const j=curJob(),it=findItem(itemId);if(!j||!it)return;
+    const x=ix(j,it,true);x.ck=Array.isArray(x.ck)?x.ck:[];
+    fn(x,it);keepX(j);redraw();
+    if(focus)setTimeout(()=>$('fb6ck-in-'+itemId)?.focus(),30);
+  };
+  window.fb6CkAdd=(itemId,inp)=>{const text=String(inp&&inp.value||'').trim();if(!text)return;
+    ckChange(itemId,(x,it)=>{x.ck.push({id:uid('ck'),text,done:false});try{logActivity(activeJobId,MY_PERSON,'item_edit',`Added checklist item <strong>${E(text)}</strong> to <strong>${E(it.name)}</strong>`);}catch(e){}},true);};
+  window.fb6CkToggle=(itemId,ckId)=>ckChange(itemId,x=>{const c=x.ck.find(c=>c.id===ckId);if(c)c.done=!c.done;});
+  window.fb6CkDel=(itemId,ckId)=>ckChange(itemId,x=>{x.ck=x.ck.filter(c=>c.id!==ckId);});
+
+  window.fb6ItemDo=function(a,ph,item){
+    const j=curJob();if(!j)return;
+    if(a==='nb'){
+      const x=ix(j,item,true);x.nb=!x.nb;keepX(j);
+      try{logActivity(j.id,MY_PERSON,'item_edit',`Marked <strong>${E(item.name)}</strong> as ${x.nb?'non-billable':'billable'}`);}catch(e){}
+      redraw();
+      toast(x.nb?'Non-billable: this item stays off invoices':'Billable again','success');
+    }else if(a==='check'){
+      if(!$('jb3d_'+item.id)&&typeof window._jb3ToggleItem==='function')window._jb3ToggleItem(item.id);
+      setTimeout(()=>{const i=$('fb6ck-in-'+item.id);if(i){i.scrollIntoView({block:'nearest'});i.focus();}},40);
+    }else if(a==='sched'){
+      // open the Schedule by job, on this week (or the week the item starts, if that is ahead)
+      const d=String(item.startDate||'').slice(0,10);
+      try{weekOffset=0;if(d&&d>_localISO()&&typeof _weekOffsetForDate==='function')weekOffset=_weekOffsetForDate(new Date(d+'T12:00:00'));}catch(e){}
+      window._fb6SchedJob=j.id;
+      navTo('schedule');
+      try{if(typeof c2SetSched==='function')c2SetSched('mode','jobs');}catch(e){}
+    }
+  };
+  // menu label follows the item's state
+  if(typeof showCtx==='function'){
+    const _sc=showCtx;
+    window.showCtx=showCtx=function(e,itemId){
+      const r=_sc.apply(this,arguments);
+      try{const l=$('ctx-nb-l');if(l)l.textContent=window.fb6IsNB(curJob(),findItem(itemId))?'Mark as billable':'Mark as non-billable';}catch(err){}
+      return r;
+    };
+  }
+  // tag non-billable items in the plan
+  function tagPlan(){
+    const j=curJob();if(!j||!j.itemX)return;
+    (phases||[]).forEach(ph=>(ph.items||[]).forEach(it=>{
+      if(!window.fb6IsNB(j,it))return;
+      const tr=$('item_'+it.id);if(!tr||tr.querySelector('.fb6-nb'))return;
+      tr.classList.add('fb6-nb-row');
+      const sp=tr.querySelector('td.i-name > span');
+      if(sp)sp.insertAdjacentHTML('afterend','<span class="fb6-nb" title="Left off invoices built from the job plan or from logged time">Non-billable</span>');
+    }));
+  }
+  ['renderPhases','renderItems'].forEach(fn=>{
+    if(typeof window[fn]!=='function')return;
+    const _f=window[fn];
+    const w=function(){const r=_f.apply(this,arguments);try{tagPlan();}catch(e){}return r;};
+    window[fn]=w;try{eval(fn+'=w');}catch(e){}
+  });
+  // Schedule opened from an item: outline that job's blocks once, then forget
+  if(typeof renderSchedule==='function'){
+    const _rs=renderSchedule;
+    window.renderSchedule=renderSchedule=function(){
+      const r=_rs.apply(this,arguments);
+      try{
+        const id=window._fb6SchedJob;if(!id)return r;
+        const j=jobs.find(x=>x.id===id);let first=null;
+        const el=[...document.querySelectorAll('#schedule-scroll .c2-sj')].find(e=>(e.getAttribute('onclick')||'').includes("'"+id+"'"));
+        if(el){first=el.closest('tr')||el;first.classList.add('fb6-sched-on');}
+        if(first)first.scrollIntoView({block:'center',inline:'nearest'});
+        else if(document.querySelector('#schedule-scroll .c2-sj')||(typeof _c2!=='undefined'&&_c2.mode==='jobs')){toast('Nothing is scheduled for this job in this week','info');}
+        else return r;
+        window._fb6SchedJob=null;
+      }catch(e){}
+      return r;
+    };
+  }
+
+  // ───────── Rate-card currency ─────────
+  window.fb6Cur=j=>{try{const c=j&&j.rateCard&&_c2Card(j.rateCard);return c&&c.currency||'NZD';}catch(e){return'NZD';}};
+  if(typeof renderInvoice==='function'){
+    const _ri=renderInvoice;
+    window.renderInvoice=renderInvoice=function(j){
+      const r=_ri.apply(this,arguments);
+      try{
+        const cur=window.fb6Cur(j),body=$('inv-body');
+        if(body&&cur!=='NZD'&&!body.querySelector('.fb6-cur')){
+          const g=body.querySelector('.inv-meta-grid');
+          if(g)g.insertAdjacentHTML('afterend',`<div class="fb6-cur">All amounts are in ${E(cur)}</div>`);
+        }
+      }catch(e){}
+      return r;
+    };
+  }
 })();
 </script>
 </body>
