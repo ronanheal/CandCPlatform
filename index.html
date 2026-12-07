@@ -2536,6 +2536,7 @@ body.dark .todo-view-toggle #focus-btn.on,body.dark .todo-view-toggle .tvt-btn.o
   <div class="ctx-r" onclick="ctxDo('todo')"><i class="ti ti-calendar-plus"></i> Add todo for item</div>
   <div class="ctx-r" onclick="ctxDo('note')"><i class="ti ti-note"></i> Edit item note</div>
   <div class="ctx-r" onclick="ctxDo('member')"><i class="ti ti-user-plus"></i> Add team member</div>
+  <div class="ctx-r" onclick="ctxDo('new')"><i class="ti ti-plus"></i> New item</div>
   <div class="ctx-r" onclick="ctxDo('dup')"><i class="ti ti-copy"></i> Duplicate item</div>
   <div class="ctx-r" onclick="ctxDo('check')"><i class="ti ti-list-check"></i> Add checklist item</div>
   <div class="ctx-r" onclick="ctxDo('sched')"><i class="ti ti-calendar-week"></i> View schedule</div>
@@ -2843,6 +2844,7 @@ body.dark .todo-view-toggle #focus-btn.on,body.dark .todo-view-toggle .tvt-btn.o
         <option value="paid">Paid</option>
       </select>
       <button class="inv-act" onclick="printInvoice()"><i class="ti ti-printer" style="font-size:12px;"></i> Print / PDF</button>
+      <button class="inv-act" onclick="printInvoice()" title="Download as a PDF: pick Save as PDF in the print window" aria-label="Download as PDF"><i class="ti ti-download" style="font-size:13px;"></i></button>
       <button class="inv-act fb6-xero-btn" onclick="copyInvoiceToXero()" title="Copies the lines as a CSV for Xero. A direct Xero connection is not set up yet"><svg class="fb6-xero" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#13B5EA"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>Copy to Xero</button>
       <button class="inv-x" onclick="closeInvoice()"><i class="ti ti-x"></i></button>
     </div>
@@ -3240,6 +3242,18 @@ function emptyStateHTML(icon,title,sub,ctaLabel,ctaOnclick){
 let jobs=[];
 // Native invoice numbers: next = highest of 1001, the saved counter, and any job's invNum+1.
 // The counter used to live only in memory, so every page load restarted at #1001 (bug audit M10).
+// Due date for a new invoice. Workspace rule (Settings → Job items → Invoice defaults):
+// '20th' = the 20th of the month after the issue date, '30d' = 30 days after it.
+function _invDueRule(){try{return localStorage.getItem('cc_inv_due_rule')==='30d'?'30d':'20th';}catch(e){return'20th';}}
+function _invDueFor(issueISO){
+  const d=new Date(String(issueISO||_localISO()).slice(0,10)+'T12:00:00');
+  if(isNaN(d))return _localISO();
+  if(_invDueRule()==='30d'){d.setDate(d.getDate()+30);return _localISO(d);}
+  return _localISO(new Date(d.getFullYear(),d.getMonth()+1,20,12));
+}
+let EXPENSE_ACCOUNTS={};try{EXPENSE_ACCOUNTS=JSON.parse(localStorage.getItem('cc_expense_accounts')||'{}')||{};}catch(e){EXPENSE_ACCOUNTS={};}
+function _expAccount(name){const k=Object.keys(EXPENSE_ACCOUNTS).find(x=>x.toLowerCase()===String(name||'').trim().toLowerCase());return k?String(EXPENSE_ACCOUNTS[k]):'';}
+function setExpenseAccount(name,val){const v=String(val||'').trim().slice(0,12);if(v)EXPENSE_ACCOUNTS[name]=v;else delete EXPENSE_ACCOUNTS[name];try{localStorage.setItem('cc_expense_accounts',JSON.stringify(EXPENSE_ACCOUNTS));}catch(e){}}
 function _nextInvNum(){
   let n=1001;
   try{n=Math.max(n,+localStorage.getItem('cc_inv_counter')||0);}catch(e){}
@@ -4749,6 +4763,8 @@ async function _stApplyPlatformConfig(_v){
           if(cfg.globalLabels?.length){globalLabels=cfg.globalLabels;saveGlobalLabels();}
           if(cfg.LINE_ITEMS?.length){LINE_ITEMS=cfg.LINE_ITEMS;try{localStorage.setItem('cc_line_items',JSON.stringify(LINE_ITEMS));}catch(e){}}
           if(cfg.EXPENSE_ITEMS?.length){EXPENSE_ITEMS=cfg.EXPENSE_ITEMS;try{localStorage.setItem('cc_expense_items',JSON.stringify(EXPENSE_ITEMS));}catch(e){}}
+          if(cfg.EXPENSE_ACCOUNTS&&typeof cfg.EXPENSE_ACCOUNTS==='object'){EXPENSE_ACCOUNTS={};Object.entries(cfg.EXPENSE_ACCOUNTS).forEach(([k,v])=>{if(typeof k==='string'&&k.length<=80&&/^[\w.-]{1,12}$/.test(String(v)))EXPENSE_ACCOUNTS[k]=String(v);});try{localStorage.setItem('cc_expense_accounts',JSON.stringify(EXPENSE_ACCOUNTS));}catch(e){}}
+          if(cfg.INV_DUE_RULE==='30d'||cfg.INV_DUE_RULE==='20th'){try{localStorage.setItem('cc_inv_due_rule',cfg.INV_DUE_RULE);}catch(e){}}
           if(cfg.EXPENSE_RATES&&typeof cfg.EXPENSE_RATES==='object'){EXPENSE_RATES={};Object.entries(cfg.EXPENSE_RATES).forEach(([k,v])=>{if(typeof k==='string'&&k.length<=80&&isFinite(+v)&&+v>0)EXPENSE_RATES[k]=+v;});try{localStorage.setItem('cc_expense_rates',JSON.stringify(EXPENSE_RATES));}catch(e){}}
           if(Array.isArray(cfg.teams)){try{localStorage.setItem('cc_teams',JSON.stringify(cfg.teams));}catch(e){}}
           savePeople();
@@ -10117,6 +10133,7 @@ function ctxDo(a){
   document.getElementById('ctx').classList.remove('on');if(!ctxTarget)return;
   const ph=phases.find(p=>p.id===ctxTarget.phId);
   const item=ph?.items.find(i=>i.id===ctxTarget.itemId);
+  if(a==='new'){if(ph)showAddItemForm(ph.id);return;}
   if(a==='nb'||a==='sched'||a==='check'){if(item&&typeof window.fb6ItemDo==='function')window.fb6ItemDo(a,ph,item);return;}
   if(a==='delete'){ph.items=ph.items.filter(i=>i.id!==ctxTarget.itemId);if(item)logActivity(activeJobId,MY_PERSON,'item_delete',`Deleted <strong>${esc(item.name)}</strong> from <strong>${esc(ph.name)}</strong>`);renderPhases();}
   else if(a==='dup'){
@@ -10761,7 +10778,7 @@ function renderActivityTab(){
 // ---- INVOICE GENERATION ----
 function openInvoice(){
   const j=jobs.find(x=>x.id===activeJobId);if(!j)return;
-  if(!j.invNum){j.invNum=_nextInvNum();if(!j.invIssueDate)j.invIssueDate=_localISO();if(!j.invDueDate){const _dd=new Date();_dd.setDate(_dd.getDate()+30);j.invDueDate=_localISO(_dd);}_keepJobEdits(j,['invNum','invIssueDate','invDueDate']);}
+  if(!j.invNum){j.invNum=_nextInvNum();if(!j.invIssueDate)j.invIssueDate=_localISO();if(!j.invDueDate){j.invDueDate=_invDueFor(j.invIssueDate);}_keepJobEdits(j,['invNum','invIssueDate','invDueDate']);}
   document.getElementById('inv-top-t').textContent=`Invoice #${j.invNum} — ${j.id} ${j.name}`;
   const statusEl=document.getElementById('inv-status');
   if(statusEl)statusEl.value=j.invStatus||'draft';
@@ -10803,7 +10820,7 @@ function saveInvStatus(){
   j.invStatus=document.getElementById('inv-status').value;
   if((j.invStatus==='sent'||j.invStatus==='paid')&&!j.invTotal){computeJobStats(j);j.invTotal=j._plannedSell||0;}
   _keepJobEdits(j,['invStatus','invTotal']);
-  logActivity(activeJobId,MY_PERSON,`Invoice status → ${j.invStatus}`,`Invoice marked as <strong>${j.invStatus}</strong>`);
+  logActivity(activeJobId,MY_PERSON,`Invoice status → ${j.invStatus}`,`Invoice #${esc(j.invNum||'')} marked as <strong>${j.invStatus}</strong>`);
   renderStats(j);
 }
 // ── Deposit / split invoicing — partial invoices raised against a job's total value ──
@@ -11554,7 +11571,7 @@ function renderSettings(){
         <div class="sett-card-hd">Expense types</div>
         <div class="sett-card-body">
           <div class="fb5-exp-hint">Set a cost rate where an expense has a standard price. Choosing that type on a job fills the cost in; leave it blank for expenses priced each time.</div>
-          <div id="sett-exp-chips" class="fb5-exp-list">${EXPENSE_ITEMS.map((item,i)=>`<div class="fb5-exp-row"><span class="fb5-exp-name">${esc(item)}</span><label class="fb5-exp-rate"><span>$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="No set rate" aria-label="Cost rate for ${esc(item)}" value="${_expRate(item)||''}" onchange="setExpenseRate(EXPENSE_ITEMS[${i}],this.value);toast('Saved','success')"></label><button type="button" class="fb5-exp-x" title="Remove ${esc(item)}" aria-label="Remove ${esc(item)}" onclick="removeSettItem('exp',EXPENSE_ITEMS[${i}],this)"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('')}</div>
+          <div id="sett-exp-chips" class="fb5-exp-list">${EXPENSE_ITEMS.map((item,i)=>`<div class="fb5-exp-row"><span class="fb5-exp-name">${esc(item)}</span><label class="fb5-exp-rate"><span>$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="No set rate" aria-label="Cost rate for ${esc(item)}" value="${_expRate(item)||''}" onchange="setExpenseRate(EXPENSE_ITEMS[${i}],this.value);toast('Saved','success')"></label><label class="fb5-exp-rate fb9-acc"><span>Acct</span><input inputmode="numeric" maxlength="12" placeholder="200" aria-label="Xero account code for ${esc(item)}" value="${esc(_expAccount(item))}" onchange="setExpenseAccount(EXPENSE_ITEMS[${i}],this.value);toast('Saved','success')"></label><button type="button" class="fb5-exp-x" title="Remove ${esc(item)}" aria-label="Remove ${esc(item)}" onclick="removeSettItem('exp',EXPENSE_ITEMS[${i}],this)"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('')}</div>
           <div style="display:flex;gap:8px;">
             <input id="sett-exp-new" class="form-inp" placeholder="Add new expense type…" style="flex:1;" onkeydown="if(event.key==='Enter')addSettItem('exp')">
             <button class="d-action" onclick="addSettItem('exp')"><i class="ti ti-plus" style="font-size:11px"></i> Add</button>
@@ -11781,7 +11798,7 @@ async function publishConfig(){
     if(getRes.ok){const d=await getRes.json();sha=d.sha;}
     else if(getRes.status!==404){const e=await getRes.json();throw new Error('GET failed: '+(e.message||getRes.status));}
 
-    const config={people,globalLabels,LINE_ITEMS,EXPENSE_ITEMS,EXPENSE_RATES,teams:(typeof _rfTeamList==='function'?_rfTeamList():undefined),published_at:new Date().toISOString(),published_by:people[MY_PERSON]?.name||MY_PERSON};
+    const config={people,globalLabels,LINE_ITEMS,EXPENSE_ITEMS,EXPENSE_RATES,EXPENSE_ACCOUNTS,INV_DUE_RULE:_invDueRule(),teams:(typeof _rfTeamList==='function'?_rfTeamList():undefined),published_at:new Date().toISOString(),published_by:people[MY_PERSON]?.name||MY_PERSON};
     const content=btoa(unescape(encodeURIComponent(JSON.stringify(config,null,2))));
     const body={message:`config: publish workspace settings`,content,branch:BRANCH};
     if(sha)body.sha=sha;
@@ -13382,7 +13399,7 @@ function openInvoiceForJob(id){
   const prev=activeJobId;
   activeJobId=id;
   const j=jobs.find(x=>x.id===id);if(!j)return;
-  if(!j.invNum){j.invNum=_nextInvNum();if(!j.invIssueDate)j.invIssueDate=_localISO();if(!j.invDueDate){const _dd=new Date();_dd.setDate(_dd.getDate()+30);j.invDueDate=_localISO(_dd);}_keepJobEdits(j,['invNum','invIssueDate','invDueDate']);}
+  if(!j.invNum){j.invNum=_nextInvNum();if(!j.invIssueDate)j.invIssueDate=_localISO();if(!j.invDueDate){j.invDueDate=_invDueFor(j.invIssueDate);}_keepJobEdits(j,['invNum','invIssueDate','invDueDate']);}
   openInvoice();
   // Keep activeJobId on this job while its invoice is open: the modal's status, print and
   // Xero buttons all act on activeJobId, so restoring it here made them hit the wrong job.
@@ -13391,7 +13408,7 @@ function saveInvStatusForJob(jobId,val){
   const j=jobs.find(x=>x.id===jobId);if(!j)return;
   j.invStatus=val;
   if(!j.invIssueDate)j.invIssueDate=_localISO();
-  if(!j.invDueDate){const d=new Date();d.setDate(d.getDate()+30);j.invDueDate=_localISO(d);}
+  if(!j.invDueDate){j.invDueDate=_invDueFor(j.invIssueDate);}
   if((val==='sent'||val==='paid')&&!j.invTotal){computeJobStats(j);j.invTotal=j._plannedSell||0;}
   _keepJobEdits(j,['invStatus','invTotal','invIssueDate','invDueDate']);renderInvoices();
   toast(`Invoice marked as ${val}`,'success');
@@ -14972,11 +14989,11 @@ function _c2QuoteLinesSection(q){
 // invSource {type:'quote'|'time',label,quoteId?,from?,to?}, invPayments [{id,amount,date,note}]
 // (amounts inc GST). No invLines = the original job-plan invoice, unchanged.
 function _c2InvTotals(j){
-  if(Array.isArray(j.invLines)&&j.invLines.length){const t=_c2Totals(j.invLines,null);return{ex:t.ex,gst:t.gst,inc:t.inc,t};}
+  if(Array.isArray(j.invLines)&&j.invLines.length){const t=_c2Totals(j.invLines,null);if(j.invNoGst){t.gst=0;t.inc=t.ex;}return{ex:t.ex,gst:t.gst,inc:t.inc,t};}
   // Plan invoice: same whole-dollar maths as renderInvoice.
   let sub=j.invTotal;
   if(sub==null){computeJobStats(j);sub=j._plannedSell||0;}
-  sub=_c2num(sub);const gst=Math.round(sub*0.15);
+  sub=_c2num(sub);const gst=j.invNoGst?0:Math.round(sub*0.15);
   return{ex:sub,gst,inc:sub+gst};
 }
 function _c2Paid(j){return _c2r((j.invPayments||[]).reduce((s,p)=>s+_c2num(p.amount),0));}
@@ -14989,12 +15006,12 @@ function _c2InvSourceLabel(j){
   return s.label||'Custom lines';
 }
 function _c2InvLinesHTML(j){
-  const t=_c2Totals(j.invLines,null);
+  const t=_c2Totals(j.invLines,null);if(j.invNoGst){t.gst=0;t.inc=t.ex;}
   const lines=t.rows.map(r=>`<div class="inv-line${r.amount<0?' c2-inv-line-neg':''}"><span class="inv-ln">${esc(r.desc)}<span class="c2-inv-q">${esc(_c2QtyLabel(r))} × ${_c2m2(r.unit)}</span></span><span class="inv-lv">${_c2m2(r.amount)}</span></div>`).join('');
   return{html:`<div class="inv-sec"><div class="inv-sec-h">${esc(_c2InvSourceLabel(j))}</div>${lines}</div>
     <div class="inv-tot"><span class="inv-tot-l">Subtotal ex GST</span><span>${_c2m2(t.ex)}</span></div>
-    <div class="inv-tot" style="border-top:none;padding-top:0;"><span class="inv-tot-l">GST 15%</span><span>${_c2m2(t.gst)}</span></div>
-    <div class="inv-tot" style="font-size:16px;"><span>Total inc GST</span><span style="font-weight:500;">${_c2m2(t.inc)}</span></div>`,t};
+    <div class="inv-tot" style="border-top:none;padding-top:0;"><span class="inv-tot-l">${j.invNoGst?'GST (not charged)':'GST 15%'}</span><span>${_c2m2(t.gst)}</span></div>
+    <div class="inv-tot" style="font-size:16px;"><span>${j.invNoGst?'Total':'Total inc GST'}</span><span style="font-weight:500;">${_c2m2(t.inc)}</span></div>`,t};
 }
 function _c2PaymentsHTML(j){
   const tot=_c2InvTotals(j);const pays=(j.invPayments||[]).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
@@ -15092,10 +15109,13 @@ let _c2InvJobId=null; // job whose invoice the invoice modal is showing
     if(!j||!(Array.isArray(j.invLines)&&j.invLines.length))return _origXero.apply(this,arguments);
     const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
     const rows=['ContactName,InvoiceNumber,Description,Quantity,UnitAmount,TaxType,AccountCode'];
+    const _tax=j.invNoGst?'ZERORATED':'OUTPUT2';
+    // an expense line goes to its expense type's account code (Settings → Job items), else 200
+    const _acc=l=>{const m=/^Expenses — (.+)$/.exec(String(l.desc||''));return(m&&_expAccount(m[1]))||'200';};
     // Time lines go as qty 1 at the line amount (hours in the description) so Xero's total matches to the cent.
     _c2Totals(j.invLines,null).rows.forEach(l=>rows.push(l.mins!=null
-      ?`${q(j.company)},${q(j.invNum)},${q(`${l.desc} (${_c2QtyLabel(l)} @ ${_c2m2(l.unit)}/h)`)},1,${l.amount},"OUTPUT2","200"`
-      :`${q(j.company)},${q(j.invNum)},${q(l.desc)},${_c2qty(l.qty)},${_c2r(l.unit)},"OUTPUT2","200"`));
+      ?`${q(j.company)},${q(j.invNum)},${q(`${l.desc} (${_c2QtyLabel(l)} @ ${_c2m2(l.unit)}/h)`)},1,${l.amount},"${_tax}","${_acc(l)}"`
+      :`${q(j.company)},${q(j.invNum)},${q(l.desc)},${_c2qty(l.qty)},${_c2r(l.unit)},"${_tax}","${_acc(l)}"`));
     navigator.clipboard.writeText(rows.join('\n')).then(()=>toast('Xero CSV copied to clipboard','success'));
   };
 })();
@@ -15213,7 +15233,7 @@ function _c2SrcRender(){
     <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">${notes.join('')}</div>`;
 }
 function _c2SetInvLines(j,lines,source){
-  if(!j.invNum){j.invNum=_nextInvNum();if(!j.invIssueDate)j.invIssueDate=_localISO();if(!j.invDueDate){const d=new Date();d.setDate(d.getDate()+30);j.invDueDate=_localISO(d);}}
+  if(!j.invNum){j.invNum=_nextInvNum();if(!j.invIssueDate)j.invIssueDate=_localISO();if(!j.invDueDate){j.invDueDate=_invDueFor(j.invIssueDate);}}
   if(lines){
     j.invLines=_c2Totals(lines,null).rows.map(r=>{const o={desc:r.desc,qty:r.qty,unit:r.unit,amount:r.amount};if(r.mins!=null)o.mins=r.mins;return o;});
     j.invSource=source;j.invTotal=_c2Totals(j.invLines,null).ex;
@@ -33946,7 +33966,7 @@ tr.fb6-nb-row td.i-name>span:first-of-type{color:var(--muted);}
   // ───────── Several invoices per job ─────────
   // The job's inv* fields are the invoice that is open; the job's other invoices wait in
   // j.invOthers as snapshots and swap in when picked. Saved with the job's other edits.
-  const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices'];
+  const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual'];
   const others=j=>Array.isArray(j&&j.invOthers)?j.invOthers:[];
   const snapOf=j=>{const o={};IK.forEach(k=>{o[k]=j[k]==null?null:JSON.parse(JSON.stringify(j[k]));});return o;};
   const isReal=j=>!!j.invNum&&(!!j.invStatus||(Array.isArray(j.invLines)&&j.invLines.length>0)||(Array.isArray(j.invPayments)&&j.invPayments.length>0));
@@ -34144,7 +34164,7 @@ tr.fb6-nb-row td.i-name>span:first-of-type{color:var(--muted);}
   }
 
   // ───────── Rate-card currency ─────────
-  window.fb6Cur=j=>{try{const c=j&&j.rateCard&&_c2Card(j.rateCard);return c&&c.currency||'NZD';}catch(e){return'NZD';}};
+  window.fb6Cur=j=>{try{if(j&&j.invCurrency)return j.invCurrency;const c=j&&j.rateCard&&_c2Card(j.rateCard);return c&&c.currency||'NZD';}catch(e){return'NZD';}};
   if(typeof renderInvoice==='function'){
     const _ri=renderInvoice;
     window.renderInvoice=renderInvoice=function(j){
@@ -34529,6 +34549,182 @@ button.fb7-big:hover,button.fb7-big[aria-expanded="true"]{background:color-mix(i
     const w=function(){const r=_f.apply(this,arguments);scrolled=false;later();return r;};
     window[fn]=w;try{eval(fn+'=w');}catch(e){}
   });
+})();
+</script>
+<style id="fb9-style">
+/* Dec 2026: invoice dates, currency, GST, line order and merge, history; expense account codes */
+.fb9-acc{margin-left:8px;}
+.fb9-kb{background:color-mix(in srgb,var(--ink) 8%,transparent)!important;box-shadow:inset 2px 0 0 var(--ink);}
+.fb9-acc input{width:64px;}
+.fb9-d-in{font:inherit;color:inherit;border:1px solid transparent;border-radius:6px;background:transparent;padding:1px 4px;margin:-2px -5px;cursor:pointer;}
+.fb9-d-in:hover,.fb9-d-in:focus{border-color:var(--border);background:var(--surface,#fff);}
+.fb9-d-txt{display:none;}
+body.printing .fb9-d-in,#print-area .fb9-d-in{display:none;}
+body.printing .fb9-d-txt,#print-area .fb9-d-txt{display:inline;}
+.fb9-opts{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0 0;font-size:12px;color:var(--muted);}
+.fb9-opts label{display:inline-flex;align-items:center;gap:6px;}
+.fb9-opts select{height:28px;border:1px solid var(--border);border-radius:6px;background:var(--surface,#fff);font:inherit;font-size:12px;color:var(--ink);padding:0 6px;}
+.fb9-hist{margin-top:22px;padding-top:14px;border-top:1px solid var(--faint,var(--border));}
+.fb9-hist-h{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:8px;}
+.fb9-hist-r{display:grid;grid-template-columns:110px 130px minmax(0,1fr);gap:10px;font-size:12px;line-height:1.5;padding:3px 0;color:var(--muted);}
+.fb9-hist-r .d{color:var(--ink);}
+.fb9-ed-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:var(--muted);}
+.fb9-mv{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle;}
+.fb9-ed-ck{width:15px;height:15px;margin:0 6px 0 0;vertical-align:middle;accent-color:var(--ink);}
+td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
+</style>
+<script id="fb9-script">
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const edit=()=>typeof can!=='function'||can('editJobs');
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fd=iso=>{const d=new Date(String(iso||'').slice(0,10)+'T12:00:00');return isNaN(d)?'':`${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;};
+  const CURS=typeof FB6_CURS!=='undefined'?FB6_CURS:['NZD','AUD','USD','GBP','EUR'];
+  const invJob=()=>(jobs||[]).find(x=>x.id===(typeof _c2InvJobId!=='undefined'&&_c2InvJobId||activeJobId))||null;
+  const keep=(j,keys)=>_keepJobEdits(j,keys);
+
+  // ───────── Dates, currency and GST on the invoice ─────────
+  window.fb9SetDate=function(which,v){
+    const j=invJob();if(!j||!/^\d{4}-\d{2}-\d{2}$/.test(v))return;
+    if(which==='issue'){j.invIssueDate=v;if(!j.invDueManual)j.invDueDate=_invDueFor(v);}
+    else{j.invDueDate=v;j.invDueManual=true;}
+    keep(j,['invIssueDate','invDueDate','invDueManual']);
+    try{logActivity(j.id,MY_PERSON,'invoice_dates',`Invoice #${E(j.invNum)} ${which==='issue'?'issue':'due'} date set to <strong>${E(fd(v))}</strong>`);}catch(e){}
+    renderInvoice(j);
+  };
+  window.fb9SetCur=function(v){const j=invJob();if(!j)return;j.invCurrency=CURS.includes(v)?v:null;keep(j,['invCurrency']);renderInvoice(j);};
+  window.fb9SetGst=function(v){
+    const j=invJob();if(!j)return;
+    j.invNoGst=v==='none';
+    // a plan invoice is drawn live from the plan with GST built in: fix its lines so the choice holds
+    if(j.invNoGst&&!(Array.isArray(j.invLines)&&j.invLines.length)){
+      try{const l=_c2PlanLines(j);if(l.length)_c2SetInvLines(j,l,{type:'plan',label:'Job plan'});}catch(e){}
+    }
+    keep(j,['invNoGst','invLines','invSource','invTotal']);
+    try{logActivity(j.id,MY_PERSON,'invoice_gst',`Invoice #${E(j.invNum)}: GST ${j.invNoGst?'removed':'set to 15%'}`);}catch(e){}
+    renderInvoice(j);try{renderStats(j);}catch(e){}
+  };
+  function historyHTML(j){
+    const tag='#'+String(j.invNum);
+    const rows=(j.activity||[]).filter(a=>a&&typeof a.detail==='string'&&a.detail.replace(/<[^>]+>/g,'').includes(tag)).sort((a,b)=>(a.ts||0)-(b.ts||0));
+    if(!rows.length)return'';
+    return`<div class="fb9-hist no-print"><div class="fb9-hist-h">History</div>${rows.map(a=>{const d=new Date(a.ts||0);const p=(typeof people!=='undefined'&&people[a.personKey])||{};
+      return`<div class="fb9-hist-r"><span>${isNaN(d)?'':E(`${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`)}</span><span>${E(p.name||'')}</span><span class="d">${a.detail}</span></div>`;}).join('')}</div>`;
+  }
+  if(typeof renderInvoice==='function'){
+    const _ri=renderInvoice;
+    window.renderInvoice=renderInvoice=function(j){
+      const r=_ri.apply(this,arguments);
+      try{
+        const body=$('inv-body');if(!body||!j)return r;
+        const can=edit()&&j.invStatus!=='paid'&&j.invStatus!=='voided';
+        // Issued / Due: the invoice's own dates, editable
+        if(!j.invIssueDate)j.invIssueDate=_localISO();
+        if(!j.invDueDate)j.invDueDate=_invDueFor(j.invIssueDate);
+        body.querySelectorAll('.inv-meta-grid .inv-ml').forEach(l=>{
+          const k=l.textContent.trim()==='Issued'?'issue':l.textContent.trim()==='Due'?'due':null;if(!k)return;
+          const v=l.nextElementSibling;if(!v)return;
+          const iso=k==='issue'?j.invIssueDate:j.invDueDate;
+          v.innerHTML=can?`<span class="fb9-d-txt">${E(fd(iso))}</span><input type="date" class="fb9-d-in" value="${E(iso)}" aria-label="${k==='issue'?'Issue date':'Due date'}" onchange="fb9SetDate('${k}',this.value)">`:E(fd(iso));
+        });
+        // Currency and GST sit with the source bar (never printed)
+        const bar=body.querySelector('.c2-inv-bar');
+        if(bar&&can&&!body.querySelector('.fb9-opts')){
+          const cur=window.fb6Cur?window.fb6Cur(j):'NZD';
+          bar.insertAdjacentHTML('afterend',`<div class="fb9-opts no-print"><label>Currency <select onchange="fb9SetCur(this.value)" aria-label="Invoice currency">${CURS.map(c=>`<option${c===cur?' selected':''}>${c}</option>`).join('')}</select></label>
+            <label>GST <select onchange="fb9SetGst(this.value)" aria-label="GST on this invoice"><option value="15"${j.invNoGst?'':' selected'}>15%</option><option value="none"${j.invNoGst?' selected':''}>No GST</option></select></label>
+            <span>Due dates default to ${_invDueRule()==='30d'?'30 days after issue':'the 20th of the following month'}</span></div>`);
+        }
+        if(!body.querySelector('.fb9-hist'))body.insertAdjacentHTML('beforeend',historyHTML(j));
+      }catch(e){console.warn('fb9 invoice',e);}
+      return r;
+    };
+  }
+
+  // ───────── Reorder and merge in the line editor ─────────
+  const SEL=new Set();
+  function decorate(){
+    const st=typeof _c2Ed!=='undefined'&&_c2Ed.il,body=$('c2ed-il-body');if(!st||!body||!$('c2-il-modal'))return;
+    [...body.querySelectorAll('tr')].forEach((tr,i)=>{
+      if(!st.lines[i]||tr.querySelector('.fb9-ed-c'))return;
+      const n=st.lines.length,nm=E(st.lines[i].desc||'line');
+      const td=document.createElement('td');td.className='fb9-ed-c';
+      td.innerHTML=`<input type="checkbox" class="fb9-ed-ck" aria-label="Select ${nm} to merge"${SEL.has(i)?' checked':''} onchange="fb9EdSel(${i},this.checked)"><span class="fb9-mv"><button type="button" class="cc-icon-btn" title="Move up" aria-label="Move ${nm} up"${i===0?' disabled':''} onclick="fb9EdMove(${i},-1)"><i class="ti ti-chevron-up"></i></button><button type="button" class="cc-icon-btn" title="Move down" aria-label="Move ${nm} down"${i===n-1?' disabled':''} onclick="fb9EdMove(${i},1)"><i class="ti ti-chevron-down"></i></button></span>`;
+      tr.insertBefore(td,tr.firstChild);
+    });
+    const hr=body.closest('table')?.querySelector('thead tr');
+    if(hr&&!hr.querySelector('.fb9-ed-c')){const th=document.createElement('th');th.className='fb9-ed-c';hr.insertBefore(th,hr.firstChild);}
+    const b=$('fb9-merge');if(b)b.disabled=SEL.size<2;
+  }
+  window.fb9EdSel=(i,on)=>{if(on)SEL.add(i);else SEL.delete(i);const b=$('fb9-merge');if(b)b.disabled=SEL.size<2;};
+  window.fb9EdMove=(i,d)=>{
+    const st=_c2Ed.il,k=i+d;if(!st||k<0||k>=st.lines.length)return;
+    [st.lines[i],st.lines[k]]=[st.lines[k],st.lines[i]];st.touched=true;SEL.clear();
+    _c2EdRender('il');
+    setTimeout(()=>$('c2ed-il-body')?.querySelectorAll('tr')[k]?.querySelector(d<0?'[title="Move up"]:not([disabled])':'[title="Move down"]:not([disabled])')?.focus(),0);
+  };
+  window.fb9EdMerge=()=>{
+    const st=_c2Ed.il;if(!st||SEL.size<2)return;
+    const idx=[...SEL].sort((a,b)=>a-b),ls=idx.map(i=>st.lines[i]).filter(Boolean);
+    const amt=ls.reduce((s,l)=>s+(l.mins!=null?l.mins/60:_c2num(l.qty))*_c2num(l.unit),0);
+    const merged={desc:ls.map(l=>String(l.desc||'').trim()).filter(Boolean).join(' + '),qty:1,unit:Math.round(amt*100)/100};
+    st.lines=st.lines.filter((l,i)=>!SEL.has(i));st.lines.splice(idx[0],0,merged);st.touched=true;SEL.clear();
+    _c2EdRender('il');
+    toast('Lines merged into one. Edit its description if you like','info');
+  };
+  if(typeof _c2EdRender==='function'){
+    const _er=_c2EdRender;
+    window._c2EdRender=_c2EdRender=function(id){const r=_er.apply(this,arguments);if(id==='il'){try{decorate();}catch(e){}}return r;};
+  }
+  if(typeof openC2InvLines==='function'){
+    const _ol=openC2InvLines;
+    window.openC2InvLines=openC2InvLines=function(){
+      SEL.clear();
+      const r=_ol.apply(this,arguments);
+      try{
+        const bd=document.querySelector('#c2-il-modal .modal-bd');
+        if(bd&&!$('fb9-merge'))bd.insertAdjacentHTML('afterbegin','<div class="fb9-ed-bar"><button type="button" class="d-action" id="fb9-merge" disabled onclick="fb9EdMerge()"><i class="ti ti-arrows-join" aria-hidden="true" style="font-size:12px;"></i> Merge ticked lines</button><span>Tick two or more lines to merge them. Use the arrows to reorder.</span></div>');
+        decorate();
+      }catch(e){}
+      return r;
+    };
+  }
+
+  // ───────── Invoice defaults in Settings ─────────
+  window.fb9SetDueRule=v=>{try{localStorage.setItem('cc_inv_due_rule',v==='30d'?'30d':'20th');}catch(e){}toast('Saved. Publish settings to share it with the team','success');};
+  function invCard(){
+    const rc=$('c2-rc-card');if(!rc||$('fb9-inv-card'))return;
+    rc.insertAdjacentHTML('afterend',`<div class="sett-card" id="fb9-inv-card"><div class="sett-card-hd">Invoice defaults</div><div class="sett-card-body"><label style="display:flex;align-items:center;gap:10px;font-size:13px;">Due date on a new invoice
+      <select class="cc-select" style="width:auto;" onchange="fb9SetDueRule(this.value)" aria-label="Due date on a new invoice"><option value="20th"${_invDueRule()==='20th'?' selected':''}>20th of the following month</option><option value="30d"${_invDueRule()==='30d'?' selected':''}>30 days after the issue date</option></select></label></div></div>`);
+  }
+  ['renderSettings','switchSettTab'].forEach(fn=>{
+    if(typeof window[fn]!=='function')return;
+    const _f=window[fn];
+    const w=function(){const r=_f.apply(this,arguments);try{invCard();setTimeout(invCard,60);}catch(e){}return r;};
+    window[fn]=w;try{eval(fn+'=w');}catch(e){}
+  });
+
+  // ───────── People search: Enter picks the top match, arrows move through the list ─────────
+  const LISTS={'ps-search':'#ps-menu .ps-person','amp-search':'#amp-rows > div'};
+  const KB=new WeakMap();
+  const rowsOf=inp=>[...document.querySelectorAll(LISTS[inp.id])].filter(r=>r.offsetParent!==null);
+  function mark(inp,i){
+    const rows=rowsOf(inp);rows.forEach(r=>r.classList.remove('fb9-kb'));
+    if(!rows.length){KB.set(inp,0);return;}
+    i=Math.max(0,Math.min(rows.length-1,i));KB.set(inp,i);
+    rows[i].classList.add('fb9-kb');rows[i].scrollIntoView({block:'nearest'});
+  }
+  document.addEventListener('keydown',e=>{
+    const inp=e.target;if(!inp||!LISTS[inp.id])return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();mark(inp,(KB.get(inp)??-1)+(e.key==='ArrowDown'?1:-1));}
+    else if(e.key==='Enter'){
+      const rows=rowsOf(inp);if(!rows.length)return;
+      e.preventDefault();e.stopPropagation();
+      (rows[Math.min(KB.get(inp)||0,rows.length-1)]).click();
+    }
+  },true);
+  document.addEventListener('input',e=>{const inp=e.target;if(inp&&LISTS[inp.id])setTimeout(()=>mark(inp,inp.value.trim()?0:-1),0);},true);
 })();
 </script>
 </body>
