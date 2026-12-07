@@ -8107,7 +8107,7 @@ function renderJobs(){
       const bCol=bPct>=100?'var(--red)':bPct>=80?'var(--warn)':'var(--ok)';
       const hCol=hPct>=100?'var(--red)':hPct>=80?'var(--warn)':'var(--ok)';
       const billDot=j.billable===false?'<span style="width:6px;height:6px;border-radius:50%;background:#CBD5E1;display:inline-block;margin-right:5px;" title="Non-billable"></span>':'<span style="width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;" title="Billable"></span>';
-      const labels=(j.labels||[]).slice(0,3).map(l=>{const c=labelColor(l);return`<span class="job-label-pip" style="background:${c}18;color:${c};border:1px solid ${c}44;">${esc(l)}</span>`;}).join('');
+      const labels=(j.labels||[]).slice(0,3).map(l=>{const c=labelColor(l);return`<span class="job-label-pip" style="background:${c}18;color:${c};border:1px solid ${c}44;">${esc(l)}${window.fb16LblX?fb16LblX(j.id,l):''}</span>`;}).join('');
       const notePrev=j.notes?`<div class="job-notes-preview" title="${esc(j.notes)}">${linkify(j.notes)}</div>`:'';
       const pausedBadge=j.paused?`<span class="paused-badge" style="margin-left:6px;"><i class="ti ti-pause" style="font-size:10px;"></i> Paused</span>`:'';
       const jPhases=j.id===activeJobId?phases:[];
@@ -13311,7 +13311,7 @@ function renderInvoices(){
       <td class="inv-td ci-company" style="color:var(--muted);font-size:12px;" title="${esc(i.company?.name||'')}">${esc(i.company?.name||'—')}</td>
       <td class="inv-td ci-num" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;">${esc(String(i.number||i.id))}${i._native?'<span class="st-tag" title="Raised in the platform">Platform</span>':''}</td>
       <td class="inv-td ci-job"><span style="font-size:11px;color:var(--muted);margin-right:4px;">${job?job.id:''}</span>${job?esc(job.name):'—'}</td>
-      <td class="inv-td ci-labels"><div class="job-labels-cell">${job?(job.labels||[]).slice(0,3).map(l=>{const c=labelColor(l);return`<span class="job-label-pip" style="background:${c}18;color:${c};border:1px solid ${c}44;">${esc(l)}</span>`;}).join(''):''}${job?`<button type="button" class="fb4-lbl-add" title="Add or remove labels" aria-label="Edit labels for job ${esc(job.id)}" onclick="fb4JobLabels('${esc(job.id)}',this,event)"><i class="ti ti-tag" aria-hidden="true"></i></button>`:''}</div></td>
+      <td class="inv-td ci-labels"><div class="job-labels-cell">${job?(job.labels||[]).slice(0,3).map(l=>{const c=labelColor(l);return`<span class="job-label-pip" style="background:${c}18;color:${c};border:1px solid ${c}44;">${esc(l)}${window.fb16LblX?fb16LblX(job.id,l):''}</span>`;}).join(''):''}${job?`<button type="button" class="fb4-lbl-add" title="Add or remove labels" aria-label="Edit labels for job ${esc(job.id)}" onclick="fb4JobLabels('${esc(job.id)}',this,event)"><i class="ti ti-tag" aria-hidden="true"></i></button>`:''}</div></td>
       <td class="inv-td ci-po" style="font-size:12px;color:var(--muted);">${po||'—'}</td>
       <td class="inv-td ci-sent" style="font-size:12px;color:var(--muted);">${fmtDate(i.sentDate)}</td>
       <td class="inv-td ci-due" style="font-size:12px;color:${isOverdue?'var(--red)':'var(--muted)'};">${i.dueDate?fmtDate(i.dueDate):'—'}</td>
@@ -33793,11 +33793,12 @@ body.printing #inv-ref:empty::before,#print-area #inv-ref:empty::before{content:
     const j=jobs.find(x=>String(x.id)===String(jobId));if(!j||!anchor)return;
     if(typeof can==='function'&&!can('editJobDetails')){toast('Changing labels needs the “Edit job details” permission','warn');return;}
     if(pop&&pop.dataset.kind==='lbl-'+jobId){closePop();return;}
-    const sel=new Set(j.labels||[]);
+    const sel=new Set(j.labels||[]);window._fb16Top=new Set(sel);
     const p=mkPop(anchor,`<div class="fb4-pop-hd">Labels on ${E(j.id)}</div>${globalLabels.length>8?'<input class="fb4-pop-q" type="search" placeholder="Search labels…" aria-label="Search labels">':''}<div class="fb4-pop-list"></div>`,230,'lbl-'+jobId);
     const list=p.querySelector('.fb4-pop-list'),q=p.querySelector('.fb4-pop-q');
-    const draw=()=>{const qq=(q?q.value:'').toLowerCase();const sh=globalLabels.filter(l=>!qq||l.name.toLowerCase().includes(qq));
-      list.innerHTML=sh.length?sh.map(l=>`<label class="fb4-pop-row"><input type="checkbox" value="${E(l.name)}"${sel.has(l.name)?' checked':''}><span class="fb4-pop-dot" style="background:${E(l.color)}"></span><span>${E(l.name)}</span></label>`).join(''):`<div class="fb4-pop-none">${globalLabels.length?'No labels match':'No labels yet. Add them in Settings.'}</div>`;};
+    const draw=()=>{const qq=(q?q.value:'').toLowerCase();const top=window._fb16Top||(window._fb16Top=new Set(sel));const all=globalLabels.filter(l=>!qq||l.name.toLowerCase().includes(qq));
+      const on=all.filter(l=>top.has(l.name)),sh=[...on,...all.filter(l=>!top.has(l.name))];const cut=on.length&&on.length<sh.length?on.length:-1;
+      list.innerHTML=sh.length?sh.map((l,i)=>`${i===cut?'<div class="fb16-lp-sep" role="separator"></div>':''}<label class="fb4-pop-row"><input type="checkbox" value="${E(l.name)}"${sel.has(l.name)?' checked':''}><span class="fb4-pop-dot" style="background:${E(l.color)}"></span><span>${E(l.name)}</span></label>`).join(''):`<div class="fb4-pop-none">${globalLabels.length?'No labels match':'No labels yet. Add them in Settings.'}</div>`;};
     draw();
     list.addEventListener('change',e=>{
       const c=e.target;if(!c||c.type!=='checkbox')return;
@@ -35099,15 +35100,21 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     const tRows=people_.map(k=>{const g=by[k],pp=people[k]||{name:k==='?'?'Unknown':k,initials:'??',color:'#999'},pr=g.s-g.c;
       return`<tr><td><span class="fb11-av" style="background:${E(pp.color)};">${E(pp.initials)}</span>${E(pp.name)}</td><td class="r">${fh(g.m)}</td><td class="r">${$0(g.c)}</td><td class="r">${$0(g.s)}</td><td class="r${pr<0?' fb11-neg':''}">${$0(pr)}</td></tr>`;}).join('');
     const tp=(p.sellUsed||0)-(p.staffCost||0);
+    const _n$=v=>parseFloat(String(v||'').replace(/[$,]/g,''))||0;
+    let ptSell=0;((j.id===activeJobId&&Array.isArray(phases)&&phases.length)?phases:(j.phases||[])).forEach(ph=>(ph.items||[]).forEach(it=>{ptSell+=_n$(it.total);}));
     const tT=`<table class="fb11-t"><thead><tr><th>Team member</th><th class="r">Time</th><th class="r">Cost</th><th class="r">Sell</th><th class="r">Profit</th></tr></thead><tbody>${tRows||`<tr><td colspan="5" class="m">No time logged yet</td></tr>`}</tbody>
-      <tfoot><tr><td>Total time</td><td class="r">${fh(p.loggedMins)}</td><td class="r">${$0(p.staffCost)}</td><td class="r">${$0(p.sellUsed)}</td><td class="r${tp<0?' fb11-neg':''}">${$0(tp)}</td></tr></tfoot></table>`;
+      <tfoot><tr><td>Total time</td><td class="r">${fh(p.loggedMins)}</td><td class="r">${$0(p.staffCost)}</td><td class="r">${$0(p.sellUsed)}</td><td class="r${tp<0?' fb11-neg':''}">${$0(tp)}</td></tr>
+      ${p.plannedMins>0?`<tr class="fb16-plan"><td>Planned</td><td class="r">${fh(p.plannedMins)}</td><td></td><td class="r">${ptSell>0?$0(ptSell):''}</td><td></td></tr>
+      <tr class="fb16-plan"><td>${p.loggedMins>p.plannedMins?'Over the plan':'Left in the plan'}</td><td class="r${p.loggedMins>p.plannedMins?' fb11-neg':''}">${fh(Math.abs(p.plannedMins-p.loggedMins))}</td><td></td><td class="r${ptSell>0&&p.sellUsed>ptSell?' fb11-neg':''}">${ptSell>0?$0(Math.abs(ptSell-p.sellUsed)):''}</td><td></td></tr>`:''}</tfoot></table>`;
     const ex={};let exInv=0;expRows(j).forEach(r=>{const g=ex[r.name]||(ex[r.name]={n:0,c:0,s:0,i:0});g.n++;g.c+=r.cost;g.s+=r.sell;g.i+=r.inv||0;exInv+=r.inv||0;});
     const eRows=Object.keys(ex).sort((a,b)=>ex[b].s-ex[a].s).map(k=>{const g=ex[k],pr=g.s-g.c;return`<tr><td>${E(k)}${g.n>1?` <span class="m">(${g.n})</span>`:''}</td><td class="r">${$0(g.c)}</td><td class="r">${$0(g.s)}</td><td class="r">${$0(g.i)}</td><td class="r${pr<0?' fb11-neg':''}">${$0(pr)}</td></tr>`;}).join('');
     const ep=(p.expSell||0)-(p.expCost||0);
     const eT=`<table class="fb11-t"><thead><tr><th>Expense</th><th class="r">Cost</th><th class="r">Sell</th><th class="r">Invoiced</th><th class="r">Profit</th></tr></thead><tbody>${eRows||`<tr><td colspan="5" class="m">No expenses yet</td></tr>`}</tbody>
       <tfoot><tr><td>Total expenses</td><td class="r">${$0(p.expCost)}</td><td class="r">${$0(p.expSell)}</td><td class="r">${$0(exInv)}</td><td class="r${ep<0?' fb11-neg':''}">${$0(ep)}</td></tr></tfoot></table>`;
     const tot=Math.max(p.cost||0,1),w=n=>Math.max(0,Math.round((n||0)/tot*1000)/10);
-    const notes=[];
+    const left=(p.plannedSell||0)-(p.revenue||0),inv=+j._stInvoiced||0;
+    const notes=['Profit here is on the work used so far: what it sold for, less what it cost. It does not count the part of the plan not yet used.'];
+    if(est&&Math.abs(tp)<1&&p.loggedMins>0)notes.push('Time shows no profit because each hour is costed at the same rate it is charged at. It will show a real profit once the team have cost rates.');
     if(partial)notes.push('The team member rows cover the time entries Rosella has loaded. The totals cover all time on the job.');
     if(est)notes.push(`Cost is an estimate: some people have no cost rate in Streamtime, so their time is valued at the $${_defCostRate()}/h workspace default.`);
     const its=[];((j.id===activeJobId&&Array.isArray(phases)&&phases.length)?phases:(j.phases||[])).forEach(ph=>(ph.items||[]).forEach(it=>{if(it._invoiced!=null)its.push({ph:ph.name,it});}));
@@ -35121,7 +35128,8 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     return`<div class="fb11-split" aria-hidden="true"><i style="width:${w(p.staffCost)}%;background:${SLATE};"></i><i style="width:${w(p.expCost)}%;background:${SAND};"></i></div>
       <div class="fb11-keys"><span><i style="background:${SLATE};"></i>Time cost <b>${$0(p.staffCost)}</b></span><span><i style="background:${SAND};"></i>Expenses cost <b>${$0(p.expCost)}</b></span></div>
       ${card(tT,'Time')}${card(eT,'Expenses')}${iT}
-      <div class="fb11-total"><span>Cost<b>${$0(p.cost)}</b></span><span>Sell<b>${$0(p.revenue)}</b></span><span>Profit<b class="${p.margin<0?'fb11-neg':''}">${$0(p.margin)}</b></span><span>Margin<b>${p.revenue>0?p.marginPct+'%':'—'}</b></span></div>
+      <div class="fb11-total fb16-total"><em>Used so far</em><span>Cost<b>${$0(p.cost)}</b></span><span>Sell<b>${$0(p.revenue)}</b></span><span>Profit<b class="${p.margin<0?'fb11-neg':''}">${$0(p.margin)}</b></span><span>Margin<b>${p.revenue>0?p.marginPct+'%':'—'}</b></span></div>
+      ${p.plannedSell>0||inv>0?`<div class="fb11-total fb16-total"><em>Against the plan</em>${p.plannedSell>0?`<span>Planned sell<b>${$0(p.plannedSell)}</b></span><span>Used<b>${$0(p.revenue)}</b></span><span>${left<0?'Over the plan':'Left in the plan'}<b class="${left<0?'fb11-neg':''}">${$0(Math.abs(left))}</b></span>`:''}${inv>0?`<span>Invoiced<b>${$0(inv)}</b></span><span>Invoiced less cost so far<b class="${inv-p.cost<0?'fb11-neg':''}">${$0(inv-p.cost)}</b></span>`:''}</div>`:''}
       <div class="fb11-note">${notes.join(' ')}</div>`;
   }
 
@@ -35469,30 +35477,58 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
 })();
 </script>
 <style id="fb14-style">
-/* Dec 2026: customise the dashboard on the dashboard */
-.fb14-bar{display:flex;justify-content:flex-end;margin:0 0 10px;}
-.fb14-off{display:none!important;}
-#fb14-pop{position:fixed;top:0;right:0;bottom:0;z-index:900;width:340px;max-width:92vw;display:flex;flex-direction:column;background:var(--white,#fff);border-left:1px solid var(--border);box-shadow:-12px 0 40px rgba(0,0,0,.12);animation:fb14in .16s ease-out;}
-@keyframes fb14in{from{transform:translateX(18px);opacity:0;}to{transform:none;opacity:1;}}
+/* Dec 2026: customise the dashboard on the dashboard (fb16: quiet button in the top corner, panel redesigned) */
+#dash-scroll{position:relative;}
+.fb14-bar{position:absolute;top:2px;right:var(--fb14-r,28px);margin:0;z-index:3;}
+.fb14-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:500;color:var(--muted);}
+.fb14-btn i{font-size:14px;}
+.fb14-btn:hover,.fb14-btn[aria-expanded="true"]{background:var(--white,#fff);color:var(--ink);box-shadow:0 0 0 1px var(--border);}
+.fb14-btn:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.fb14-off,.fb14-deny{display:none!important;}
+#fb14-pop{position:fixed;z-index:900;width:348px;max-width:calc(100vw - 24px);max-height:min(640px,calc(100vh - 96px));display:flex;flex-direction:column;background:var(--white,#fff);border:1px solid var(--border);border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.06),0 24px 60px rgba(0,0,0,.16);overflow:hidden;animation:fb14in .14s ease-out;}
+body.dark #fb14-pop{background:#1c1c1f;}
+@keyframes fb14in{from{transform:translateY(-6px);opacity:0;}to{transform:none;opacity:1;}}
 @media (prefers-reduced-motion:reduce){#fb14-pop{animation:none;}}
-.fb14-hd{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid var(--border);}
-.fb14-hd b{font-size:15px;font-weight:600;flex:1;}
-.fb14-x{all:unset;cursor:pointer;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:17px;}
-.fb14-x:hover{background:var(--off);}
-.fb14-x:focus-visible,.fb14-mv:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
-.fb14-body{flex:1;overflow-y:auto;padding:8px 12px 20px;}
-.fb14-sec{border-bottom:1px solid var(--faint);padding:6px 0;}
-.fb14-row{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:8px;font-size:13px;}
-.fb14-row:hover{background:var(--off);}
-.fb14-row label{flex:1;min-width:0;display:flex;align-items:center;gap:9px;cursor:pointer;}
-.fb14-row label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.fb14-row.main label span{font-weight:600;}
-.fb14-row.sub{padding-left:28px;color:var(--muted);}
-.fb14-row input{accent-color:var(--ink);width:15px;height:15px;flex:none;cursor:pointer;}
+.fb14-hd{display:flex;align-items:flex-start;gap:10px;padding:16px 12px 12px 18px;}
+.fb14-hd>div{flex:1;min-width:0;}
+.fb14-hd b{display:block;font-size:14px;font-weight:600;}
+.fb14-hd span{display:block;margin-top:2px;font-size:12px;color:var(--muted);}
+.fb14-x{all:unset;cursor:pointer;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:16px;color:var(--muted);}
+.fb14-x:hover{background:var(--off);color:var(--ink);}
+.fb14-x:focus-visible,.fb14-mv:focus-visible,.fb14-sw:focus-visible,.fb14-chip input:focus-visible+span{outline:2px solid var(--ink);outline-offset:1px;}
+.fb14-body{flex:1;overflow-y:auto;padding:0 10px 10px;}
+.fb14-sec{padding:4px 0;border-top:1px solid var(--faint);}
+.fb14-sec:first-child{border-top:0;}
+.fb14-line{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 8px;border-radius:8px;}
+.fb14-line:hover{background:var(--off);}
+.fb14-line label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:500;color:var(--ink);}
+.fb14-line label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb14-sec.is-off .fb14-line label span{color:var(--muted);font-weight:400;}
+.fb14-sw{appearance:none;-webkit-appearance:none;flex:none;margin:0;width:30px;height:18px;border-radius:999px;background:var(--border);position:relative;cursor:pointer;transition:background .15s;}
+.fb14-sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s;}
+.fb14-sw:checked{background:var(--ink);}
+.fb14-sw:checked::after{transform:translateX(12px);}
+body.dark .fb14-sw:checked::after{background:#1c1c1f;}
+@media (prefers-reduced-motion:reduce){.fb14-sw,.fb14-sw::after{transition:none;}}
+.fb14-mvs{display:flex;gap:2px;opacity:0;}
+.fb14-line:hover .fb14-mvs,.fb14-line:focus-within .fb14-mvs{opacity:1;}
+@media (hover:none){.fb14-mvs{opacity:1;}}
 .fb14-mv{all:unset;cursor:pointer;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--muted);font-size:14px;}
-.fb14-mv:hover{background:var(--white,#fff);color:var(--ink);}
-.fb14-mv[disabled]{opacity:.25;cursor:default;}
-.fb14-ft{padding:12px 18px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);}
+.fb14-mv:hover{background:var(--white,#fff);color:var(--ink);box-shadow:0 0 0 1px var(--border);}
+.fb14-mv[disabled]{opacity:.25;cursor:default;box-shadow:none;background:none;}
+.fb14-chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 8px 10px 48px;}
+.fb14-chip{cursor:pointer;display:inline-flex;}
+.fb14-chip input{position:absolute;opacity:0;pointer-events:none;}
+.fb14-chip span{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;border:1px solid var(--border);font-size:11.5px;color:var(--muted);white-space:nowrap;}
+.fb14-chip span::before{content:"";width:6px;height:6px;border-radius:50%;border:1px solid currentColor;}
+.fb14-chip input:checked+span{color:var(--ink);background:var(--off);border-color:transparent;}
+.fb14-chip input:checked+span::before{background:currentColor;}
+.fb14-chip input:disabled+span{opacity:.45;cursor:default;}
+.fb14-note{margin:8px 8px 2px;font-size:11.5px;line-height:1.45;color:var(--muted);}
+.fb14-ft{padding:10px 12px 10px 18px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--muted);}
+.fb14-ft button{all:unset;cursor:pointer;height:28px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:500;color:var(--ink);}
+.fb14-ft button:hover{background:var(--off);}
+.fb14-ft button:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
 </style>
 <script id="fb14-script">
 (function(){
@@ -35503,7 +35539,17 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
   const save=o=>{try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}};
   const txt=el=>(el&&el.textContent||'').trim().replace(/\s+/g,' ');
   const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
-  let MODEL=[];
+  let MODEL=[],DENIED=0;
+  // What a section or card needs from the role an admin gave this account. Anything not allowed
+  // is hidden outright and is not offered in the panel, whatever was saved before.
+  const C=k=>{try{return typeof can!=='function'||!!can(k);}catch(e){return true;}};
+  const NEED=[[/^sec:(business-overview|active-clients)/,()=>C('reporting')],
+    [/^sec:over-budget/,()=>C('viewFinancials')],
+    [/^sec:team-today/,()=>C('team')||C('viewTeamTodo')],
+    [/^sec:timesheets/,()=>C('team')],
+    [/^(card|kpi):(overdue-invoices|uninvoiced|quotes?-|invoiced|revenue|paid|awaiting|over-budget)/,()=>C('viewFinancials')],
+    [/^card:quiet-clients/,()=>C('contacts')]];
+  const allowed=k=>NEED.every(([re,ok])=>!re.test(k)||ok());
   // Read the dashboard as it was drawn: sections (a heading and what follows it) and the cards inside them
   function scan(){
     const sc=$('dash-scroll');if(!sc)return[];
@@ -35529,7 +35575,10 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
   }
   function apply(){
     const sc=$('dash-scroll');if(!sc)return;
-    const st=load();MODEL=scan();
+    const st=load();MODEL=scan();DENIED=0;
+    MODEL.forEach(s=>{s.deny=!allowed(s.key);if(s.deny)DENIED++;s.els.forEach(el=>el.classList.toggle('fb14-deny',s.deny));
+      s.items.forEach(it=>{it.deny=!allowed(it.key);if(it.deny&&!s.deny)DENIED++;it.el.classList.toggle('fb14-deny',it.deny);});s.items=s.items.filter(it=>!it.deny);});
+    MODEL=MODEL.filter(s=>!s.deny);
     // order: saved sections first, in their saved order; the welcome block stays on top
     if(st.order.length){
       const pos=k=>{const i=st.order.indexOf(k);return i<0?1e3:i;};
@@ -35537,15 +35586,17 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
       if(sorted.some((s,i)=>s!==mov[i])){sorted.forEach(s=>s.els.forEach(el=>sc.appendChild(el)));MODEL=[...MODEL.filter(s=>s.fixed),...sorted];}
     }
     MODEL.forEach(s=>{const off=!!st.off[s.key];s.els.forEach(el=>el.classList.toggle('fb14-off',off));s.items.forEach(it=>it.el.classList.toggle('fb14-off',!!st.off[it.key]));});
-    if(!sc.querySelector('.fb14-bar'))sc.insertAdjacentHTML('afterbegin',`<div class="fb14-bar"><button type="button" class="d-action" onclick="fb14Open()"><i class="ti ti-adjustments-horizontal" aria-hidden="true" style="font-size:13px;"></i> Customise</button></div>`);
+    if(!sc.querySelector('.fb14-bar'))sc.insertAdjacentHTML('afterbegin',`<div class="fb14-bar"><button type="button" class="fb14-btn" id="fb14-btn" aria-haspopup="dialog" aria-expanded="${$('fb14-pop')?'true':'false'}" onclick="fb14Open()"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>Customise</button></div>`);
+    try{const h=sc.querySelector('.dh-hero');if(h)sc.style.setProperty('--fb14-r',Math.max(8,sc.getBoundingClientRect().right-h.getBoundingClientRect().right-(sc.offsetWidth-sc.clientWidth))+'px');}catch(e){}
     if($('fb14-pop'))list();
   }
   function list(){
     const b=$('fb14-list');if(!b)return;const st=load(),mov=MODEL.filter(s=>!s.fixed);
-    b.innerHTML=MODEL.map(s=>{const i=mov.indexOf(s);
-      return`<div class="fb14-sec"><div class="fb14-row main"><label><input type="checkbox" ${st.off[s.key]?'':'checked'} onchange="fb14Tog('${E(s.key)}',this.checked)"><span>${E(s.name)}</span></label>
-        ${s.fixed?'':`<button type="button" class="fb14-mv" aria-label="Move ${E(s.name)} up" title="Move up" onclick="fb14Move('${E(s.key)}',-1)"${i<=0?' disabled':''}><i class="ti ti-arrow-up" aria-hidden="true"></i></button><button type="button" class="fb14-mv" aria-label="Move ${E(s.name)} down" title="Move down" onclick="fb14Move('${E(s.key)}',1)"${i>=mov.length-1?' disabled':''}><i class="ti ti-arrow-down" aria-hidden="true"></i></button>`}</div>
-        ${s.items.length>1?s.items.map(it=>`<div class="fb14-row sub"><label><input type="checkbox" ${st.off[it.key]?'':'checked'} ${st.off[s.key]?'disabled':''} onchange="fb14Tog('${E(it.key)}',this.checked)"><span>${E(it.name)}</span></label></div>`).join(''):''}</div>`;}).join('');
+    b.innerHTML=MODEL.map(s=>{const i=mov.indexOf(s),off=!!st.off[s.key];
+      return`<div class="fb14-sec${off?' is-off':''}"><div class="fb14-line"><label><input type="checkbox" class="fb14-sw" role="switch" ${off?'':'checked'} onchange="fb14Tog('${E(s.key)}',this.checked)"><span>${E(s.name)}</span></label>
+        ${s.fixed?'':`<span class="fb14-mvs"><button type="button" class="fb14-mv" aria-label="Move ${E(s.name)} up" title="Move up" onclick="fb14Move('${E(s.key)}',-1)"${i<=0?' disabled':''}><i class="ti ti-arrow-up" aria-hidden="true"></i></button><button type="button" class="fb14-mv" aria-label="Move ${E(s.name)} down" title="Move down" onclick="fb14Move('${E(s.key)}',1)"${i>=mov.length-1?' disabled':''}><i class="ti ti-arrow-down" aria-hidden="true"></i></button></span>`}</div>
+        ${s.items.length>1?`<div class="fb14-chips" role="group" aria-label="${E(s.name)}: cards">${s.items.map(it=>`<label class="fb14-chip"><input type="checkbox" ${st.off[it.key]?'':'checked'} ${off?'disabled':''} onchange="fb14Tog('${E(it.key)}',this.checked)"><span>${E(it.name)}</span></label>`).join('')}</div>`:''}</div>`;}).join('')
+      +(DENIED?`<p class="fb14-note">Sections your role does not include are not listed. An admin sets these in Settings.</p>`:'');
   }
   window.fb14Tog=function(k,on){const st=load();if(on)delete st.off[k];else st.off[k]=1;save(st);apply();};
   window.fb14Move=function(k,d){
@@ -35554,15 +35605,19 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     const btn=document.querySelector(`#fb14-list button[onclick="fb14Move('${k}',${d})"]`);if(btn&&!btn.disabled)btn.focus();
   };
   window.fb14Reset=function(){save({off:{},order:[]});try{renderDashboard();}catch(e){}};
-  window.fb14Close=function(){$('fb14-pop')?.remove();};
+  window.fb14Close=function(){$('fb14-pop')?.remove();$('fb14-btn')?.setAttribute('aria-expanded','false');};
+  function place(){const p=$('fb14-pop'),b=$('fb14-btn');if(!p)return;const r=b?b.getBoundingClientRect():{bottom:60,right:innerWidth-24};
+    p.style.top=Math.max(12,Math.min(r.bottom+8,innerHeight-200))+'px';p.style.right=Math.max(12,innerWidth-r.right)+'px';}
   window.fb14Open=function(){
     if($('fb14-pop'))return fb14Close();
     const p=document.createElement('aside');p.id='fb14-pop';p.setAttribute('role','dialog');p.setAttribute('aria-label','Customise dashboard');
-    p.innerHTML=`<div class="fb14-hd"><b>Customise dashboard</b><button type="button" class="fb14-x" aria-label="Close" onclick="fb14Close()"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+    p.innerHTML=`<div class="fb14-hd"><div><b>Customise dashboard</b><span>Choose what shows and in what order</span></div><button type="button" class="fb14-x" aria-label="Close" onclick="fb14Close()"><i class="ti ti-x" aria-hidden="true"></i></button></div>
       <div class="fb14-body" id="fb14-list"></div>
-      <div class="fb14-ft"><span style="flex:1;">Your own view, saved in this browser</span><button type="button" class="d-action" onclick="fb14Reset()">Reset</button></div>`;
-    document.body.appendChild(p);list();p.querySelector('.fb14-x').focus();
+      <div class="fb14-ft"><span style="flex:1;">Saved in this browser</span><button type="button" onclick="fb14Reset()">Reset</button></div>`;
+    document.body.appendChild(p);list();place();$('fb14-btn')?.setAttribute('aria-expanded','true');p.querySelector('.fb14-sw,.fb14-x')?.focus();
   };
+  document.addEventListener('mousedown',e=>{const p=$('fb14-pop');if(p&&!p.contains(e.target)&&!e.target.closest('.fb14-bar'))fb14Close();});
+  window.addEventListener('resize',place);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('fb14-pop')&&!document.querySelector('.modal-bg.on'))fb14Close();});
   if(typeof renderDashboard==='function'){
     const _r=renderDashboard;
@@ -35658,6 +35713,94 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     return{html:`<table class="c2-sg fb15${multi?' multi':''}" style="min-width:${240+days.length*(multi?48:104)+80}px;">${_c2SchedHead(days,240,80)}<tbody>${rows||empty}</tbody>${rows?foot:''}</table>
       <div class="c2-sched-note">${rows?`<button type="button" class="d-action sm" onclick="fb15FoldAll(${anyOpen},window._fb15Keys)">${anyOpen?'Collapse all':'Expand all'}</button> `:''}Scheduled and logged time for the people selected above. Faded = done. Hover a booking for its details, select it to edit.</div>`,grand};
   };
+})();
+</script>
+<style id="fb16-style">
+/* Dec 2026 (fb16): remove a label from a list row, ticked labels first in the list picker, bold and italic in board notes */
+.job-label-pip{display:inline-flex;align-items:center;gap:2px;}
+.fb16-lx{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;margin:0 -2px 0 1px;border-radius:50%;font-size:10px;opacity:.55;}
+.fb16-lx:hover{opacity:1;background:currentColor;}
+.fb16-lx:hover i{color:#fff;}
+.fb16-lx:focus-visible{opacity:1;outline:2px solid currentColor;outline-offset:1px;}
+.fb16-total{align-items:flex-end;margin-top:10px;}
+.fb16-total em{font-style:normal;font-weight:600;font-size:13px;color:var(--ink);margin-right:auto;align-self:center;}
+.fb11-t tfoot tr.fb16-plan td{font-weight:400;color:var(--muted);background:none;border-top:0;padding-top:6px;padding-bottom:6px;}
+.fb16-total b.fb11-neg,.fb11-t tfoot tr.fb16-plan td.fb11-neg{color:var(--red);}
+.fb16-lp-sep{height:1px;margin:5px 8px;background:var(--border);}
+#fb16-fmt{position:fixed;z-index:1200;display:none;gap:2px;padding:3px;background:var(--white,#fff);border:1px solid var(--border);border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.12);}
+#fb16-fmt.on{display:flex;}
+body.dark #fb16-fmt{background:#1c1c1f;}
+#fb16-fmt button{all:unset;cursor:pointer;width:26px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;font-size:13px;color:var(--ink);font-family:Georgia,'Times New Roman',serif;}
+#fb16-fmt button:hover{background:var(--off);}
+#fb16-fmt .b{font-weight:700;}
+#fb16-fmt .i{font-style:italic;}
+.r5-text strong,.r5-ci-v strong{font-weight:650;}
+</style>
+<script id="fb16-script">
+(function(){
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const A=s=>E(JSON.stringify(String(s)));
+
+  // ── 1 · A little x on each label in the jobs and invoices lists ──
+  window.fb16LblX=function(jobId,label){
+    if(typeof can==='function'&&!can('editJobDetails'))return'';
+    return`<button type="button" class="fb16-lx" title="Remove ${E(label)}" aria-label="Remove label ${E(label)} from job ${E(jobId)}" onclick="fb16LblDel(${A(jobId)},${A(label)},event)"><i class="ti ti-x" aria-hidden="true"></i></button>`;
+  };
+  window.fb16LblDel=function(jobId,label,ev){
+    if(ev){ev.stopPropagation();ev.preventDefault();}
+    const j=jobs.find(x=>String(x.id)===String(jobId));if(!j)return;
+    if(typeof can==='function'&&!can('editJobDetails')){toast('Changing labels needs the “Edit job details” permission','warn');return;}
+    const was=[...(j.labels||[])];if(!was.includes(label))return;
+    const put=v=>{j.labels=v;try{_keepJobEdits(j,['labels']);}catch(e){}
+      try{if(typeof activeJobId!=='undefined'&&activeJobId===j.id){activeLabels=[...j.labels];renderLabels();}}catch(e){}
+      try{const il=document.getElementById('invoices-list');if(il&&il.offsetParent)renderInvoices();else renderJobs();}catch(e){}};
+    put(was.filter(n=>n!==label));
+    window._fb16Undo=()=>put(was);
+    toast(`${E(label)} removed from ${E(j.id)} · <a href="#" onclick="event.preventDefault();_fb16Undo&&_fb16Undo()" style="color:inherit;font-weight:600;">Undo</a>`,'info',5000);
+  };
+
+  // ── 2 · Bold and italic in board notes: **bold** and *italic*, with buttons and Cmd/Ctrl+B, I ──
+  const fmt=html=>String(html).split(/(<[^>]+>)/).map((t,i)=>i%2?t:t
+    .replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g,'<strong>$1</strong>')
+    .replace(/(^|[\s(])\*(\S(?:[^*\n]*?\S)?)\*(?=$|[\s.,;:!?)])/g,'$1<em>$2</em>')).join('');
+  if(typeof bvLinkText==='function'){
+    const _l=bvLinkText;const w=function(){const r=_l.apply(this,arguments);try{return /\*\S/.test(r)?fmt(r):r;}catch(e){return r;}};
+    window.bvLinkText=w;try{eval('bvLinkText=w');}catch(e){}
+  }
+  const NOTE='textarea.r5-ta,textarea.bv-desc';
+  function wrap(ta,m){
+    const a=ta.selectionStart,b=ta.selectionEnd,v=ta.value,n=m.length;
+    const out=v.slice(a-n,a)===m&&v.slice(b,b+n)===m&&(n===2||(v[a-2]!=='*'&&v[b+1]!=='*'));
+    const sel=v.slice(a,b),inn=b-a>2*n&&sel.startsWith(m)&&sel.endsWith(m)&&(n===2||(sel[1]!=='*'&&sel[sel.length-2]!=='*'));
+    if(out){ta.setRangeText(sel,a-n,b+n,'select');}
+    else if(inn){ta.setRangeText(sel.slice(n,-n),a,b,'select');}
+    else if(a===b){ta.setRangeText(m+m,a,b,'end');ta.setSelectionRange(a+n,a+n);}
+    else{// keep the markers hard against the words, and never span a line
+      let x=a,y=b;while(x<y&&/\s/.test(v[x]))x++;while(y>x&&/\s/.test(v[y-1]))y--;
+      const body=v.slice(x,y).split('\n').map(l=>l.trim()?l.replace(/^(\s*)(.*?)(\s*)$/,`$1${m}$2${m}$3`):l).join('\n');
+      ta.setRangeText(body,x,y,'select');if(!body.includes('\n'))ta.setSelectionRange(x+n,x+body.length-n);}
+    ta.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  let bar=null,cur=null;
+  function show(ta){
+    if(!bar){bar=document.createElement('div');bar.id='fb16-fmt';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Text style');
+      const mac=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
+      bar.innerHTML=`<button type="button" class="b" data-m="**" title="Bold (${mac}B)" aria-label="Bold">B</button><button type="button" class="i" data-m="*" title="Italic (${mac}I)" aria-label="Italic">I</button>`;
+      bar.addEventListener('mousedown',e=>{e.preventDefault();const b=e.target.closest('[data-m]');if(b&&cur&&cur.isConnected)wrap(cur,b.dataset.m);});
+      document.body.appendChild(bar);}
+    cur=ta;const r=ta.getBoundingClientRect();
+    bar.classList.add('on');bar.style.left=Math.max(8,Math.min(r.right-62,innerWidth-70))+'px';bar.style.top=Math.max(8,r.top-34)+'px';
+  }
+  const hide=()=>{if(bar)bar.classList.remove('on');cur=null;};
+  document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.matches&&t.matches(NOTE))show(t);else hide();});
+  document.addEventListener('focusout',e=>{if(e.target===cur)setTimeout(()=>{if(!document.activeElement||!document.activeElement.matches||!document.activeElement.matches(NOTE))hide();},0);});
+  document.addEventListener('input',e=>{if(e.target===cur)show(cur);});
+  document.addEventListener('scroll',()=>{if(cur&&cur.isConnected)show(cur);else hide();},true);
+  document.addEventListener('keydown',e=>{
+    const t=e.target;if(!t||!t.matches||!t.matches(NOTE)||!(e.metaKey||e.ctrlKey)||e.altKey||e.shiftKey)return;
+    const k=e.key.toLowerCase();if(k!=='b'&&k!=='i')return;
+    e.preventDefault();e.stopPropagation();wrap(t,k==='b'?'**':'*');
+  },true);
 })();
 </script>
 </body>
