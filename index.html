@@ -7970,7 +7970,7 @@ const COL_DEFS={
   inv:{target:()=>document.getElementById('invoices-list'),cols:[['company','Company'],['num','Invoice #'],['job','Job'],['labels','Labels'],['po','PO'],['sent','Sent date'],['due','Due date'],['paid','Paid date'],['status','Status']]},
   qt:{target:()=>document.getElementById('quotes-list'),cols:[['co','Company'],['val','Value'],['status','Status'],['date','Sent date']]},
 };
-function _hiddenCols(key){try{return JSON.parse(localStorage.getItem('cc_hidecols_'+key)||'[]');}catch(e){return[];}}
+function _hiddenCols(key){try{const raw=localStorage.getItem('cc_hidecols_'+key);if(raw==null&&key==='jobs')return['budget','hours'];return JSON.parse(raw||'[]');}catch(e){return[];}}
 function applyColPrefs(key){
   const def=COL_DEFS[key];const el=def.target();if(!el)return;
   const hidden=_hiddenCols(key);
@@ -11570,8 +11570,8 @@ function renderSettings(){
       <div class="sett-card">
         <div class="sett-card-hd">Expense types</div>
         <div class="sett-card-body">
-          <div class="fb5-exp-hint">Set a cost rate where an expense has a standard price. Choosing that type on a job fills the cost in; leave it blank for expenses priced each time.</div>
-          <div id="sett-exp-chips" class="fb5-exp-list">${EXPENSE_ITEMS.map((item,i)=>`<div class="fb5-exp-row"><span class="fb5-exp-name">${esc(item)}</span><label class="fb5-exp-rate"><span>$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="No set rate" aria-label="Cost rate for ${esc(item)}" value="${_expRate(item)||''}" onchange="setExpenseRate(EXPENSE_ITEMS[${i}],this.value);toast('Saved','success')"></label><label class="fb5-exp-rate fb9-acc"><span>Acct</span><input inputmode="numeric" maxlength="12" placeholder="200" aria-label="Xero account code for ${esc(item)}" value="${esc(_expAccount(item))}" onchange="setExpenseAccount(EXPENSE_ITEMS[${i}],this.value);toast('Saved','success')"></label><button type="button" class="fb5-exp-x" title="Remove ${esc(item)}" aria-label="Remove ${esc(item)}" onclick="removeSettItem('exp',EXPENSE_ITEMS[${i}],this)"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('')}</div>
+          <div class="fb5-exp-hint">Set a cost rate where an expense has a standard price. Choosing that type on a job fills the cost in; leave it blank for expenses priced each time. A sell rate sets what the client is charged when no markup is entered, and the note is added to the expense.</div>
+          <div id="sett-exp-chips" class="fb5-exp-list">${EXPENSE_ITEMS.map((item,i)=>`<div class="fb5-exp-row"><span class="fb5-exp-name">${esc(item)}</span><label class="fb5-exp-rate"><span>$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="No set rate" aria-label="Cost rate for ${esc(item)}" value="${_expRate(item)||''}" onchange="setExpenseRate(EXPENSE_ITEMS[${i}],this.value);toast('Saved','success')"></label><label class="fb5-exp-rate fb9-acc"><span>Acct</span><input inputmode="numeric" maxlength="12" placeholder="200" aria-label="Xero account code for ${esc(item)}" value="${esc(_expAccount(item))}" onchange="setExpenseAccount(EXPENSE_ITEMS[${i}],this.value);toast('Saved','success')"></label>${window.fb17ExpDefHTML?fb17ExpDefHTML(item,i):''}<button type="button" class="fb5-exp-x" title="Remove ${esc(item)}" aria-label="Remove ${esc(item)}" onclick="removeSettItem('exp',EXPENSE_ITEMS[${i}],this)"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('')}</div>
           <div style="display:flex;gap:8px;">
             <input id="sett-exp-new" class="form-inp" placeholder="Add new expense type…" style="flex:1;" onkeydown="if(event.key==='Enter')addSettItem('exp')">
             <button class="d-action" onclick="addSettItem('exp')"><i class="ti ti-plus" style="font-size:11px"></i> Add</button>
@@ -15205,7 +15205,7 @@ function _c2SrcRender(){
   const el=document.getElementById('c2-src-body');if(!el)return;
   const j=jobs.find(x=>x.id===_c2Src.jobId);if(!j)return;
   let head='';
-  if(_c2Src.type==='plan')head=`<div class="c2-hint" style="margin-bottom:10px;">Every plan item and approved expense. Untick anything to leave it off this invoice.</div>`;
+  if(_c2Src.type==='plan')head=`<div class="c2-hint" style="margin-bottom:10px;">Every plan item and approved expense. Untick a line, or a whole phase, to leave it off this invoice.</div>`;
   if(_c2Src.type==='quote'){
     const qs=_c2JobQuotes(j);
     head=qs.length?`<div class="field"><label>Quote</label><select class="cc-select" style="width:100%;" onchange="_c2Src.quoteId=this.value;_c2SrcRender()">${qs.map(q=>`<option value="${esc(String(q.id))}"${String(q.id)===String(_c2Src.quoteId)?' selected':''}>${esc(q.quoteNumber||q.id)} · ${esc(String(q.quoteName||'Quote').replace(/^\[\d+\]\s*/,''))} · ${_c2m2(q.totalAmountExTax)} ex GST${q._local?'':' (Streamtime)'}</option>`).join('')}</select></div>`
@@ -15218,7 +15218,7 @@ function _c2SrcRender(){
     </div>`;
   }
   const res=_c2SrcLines();const _pl=_c2Src.type==='plan';const off=_pl?(_c2Src.off||(_c2Src.off={})):{};const t=_c2Totals(res.lines,null);const tOn=_pl?_c2Totals(res.lines.filter((l,i)=>!off[i]),null):t;
-  const rows=t.rows.map((r,i)=>{const l=res.lines[i];return`<tr${off[i]?' class="fb5-off"':''}><td>${_pl?`<input type="checkbox" class="fb5-inc" aria-label="Include ${esc(r.desc)}"${off[i]?'':' checked'} onchange="_c2Src.off[${i}]=!this.checked;_c2SrcRender()">`:''}${esc(r.desc)}${l._src==='streamtime'?' <span class="c2-hint">(Streamtime rate)</span>':''}</td><td class="c2-amt">${l._mins!=null?esc(formatHrs(l._mins/60)):esc(_c2qty(r.qty))}</td><td class="c2-amt">${r.unit>0||r.unit<0?_c2m2(r.unit):'<span style="color:var(--warn-ink);">No rate</span>'}</td><td class="c2-amt">${_c2m2(r.amount)}</td></tr>`;}).join('');
+  const rows=t.rows.map((r,i)=>{const l=res.lines[i];return(_pl&&window.fb17Grp?fb17Grp(res.lines,i,off):'')+`<tr${off[i]?' class="fb5-off"':''}><td>${_pl?`<input type="checkbox" class="fb5-inc" aria-label="Include ${esc(r.desc)}"${off[i]?'':' checked'} onchange="_c2Src.off[${i}]=!this.checked;_c2SrcRender()">`:''}${esc(r.desc)}${l._src==='streamtime'?' <span class="c2-hint">(Streamtime rate)</span>':''}</td><td class="c2-amt">${l._mins!=null?esc(formatHrs(l._mins/60)):esc(_c2qty(r.qty))}</td><td class="c2-amt">${r.unit>0||r.unit<0?_c2m2(r.unit):'<span style="color:var(--warn-ink);">No rate</span>'}</td><td class="c2-amt">${_c2m2(r.amount)}</td></tr>`;}).join('');
   const notes=[];
   if(res.warn&&res.warn.length)notes.push(`<div class="c2-warn">No rate for: ${res.warn.map(esc).join(', ')}. These lines are $0 — set a rate on the plan item, or edit the lines after.</div>`);
   if(res.skippedNonBill)notes.push(`<div class="c2-hint">${esc(formatHrs(res.skippedNonBill/60))} of non-billable time left out.</div>`);
@@ -35801,6 +35801,251 @@ body.dark #fb16-fmt{background:#1c1c1f;}
     const k=e.key.toLowerCase();if(k!=='b'&&k!=='i')return;
     e.preventDefault();e.stopPropagation();wrap(t,k==='b'?'**':'*');
   },true);
+})();
+</script>
+<style id="fb17-style">
+/* Dec 2026 (fb17): the part-built items from the feedback sheet */
+.fb17-grp td{background:var(--off);font-weight:600;font-size:12px;padding-top:7px!important;padding-bottom:7px!important;}
+.fb17-grp label{display:inline-flex;align-items:center;gap:8px;cursor:pointer;}
+.fb17-grp .n{font-weight:400;color:var(--muted);}
+.fb17-hide{display:none!important;}
+.fb17-disp{position:relative;display:inline-block;}
+.fb17-disp>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--border);border-radius:8px;color:var(--ink);}
+.fb17-disp>summary::-webkit-details-marker{display:none;}
+.fb17-disp>summary:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.fb17-disp-pop{position:absolute;z-index:30;top:32px;left:0;min-width:220px;padding:8px;background:var(--white,#fff);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:2px;}
+body.dark .fb17-disp-pop{background:#1c1c1f;}
+.fb17-disp-pop label{display:flex!important;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer;color:var(--ink);}
+.fb17-disp-pop label:hover{background:var(--off);}
+.fb17-disp-pop input{accent-color:var(--ink);}
+.fb17-fx{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 0;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--off);font-size:12px;color:var(--ink);}
+.fb17-fx input{width:90px;height:28px;}
+.fb17-fx .sp{flex:1;}
+.fb17-fxnote{margin:10px 0 0;font-size:11.5px;color:var(--muted);}
+.fb17-ed-hint{margin:8px 0 0;font-size:11.5px;color:var(--muted);}
+.fb17-def{display:inline-flex;align-items:center;gap:4px;}
+.fb17-def.d input{width:190px;}
+#fb17-bar{position:fixed;z-index:60;display:none;gap:2px;padding:3px;background:var(--white,#fff);border:1px solid var(--border);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.10);}
+#fb17-bar.on{display:flex;}
+body.dark #fb17-bar{background:#1c1c1f;}
+#fb17-bar button{all:unset;cursor:pointer;width:28px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;font-size:15px;color:var(--muted);}
+#fb17-bar button:hover{background:var(--off);color:var(--ink);}
+#fb17-bar button.danger:hover{color:var(--red);}
+#fb17-bar button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;}
+.fb17-gs-tip{padding:8px 14px;font-size:11.5px;color:var(--muted);}
+.fb17-gs-tip kbd{font:inherit;padding:0 5px;border:1px solid var(--border);border-radius:5px;}
+</style>
+<script id="fb17-script">
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const A=s=>E(JSON.stringify(String(s)));
+  const C=k=>{try{return typeof can!=='function'||!!can(k);}catch(e){return true;}};
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const keep=(j,keys)=>{try{_keepJobEdits(j,keys);}catch(e){}};
+  const norm=s=>String(s||'').trim().toLowerCase();
+
+  // ── 1 · New job: the PO typed on the form is kept ──
+  wrapFn('createJob',f=>function(){
+    const po=String($('nj-po')?.value||'').trim().slice(0,60),before=new Set(jobs.map(j=>j.id));
+    const r=f.apply(this,arguments);
+    try{const j=jobs.find(x=>!before.has(x.id));if(j&&po){j.po=po;keep(j,['po']);try{saveData();}catch(e){}
+      try{if(activeJobId===j.id)openJobDetail(j.id);}catch(e){}}if(j&&$('nj-po'))$('nj-po').value='';}catch(e){console.warn('fb17 po',e);}
+    return r;
+  });
+
+  // ── 2 · Invoice: the reference is saved (per invoice number), display options, currency conversion ──
+  const invJob=()=>{try{return jobs.find(x=>x.id===activeJobId)||null;}catch(e){return null;}};
+  const SHOW=[['heads','Section headings','.inv-sec-h'],['subs','Section subtotals','.inv-sub'],['amts','Line amounts','.inv-line .inv-lv'],['qty','Quantity and rate','.c2-inv-q:not([data-po])'],['pay','Payment details','.fb13-inv-foot']];
+  const showOf=j=>Object.assign({heads:true,subs:true,amts:true,qty:true,pay:true},(j.invShow||{})[String(j.invNum||'')]||{});
+  window.fb17Show=function(k,on){const j=invJob();if(!j)return;const all=j.invShow||{},n=String(j.invNum||'');all[n]=Object.assign({},all[n],{[k]:!!on});j.invShow=all;keep(j,['invShow']);applyShow(j);};
+  function applyShow(j){const body=$('inv-body');if(!body)return;const s=showOf(j);
+    SHOW.forEach(([k,,sel])=>body.querySelectorAll(sel).forEach(el=>el.classList.toggle('fb17-hide',!s[k])));}
+  const base=j=>{try{const c=j.rateCard&&_c2Card(j.rateCard);return(c&&c.currency)||'NZD';}catch(e){return'NZD';}};
+  window.fb17Fx=function(){
+    const j=invJob(),inp=$('fb17-fx-rate');if(!j||!inp)return;
+    const rate=parseFloat(inp.value),cur=j.invCurrency,from=base(j);
+    if(!(rate>0)){toast('Enter the exchange rate first, for example 0.59','warn');inp.focus();return;}
+    let lines;try{lines=(Array.isArray(j.invLines)&&j.invLines.length?j.invLines.map(l=>({desc:l.desc,qty:l.qty,unit:l.unit,mins:l.mins})):_c2PlanLines(j));}catch(e){lines=[];}
+    if(!lines.length){toast('There are no lines to convert yet','warn');return;}
+    const conv=lines.map(l=>{const o={desc:l.desc,qty:l.qty,unit:Math.round(_c2num(l.unit)*rate*100)/100};if(l.mins!=null)o.mins=l.mins;return o;});
+    _c2SetInvLines(j,conv,{type:'plan',label:`Converted from ${from} at ${rate}`});
+    j.invFx={from,to:cur,rate,num:String(j.invNum||'')};keep(j,['invFx','invLines','invSource','invTotal']);
+    try{logActivity(j.id,MY_PERSON,'invoice_fx',`Invoice #${E(j.invNum)} converted from ${E(from)} to <strong>${E(cur)}</strong> at ${E(rate)}`);}catch(e){}
+    renderInvoice(j);try{renderStats(j);}catch(e){}
+    toast(`Amounts converted to ${E(cur)}. “Create from…” brings back the ${E(from)} figures`,'success',4500);
+  };
+  wrapFn('renderInvoice',f=>function(j){
+    const r=f.apply(this,arguments);
+    try{
+      const body=$('inv-body');if(!j||!body)return r;
+      const n=String(j.invNum||''),ref=$('inv-ref');
+      if(ref&&!ref.dataset.fb17){ref.dataset.fb17='1';ref.textContent=(j.invRefs||{})[n]||'';
+        const po=ref.nextElementSibling;if(po&&po.classList.contains('c2-inv-q'))po.dataset.po='1';
+        ref.addEventListener('blur',()=>{const jj=invJob();if(!jj)return;const v=ref.textContent.replace(/\s+/g,' ').trim().slice(0,120),all=jj.invRefs||{};
+          if((all[n]||'')===v)return;if(v)all[n]=v;else delete all[n];jj.invRefs=all;keep(jj,['invRefs']);toast('Reference saved','success',1600);});
+        ref.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ref.blur();}});}
+      const opts=body.querySelector('.fb9-opts');
+      if(opts&&!opts.querySelector('.fb17-disp')){const s=showOf(j);
+        opts.insertAdjacentHTML('beforeend',`<details class="fb17-disp"><summary><i class="ti ti-eye" aria-hidden="true"></i>Display</summary><div class="fb17-disp-pop">${SHOW.map(([k,l])=>`<label><input type="checkbox"${s[k]?' checked':''} onchange="fb17Show('${k}',this.checked)">${l}</label>`).join('')}</div></details>`);
+        const cur=j.invCurrency,from=base(j),fx=j.invFx&&j.invFx.num===n&&j.invFx.to===cur?j.invFx:null;
+        if(cur&&cur!==from&&!fx)opts.insertAdjacentHTML('afterend',`<div class="fb17-fx no-print" role="group" aria-label="Currency"><span>This invoice is in <b>${E(cur)}</b> but the job is priced in <b>${E(from)}</b>${j.rateCard?'':' (no rate card)'}.</span><span class="sp"></span>
+          <label for="fb17-fx-rate">1 ${E(from)} =</label><input id="fb17-fx-rate" class="form-inp" type="number" min="0" step="0.0001" inputmode="decimal" placeholder="0.59" aria-label="Exchange rate"><span>${E(cur)}</span>
+          <button type="button" class="d-action" onclick="fb17Fx()">Convert amounts</button><button type="button" class="d-action" onclick="openJobSettingsModal()">Choose a rate card</button></div>`);
+        if(fx&&!body.querySelector('.fb17-fxnote')){const g=body.querySelector('.fb6-cur');(g||opts).insertAdjacentHTML('afterend',`<div class="fb17-fxnote">Converted from ${E(fx.from)} at 1 ${E(fx.from)} = ${E(fx.rate)} ${E(fx.to)}</div>`);}
+      }
+      applyShow(j);
+    }catch(e){console.warn('fb17 invoice',e);}
+    return r;
+  });
+  document.addEventListener('click',e=>{document.querySelectorAll('.fb17-disp[open]').forEach(d=>{if(!d.contains(e.target))d.open=false;});});
+
+  // ── 3 · Create invoice from the job plan: tick a whole phase, and remember what a full-plan invoice covered ──
+  const grpOf=l=>{const d=String(l&&l.desc||'');if(/^Expenses — /.test(d))return'Expenses';const k=d.indexOf(' — ');return k>0?d.slice(0,k):'Job plan items';};
+  window.fb17Grp=function(lines,i,off){
+    const g=grpOf(lines[i]);if(i>0&&grpOf(lines[i-1])===g)return'';
+    const idx=lines.map((l,k)=>grpOf(l)===g?k:-1).filter(k=>k>=0);if(new Set(lines.map(grpOf)).size<2)return'';
+    const on=idx.filter(k=>!off[k]).length;
+    return`<tr class="fb17-grp"><td colspan="4"><label><input type="checkbox" class="fb5-inc"${on?' checked':''} aria-label="Include everything in ${E(g)}" onchange="fb17GrpTog(${A(g)},this.checked)">${E(g)} <span class="n">${on} of ${idx.length}</span></label></td></tr>`;
+  };
+  window.fb17GrpTog=function(g,on){try{const ls=_c2SrcLines().lines;_c2Src.off=_c2Src.off||{};ls.forEach((l,i)=>{if(grpOf(l)===g)_c2Src.off[i]=!on;});_c2SrcRender();}catch(e){}};
+  wrapFn('c2ApplyInvSource',f=>function(){
+    let j=null,full=false,descs=[];
+    try{j=jobs.find(x=>x.id===_c2Src.jobId);full=_c2Src.type==='plan'&&!Object.values(_c2Src.off||{}).some(Boolean);if(j&&full)descs=_c2PlanLines(j).map(l=>norm(l.desc));}catch(e){}
+    const r=f.apply(this,arguments);
+    try{if(j&&j.invNum){const all=j.invPlanSnap||{},n=String(j.invNum);if(full&&descs.length)all[n]=descs;else delete all[n];j.invPlanSnap=all;keep(j,['invPlanSnap']);}}catch(e){}
+    return r;
+  });
+  if(typeof window.fb5NewInvoice==='function'){
+    const _n=window.fb5NewInvoice;
+    window.fb5NewInvoice=function(){
+      const r=_n.apply(this,arguments);
+      try{
+        const j=jobs.find(x=>x.id===activeJobId);if(!j||!$('c2-src-modal'))return r;
+        const used=new Set(),snap=j.invPlanSnap||{};
+        (Array.isArray(j.invOthers)?j.invOthers:[]).forEach(s=>{if(s.invStatus==='voided')return;
+          if(Array.isArray(s.invLines)&&s.invLines.length)return; // fixed lines are already handled
+          (snap[String(s.invNum)]||[]).forEach(d=>used.add(d));});
+        if(used.size){_c2Src.off=_c2Src.off||{};let n=0;_c2PlanLines(j).forEach((l,i)=>{if(used.has(norm(l.desc))&&!_c2Src.off[i]){_c2Src.off[i]=true;n++;}});
+          if(n){_c2SrcRender();toast(`${n} line${n===1?'':'s'} already on an earlier invoice ${n===1?'is':'are'} unticked`,'info',4000);}}
+      }catch(e){console.warn('fb17 new invoice',e);}
+      return r;
+    };
+  }
+
+  // ── 4 · Line editor: pick a job plan item for a line ──
+  wrapFn('_c2EdRender',f=>function(id){
+    const r=f.apply(this,arguments);
+    if(id!=='il')return r;
+    try{
+      const body=$('c2ed-il-body'),j=invJob();if(!body||!j)return r;
+      let plan=[];try{plan=_c2PlanLines(j);}catch(e){}
+      let dl=$('fb17-plan-dl');if(!dl){dl=document.createElement('datalist');dl.id='fb17-plan-dl';document.body.appendChild(dl);}
+      dl.innerHTML=plan.map(l=>`<option value="${E(l.desc)}">`).join('');
+      [...body.querySelectorAll('tr')].forEach((tr,i)=>{const inp=tr.querySelector('input[placeholder="Description"]');if(!inp||inp.dataset.fb17)return;inp.dataset.fb17='1';inp.setAttribute('list','fb17-plan-dl');
+        inp.addEventListener('change',()=>{const st=_c2Ed.il,p=plan.find(l=>norm(l.desc)===norm(inp.value));if(!st||!st.lines[i]||!p)return;
+          const l=st.lines[i];l.desc=p.desc;l.qty=p.qty;l.unit=p.unit;if(p.mins!=null)l.mins=p.mins;else delete l.mins;
+          const m=/^Expenses — (.+)$/.exec(p.desc);if(m&&!l.account)l.account=_expAccount(m[1])||'';st.touched=true;_c2EdRender('il');});});
+      const tbl=body.closest('table');
+      if(tbl&&plan.length&&!tbl.parentElement.querySelector('.fb17-ed-hint'))tbl.insertAdjacentHTML('afterend','<div class="fb17-ed-hint">To move a line to a different job plan item, start typing in its description and pick the item. Its quantity and rate come across.</div>');
+    }catch(e){console.warn('fb17 editor',e);}
+    return r;
+  });
+
+  // ── 5 · Expense types: a set sell rate and a default description ──
+  let DEFS={};try{DEFS=JSON.parse(localStorage.getItem('cc_expense_defs')||'{}')||{};}catch(e){DEFS={};}
+  const defOf=name=>{const k=Object.keys(DEFS).find(x=>norm(x)===norm(name));return k?DEFS[k]:null;};
+  window.fb17ExpDef=function(name,key,val){
+    const d=Object.assign({},defOf(name)||{});
+    if(key==='sell'){const v=Math.round((parseFloat(val)||0)*100)/100;if(v>0)d.sell=v;else delete d.sell;}
+    else{const v=String(val||'').trim().slice(0,200);if(v)d.desc=v;else delete d.desc;}
+    Object.keys(DEFS).filter(x=>norm(x)===norm(name)).forEach(x=>delete DEFS[x]);
+    if(Object.keys(d).length)DEFS[name]=d;
+    try{localStorage.setItem('cc_expense_defs',JSON.stringify(DEFS));}catch(e){}
+    toast('Saved','success');
+  };
+  window.fb17ExpDefHTML=function(item,i){const d=defOf(item)||{};
+    return`<label class="fb5-exp-rate fb17-def"><span>Sell $</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Same as cost" aria-label="Sell rate for ${E(item)}" value="${d.sell||''}" onchange="fb17ExpDef(EXPENSE_ITEMS[${i}],'sell',this.value)"></label><label class="fb5-exp-rate fb17-def d"><span>Note</span><input maxlength="200" placeholder="Default description" aria-label="Default description for ${E(item)}" value="${E(d.desc||'')}" onchange="fb17ExpDef(EXPENSE_ITEMS[${i}],'desc',this.value)"></label>`;};
+  const afterAdd=(f,jobOf,typeId,markupId)=>function(){
+    let j=null,n=0,type='',mk=0;
+    try{j=jobOf.apply(this,arguments);n=j?(j.expenses||[]).length:0;type=($('exp-modal')?.querySelector('#'+typeId)||$(typeId))?.value||'';mk=parseFloat(($('exp-modal')?.querySelector('#'+markupId)||$(markupId))?.value)||0;}catch(e){}
+    const r=f.apply(this,arguments);
+    try{
+      const d=defOf(type);if(!j||!d||(j.expenses||[]).length!==n+1)return r;
+      const e=j.expenses[j.expenses.length-1];let ch=false;
+      if(d.sell>0&&!mk){e.sellUnit=d.sell;e.sell=d.sell;e.total=Math.round(d.sell*(e.qty||1)*100)/100;ch=true;}
+      if(d.desc&&!e.notes){e.notes=d.desc;ch=true;}
+      if(ch){try{saveData();}catch(x){}try{renderExpenses();}catch(x){}try{renderStats(j);}catch(x){}}
+    }catch(e){console.warn('fb17 expense',e);}
+    return r;
+  };
+  wrapFn('saveExpenseInline',f=>afterAdd(f,()=>jobs.find(x=>x.id===activeJobId),'ei-desc','ei-markup'));
+  wrapFn('saveExpense',f=>afterAdd(f,jid=>jobs.find(x=>x.id===(jid||activeJobId)),'exp-desc','exp-markup'));
+
+  // ── 6 · Search: actions only when asked for with ">" ──
+  wrapFn('runGlobalSearch',f=>function(q){
+    const raw=String(q==null?'':q),ask=/^\s*>/.test(raw);
+    const r=f.call(this,ask?raw.replace(/^\s*>\s*/,''):raw);
+    try{
+      if(!Array.isArray(_gsResults))return r;
+      const ok=x=>x.cat!=='Actions'||(/^(log |add task)/i.test(x.title||'')?C('todo'):true);
+      const before=_gsResults.length,rest=_gsResults.filter(x=>x.cat!=='Actions');
+      // with nothing else to show, the "add it as a task" fallback stays
+      if(ask)_gsResults=_gsResults.filter(x=>x.cat==='Actions'&&ok(x));
+      else if(rest.length)_gsResults=rest;
+      else _gsResults=_gsResults.filter(ok).slice(0,1);
+      if(_gsResults.length!==before){_gsSel=0;renderGsResults(raw.replace(/^\s*>\s*/,'').trim().toLowerCase());}
+    }catch(e){}
+    return r;
+  });
+
+  // ── 7 · Quick actions on hover: jobs list rows and job plan items ──
+  let bar=null,row=null,hideT=0;
+  const B=(icon,label,act,cls)=>`<button type="button" class="${cls||''}" data-a="${act}" title="${label}" aria-label="${label}"><i class="ti ${icon}" aria-hidden="true"></i></button>`;
+  function ctx(tr){
+    if(!tr)return null;
+    const cb=tr.querySelector('.job-cb[data-id]');
+    if(cb&&tr.closest('.jobs-table'))return{kind:'job',id:cb.dataset.id};
+    const tb=tr.querySelector('.i-todo-btn');
+    if(tb&&tr.closest('#phases-wrap')){const m=/itemId:'([^']+)',phId:'([^']+)'/.exec(tb.getAttribute('onclick')||'');if(m)return{kind:'item',itemId:m[1],phId:m[2]};}
+    return null;
+  }
+  function show(tr){
+    const c=ctx(tr);if(!c){hide();return;}
+    if(!bar){bar=document.createElement('div');bar.id='fb17-bar';bar.setAttribute('role','toolbar');document.body.appendChild(bar);
+      bar.addEventListener('mouseenter',()=>clearTimeout(hideT));bar.addEventListener('mouseleave',()=>hide());
+      bar.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!bar._c)return;e.stopPropagation();run(bar._c,b.dataset.a,b);});}
+    clearTimeout(hideT);row=tr;bar._c=c;
+    bar.setAttribute('aria-label',c.kind==='job'?'Quick actions for job '+c.id:'Quick actions for this item');
+    bar.innerHTML=c.kind==='job'
+      ?B('ti-calendar-plus','Add a task for this job','task')+B('ti-copy','Copy job number and name','copy')+(C('editJobDetails')?B('ti-tag','Labels','labels'):'')+B('ti-arrow-up-right','Open job','open')
+      :B('ti-calendar-plus','Add a to-do for this item','todo')+(C('editJobPlan')?B('ti-copy','Duplicate item','dup')+B('ti-plus','Add an item below','new')+B('ti-trash','Delete item','delete','danger'):'');
+    bar.classList.add('on');
+    const r=tr.getBoundingClientRect(),w=bar.offsetWidth,host=(tr.closest('.jobs-table,#phases-wrap')||tr).getBoundingClientRect();
+    bar.style.top=Math.round(r.top+(r.height-bar.offsetHeight)/2)+'px';
+    bar.style.left=Math.round(Math.min(Math.min(r.right,host.right)-w-10,innerWidth-w-8))+'px';
+  }
+  function hide(now){clearTimeout(hideT);const go=()=>{if(bar)bar.classList.remove('on');row=null;};if(now)go();else hideT=setTimeout(go,120);}
+  function run(c,a,btn){
+    try{
+      if(c.kind==='job'){
+        if(a==='task'){weekOffset=0;openTodoModal(c.id);}
+        else if(a==='copy')uxCopyJob(c.id,btn);
+        else if(a==='labels'){const anchor=row&&row.querySelector('.fb4-lbl-add');fb4JobLabels(c.id,anchor||btn,null);}
+        else if(a==='open')openJobDetail(c.id);
+      }else{ctxTarget={itemId:c.itemId,phId:c.phId};
+        if(a==='delete'){const ph=phases.find(p=>p.id===c.phId),it=ph&&ph.items.find(i=>i.id===c.itemId);ccConfirm(`Delete “${E(it?it.name:'this item')}” from the job plan?`,()=>{ctxTarget={itemId:c.itemId,phId:c.phId};ctxDo('delete');},'Delete',true);}
+        else ctxDo(a);}
+    }catch(e){console.warn('fb17 quick action',e);}
+    if(a!=='copy')hide(true);
+  }
+  document.addEventListener('mouseover',e=>{
+    if(bar&&bar.contains(e.target))return;
+    const tr=e.target.closest&&e.target.closest('.jobs-table tbody tr, #phases-wrap tr');
+    if(tr&&ctx(tr)){if(tr!==row)show(tr);else clearTimeout(hideT);}else if(row)hide();
+  });
+  document.addEventListener('scroll',()=>hide(true),true);
+  wrapFn('navTo',f=>function(){hide(true);return f.apply(this,arguments);});
 })();
 </script>
 </body>
