@@ -63,7 +63,7 @@ def slim(lt):
     job = lt.get("job") or {}
     jiu = lt.get("jobItemUser") or {}
     st = lt.get("loggedTimeStatus")
-    return {
+    out = {
         "id": lt.get("id"),
         "userId": lt.get("userId"),
         "date": lt.get("date"),
@@ -77,6 +77,70 @@ def slim(lt):
         "job": {k: job.get(k) for k in ("id", "number", "name", "isBillable")} if job else None,
         "jobItemUser": {"jobItemId": jiu.get("jobItemId")} if jiu else None,
     }
+    # Personal (private) time: the block and its length are kept so a person's week adds up,
+    # but its text never leaves Streamtime. The files are readable by every signed-in person.
+    if lt.get("private"):
+        out["private"] = True
+        out["notes"] = out["scheduleNotes"] = out["itemName"] = None
+    if lt.get("billed"):  # set by mark_billed(); kept when an existing record is re-slimmed
+        out["billed"] = True
+    return out
+
+
+PERSONAL_DAYS = 45
+
+
+def personal(api_base, headers, by_id, errors, timeout=120):
+    """Personal (private) time has no job, so the job-scoped sweeps never see it (1,246 entries,
+    627 h as of Dec 2026). One small date-filtered request: ~15 records a month. Logged entries
+    are merged into by_id; scheduled ones are returned as To Do rows for scheduled_todos.json.
+    Returns None when the request failed, so the caller keeps what it had."""
+    since = (date.today() - timedelta(days=PERSONAL_DAYS)).isoformat()
+    page, reason = _fetch(api_base, headers, f'logged_time_personal = true and date >= "{since}"', 0, PAGE, timeout)
+    if page is None:
+        errors.append({"resource": "search?search_view=8 (personal)", "error": reason})
+        return None
+    todos = []
+    for lt in page:
+        if lt.get("id") is None:
+            continue
+        lt = dict(lt, private=True)
+        st = lt.get("loggedTimeStatus")
+        if isinstance(st, dict) and st.get("name") == "Scheduled":
+            todos.append({"id": lt.get("id"), "userId": lt.get("userId"), "date": (lt.get("date") or "")[:10],
+                          "minutes": lt.get("minutes") or 0, "notes": None, "scheduleNotes": None, "itemName": None,
+                          "jobItemId": None, "jobId": None, "jobNumber": None, "jobName": None,
+                          "isBillable": False, "private": True})
+        else:
+            by_id[lt["id"]] = slim(lt)
+    print(f"  personal time: {len(page)} records since {since} ({len(todos)} scheduled)")
+    return todos
+
+
+def mark_billed(api_base, headers, by_id, errors, timeout=120, max_pages=6):
+    """Flag time that is on an invoice. Streamtime has no field for it, only the filter, so the
+    ids are fetched (758 records / 2 pages as of Dec 2026) and `billed` set on those entries.
+    Flags are only changed when every page arrived."""
+    ids = set()
+    for p in range(max_pages):
+        page, reason = _fetch(api_base, headers, f"billed_status = true and {ALL_JOB_STATUSES}", p * PAGE, PAGE, timeout)
+        if page is None:
+            errors.append({"resource": "search?search_view=8 (billed)", "error": reason})
+            return None
+        ids.update(lt.get("id") for lt in page if lt.get("id") is not None)
+        if len(page) < PAGE:
+            break
+    else:
+        return None  # more pages than expected: leave the flags alone rather than half-set them
+    n = 0
+    for i, lt in by_id.items():
+        if i in ids:
+            lt["billed"] = True
+            n += 1
+        else:
+            lt.pop("billed", None)
+    print(f"  billed time: {len(ids)} entries on an invoice, {n} of them in logged_times")
+    return len(ids)
 
 
 def _now():

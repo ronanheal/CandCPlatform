@@ -90,6 +90,23 @@ const server = http.createServer(async (req, res) => {
         let b = {}; try { b = JSON.parse(body || '{}'); } catch (e) { /* ignore */ }
         return json(res, 200, b.board ? { board: { ...b.board, updatedAt: Date.now() } } : { ok: true });
       }
+      if (p === '/api/jobedits') { // shared invoice state, kept in memory for the life of the dev server
+        const mem = (globalThis.__jobedits = globalThis.__jobedits || {});
+        if (req.method === 'GET') {
+          const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0), out = {};
+          for (const [id, keys] of Object.entries(mem)) for (const [k, e] of Object.entries(keys)) if (e.rx > since) (out[id] = out[id] || {})[k] = e;
+          return json(res, 200, { jobs: out, now: Date.now() });
+        }
+        let body = ''; for await (const c of req) body += c;
+        let b = {}; try { b = JSON.parse(body || '{}'); } catch (e) { /* ignore */ }
+        let changed = 0;
+        for (const [id, keys] of Object.entries(b.changes || {})) for (const [k, e] of Object.entries(keys)) {
+          const cur = (mem[id] = mem[id] || {})[k];
+          if (cur && cur.at >= e.at) continue;
+          mem[id][k] = { v: e.v, at: e.at, by: me.name, rx: Date.now() }; changed++;
+        }
+        return json(res, 200, { ok: true, changed });
+      }
       if (p === '/api/happiness') return json(res, 200, req.method === 'GET' ? { mine: [], responses: [], weeks: [], admin: me.admin, team: me.admin } : { ok: true });
       if (p === '/api/health') return json(res, 200, { status: 'ok', store: {}, stateCommits7d: 0, checkedAt: new Date().toISOString() });
       if (p === '/api/access') return json(res, 200, req.method === 'GET' ? { users: [], requests: [] } : { ok: true });

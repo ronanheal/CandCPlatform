@@ -9,15 +9,17 @@ What's dropped, and why it's safe:
 - Keys that are null. index.html only ever compares these with `!=null` / `==null` or
   `x||default`, and an absent key behaves exactly the same as null in all of those.
 - Duplicate currency columns (invoiceCurrency*, jobCurrency*, quoteCurrency*,
-  loggedExpenseCurrency*) and Xero/audit fields nothing in index.html reads (checked by grep).
+  loggedExpenseCurrency*) and audit fields nothing in index.html reads (checked by grep).
 - A nested invoice `company` object (branch, rates, addresses...) is cut to {id, name}; the
   front end reads only company.name.
 Zero, False and empty strings are kept: `0` totals and `isBillable:false` carry meaning.
 """
 
 DROP_PREFIXES = ("invoiceCurrency", "jobCurrency", "quoteCurrency", "loggedExpenseCurrency")
+# externalInvoiceId / externalAccountingPlatformName are kept (Dec 2026): they are how the
+# Invoices list shows that an invoice has been copied to Xero.
 DROP_KEYS = {
-    "externalInvoiceId", "externalAccountingPlatformName", "externalAccountingPlatformId",
+    "externalAccountingPlatformId",
     "externalCopyDatetime", "externalId", "createdDatetime", "exchangeRate", "currencySymbol",
 }
 

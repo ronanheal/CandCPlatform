@@ -157,6 +157,14 @@ scheduled_todos = [{
     "jobName": (t.get("job") or {}).get("name"),
     "isBillable": (t.get("job") or {}).get("isBillable", True),
 } for t in raw_scheduled]
+# Personal time has no job, so neither request above returns it: one small extra request.
+_personal = lts.personal(API_BASE, HEADERS, _by_id, errors)
+if _personal is None:
+    _personal = [t for t in prev_scheduled if isinstance(t, dict) and t.get("private")]
+if scheduled_todos:
+    _seen = {t["id"] for t in scheduled_todos}
+    scheduled_todos += [t for t in _personal if t["id"] not in _seen]
+logged_times = list(_by_id.values())
 
 # View 17 = job_item_users: per-person assignments against job items, including
 # completion status. Filter to active jobs only, same as the full sync.

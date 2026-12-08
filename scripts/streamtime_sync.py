@@ -209,8 +209,21 @@ print("Fetching reference endpoints...")
 organisation = get("/organisation")
 users = get("/users")
 roles = get("/roles")
-branches = get("/branches")
+# v2 branches carry the structured address, phone, email and website that Company settings
+# pre-fills from; v1 is the fallback (name, tax number, one-line address).
+API_V2 = API_BASE.replace("/v1", "/v2")
+branches = get("/branches", base=API_V2) or get("/branches")
 rate_cards = get("/rate_cards")
+# Rates per card (v2 only): one request per card, a handful of cards. Slimmed to name + rate.
+for _rc in (rate_cards or []):
+    if not isinstance(_rc, dict) or _rc.get("id") is None:
+        continue
+    _r = get(f"/rate_cards/{_rc['id']}/rates", base=API_V2)
+    if isinstance(_r, dict):
+        _pick = lambda rows: [{"name": x.get("name"), "rate": x.get("rate")} for x in (rows or [])
+                              if isinstance(x, dict) and x.get("name") and x.get("rate") is not None]
+        _rc["rates"] = {"items": _pick(_r.get("masterItems")), "expenses": _pick(_r.get("masterExpenses")),
+                        "roles": _pick(_r.get("roles"))}
 
 # Load previous copies BEFORE saving so the empty-overwrite guard can engage.
 # (Bug fixed 14 Jul 2026: users.json was saved here without `previous`, so a
@@ -342,6 +355,9 @@ sweep_state = lts.sweep(API_BASE, HEADERS, sweep_state_path, lt_by_id, max_pages
 # fetched (~200 h Aug-Nov 2026). ~45k entries / ~100 pages, a few pages an hour.
 archive_state = lts.sweep_archive(API_BASE, HEADERS, OUT_DIR / "logged_times_sweep_all.json", lt_by_id,
                                   max_pages=lts.ARCHIVE_PAGES_PER_CYCLE, errors=errors)
+# Personal time (no job, so no sweep sees it) and the "on an invoice" flag: 1 + ~2 requests.
+personal_todos = lts.personal(API_BASE, HEADERS, lt_by_id, errors)
+lts.mark_billed(API_BASE, HEADERS, lt_by_id, errors)
 logged_times = list(lt_by_id.values())
 # Note: search view 10 = quotes, view 11 = invoices (do not swap these)
 # Views 9/10/11 only return records on NON-archived jobs unless the query says otherwise, and
@@ -384,7 +400,55 @@ scheduled_todos = [{
     "jobName": (t.get("job") or {}).get("name"),
     "isBillable": (t.get("job") or {}).get("isBillable", True),
 } for t in raw_scheduled]
+if scheduled_todos:
+    _seen = {t["id"] for t in scheduled_todos}
+    if personal_todos is None:  # the personal request failed: keep the ones we already had
+        personal_todos = [t for t in load_existing("scheduled_todos.json") if isinstance(t, dict) and t.get("private")]
+    scheduled_todos += [t for t in personal_todos if t["id"] not in _seen]
 print(f"  scheduled_todos (status=Scheduled): {len(scheduled_todos)} records")
+
+# Which invoice billed each job item and expense. Three bulk views (14 invoice lines ~18k,
+# 28 item links ~8.9k, 29 expense links ~2.2k: about 60 requests), so it runs once a day, not
+# every cycle. Joined here to {jobItemId:[[invoiceId,amount]]}; the browser gets ~11k pairs.
+_links_path = OUT_DIR / "invoice_links.json"
+_links_prev = {}
+try:
+    _links_prev = json.loads(_links_path.read_text()) if _links_path.exists() else {}
+except Exception:
+    _links_prev = {}
+_links_age_h = 1e9
+try:
+    _links_age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(_links_prev["built_at"])).total_seconds() / 3600
+except Exception:
+    pass
+if _links_age_h >= 20:
+    _lines = search(14)
+    _line_inv = {l.get("id"): l.get("invoiceId") for l in _lines if isinstance(l, dict)}
+    _il, _el = (search(28), search(29)) if _line_inv else ([], [])
+    if _line_inv and _il:
+        def _join(rows, key):
+            out = {}
+            for r in rows:
+                inv, k, amt = _line_inv.get(r.get("invoiceLineItemId")), r.get(key), r.get("totalAmountExTax")
+                if inv is None or k is None or not amt:
+                    continue
+                pairs = out.setdefault(str(k), [])
+                for p in pairs:
+                    if p[0] == inv:
+                        p[1] = round(p[1] + amt, 2)
+                        break
+                else:
+                    pairs.append([inv, round(amt, 2)])
+            return out
+        _links_path.write_text(json.dumps({
+            "built_at": datetime.now(timezone.utc).isoformat(),
+            "items": _join(_il, "jobItemId"), "expenses": _join(_el, "loggedExpenseId"),
+        }, separators=(",", ":")))
+        print(f"  invoice_links: {len(_il)} item links, {len(_el)} expense links")
+    else:
+        print("  invoice_links: fetch incomplete, keeping the previous file")
+else:
+    print(f"  invoice_links: {_links_age_h:.0f}h old, next refresh at 20h")
 
 # ── 6. Save everything ────────────────────────────────────────────────────────
 # Slimmed to the fields index.html reads — see scripts/jobs_slim.py (21.9 MB -> 3.5 MB).
