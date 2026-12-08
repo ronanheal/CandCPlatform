@@ -36029,13 +36029,11 @@ body.dark .fb17-disp-pop{background:#1c1c1f;}
 .fb17-rc-t td+td{padding-left:8px;}
 .fb17-def{display:inline-flex;align-items:center;gap:4px;}
 .fb17-def.d input{width:190px;}
-#fb17-bar{position:fixed;z-index:60;display:none;gap:2px;padding:3px;background:var(--white,#fff);border:1px solid var(--border);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.10);}
-#fb17-bar.on{display:flex;}
-body.dark #fb17-bar{background:#1c1c1f;}
-#fb17-bar button{all:unset;cursor:pointer;width:28px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;font-size:15px;color:var(--muted);}
-#fb17-bar button:hover{background:var(--off);color:var(--ink);}
-#fb17-bar button.danger:hover{color:var(--red);}
-#fb17-bar button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;}
+#fb17-bar{min-width:224px;}
+#fb17-bar .ctx-r:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;background:var(--off);}
+.jobs-table td.fb22-jc{position:relative;padding-right:48px!important;}
+.jobs-table td .i-more.fb22-jm{position:absolute;right:12px;top:50%;transform:translateY(-50%);}
+@media print{.fb22-jm{display:none;}}
 .fb17-gs-tip{padding:8px 14px;font-size:11.5px;color:var(--muted);}
 .fb17-gs-tip kbd{font:inherit;padding:0 5px;border:1px solid var(--border);border-radius:5px;}
 </style>
@@ -36243,53 +36241,53 @@ body.dark #fb17-bar{background:#1c1c1f;}
   });
 
   // ── 7 · Quick actions on hover: jobs list rows and job plan items ──
-  let bar=null,row=null,hideT=0;
-  const B=(icon,label,act,cls)=>`<button type="button" class="${cls||''}" data-a="${act}" title="${label}" aria-label="${label}"><i class="ti ${icon}" aria-hidden="true"></i></button>`;
-  function ctx(tr){
-    if(!tr)return null;
-    const cb=tr.querySelector('.job-cb[data-id]');
-    if(cb&&tr.closest('.jobs-table'))return{kind:'job',id:cb.dataset.id};
-    const tb=tr.querySelector('.i-todo-btn');
-    // job plan items now have their own two hover menus (fb18), so the icon strip stays for the jobs list only
-    if(tb&&tr.closest('#phases-wrap')&&!window.fb18ItemMenus){const m=/itemId:'([^']+)',phId:'([^']+)'/.exec(tb.getAttribute('onclick')||'');if(m)return{kind:'item',itemId:m[1],phId:m[2]};}
-    return null;
+  // Jobs list rows: a three-dots button opens the options on click (Dec 2026: no hover strip)
+  let bar=null,row=null;
+  const B=(icon,label,act)=>`<div class="ctx-r" role="menuitem" tabindex="0" data-a="${act}"><i class="ti ${icon}" aria-hidden="true"></i> ${label}</div>`;
+  function hide(){if(bar)bar.classList.remove('on');document.querySelectorAll('.fb22-jm[aria-expanded="true"]').forEach(b=>b.setAttribute('aria-expanded','false'));row=null;}
+  function show(btn){
+    const tr=btn.closest('tr'),cb=tr&&tr.querySelector('.job-cb[data-id]');if(!cb)return;
+    const open=bar&&bar.classList.contains('on')&&row===tr;hide();if(open)return;
+    if(!bar){bar=document.createElement('div');bar.id='fb17-bar';bar.className='ctx';bar.setAttribute('role','menu');document.body.appendChild(bar);
+      const go=e=>{const b=e.target.closest('[data-a]');if(!b||!bar._id)return;e.stopPropagation();run(bar._id,b.dataset.a,bar._btn);};
+      bar.addEventListener('click',go);
+      bar.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go(e);}
+        else if(e.key==='Escape'){e.stopPropagation();const b=bar._btn;hide();b&&b.focus();}
+        else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const l=[...bar.querySelectorAll('.ctx-r')],n=l.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1);l[(n+l.length)%l.length]?.focus();}});}
+    row=tr;bar._id=cb.dataset.id;bar._btn=btn;btn.setAttribute('aria-expanded','true');
+    bar.setAttribute('aria-label','Options for job '+cb.dataset.id);
+    bar.innerHTML=B('ti-arrow-up-right','Open job','open')+(C('todo')?B('ti-calendar-plus','Add a task for this job','task'):'')+B('ti-copy','Copy job number and name','copy')+(C('editJobDetails')?B('ti-tag','Labels','labels'):'');
+    bar.style.cssText='left:0;top:0;visibility:hidden;';bar.classList.add('on');
+    const r=btn.getBoundingClientRect(),w=bar.offsetWidth,h=bar.offsetHeight;
+    bar.style.cssText=`left:${Math.max(8,Math.min(r.right-w,innerWidth-w-8))}px;top:${r.bottom+4+h>innerHeight-8?Math.max(8,r.top-h-4):r.bottom+4}px;`;
+    bar.querySelector('.ctx-r')?.focus();
   }
-  function show(tr){
-    const c=ctx(tr);if(!c){hide();return;}
-    if(!bar){bar=document.createElement('div');bar.id='fb17-bar';bar.setAttribute('role','toolbar');document.body.appendChild(bar);
-      bar.addEventListener('mouseenter',()=>clearTimeout(hideT));bar.addEventListener('mouseleave',()=>hide());
-      bar.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!bar._c)return;e.stopPropagation();run(bar._c,b.dataset.a,b);});}
-    clearTimeout(hideT);row=tr;bar._c=c;
-    bar.setAttribute('aria-label',c.kind==='job'?'Quick actions for job '+c.id:'Quick actions for this item');
-    bar.innerHTML=c.kind==='job'
-      ?B('ti-calendar-plus','Add a task for this job','task')+B('ti-copy','Copy job number and name','copy')+(C('editJobDetails')?B('ti-tag','Labels','labels'):'')+B('ti-arrow-up-right','Open job','open')
-      :B('ti-calendar-plus','Add a to-do for this item','todo')+(C('editJobPlan')?B('ti-copy','Duplicate item','dup')+B('ti-plus','Add an item below','new')+B('ti-trash','Delete item','delete','danger'):'');
-    bar.classList.add('on');
-    const r=tr.getBoundingClientRect(),w=bar.offsetWidth,host=(tr.closest('.jobs-table,#phases-wrap')||tr).getBoundingClientRect();
-    bar.style.top=Math.round(r.top+(r.height-bar.offsetHeight)/2)+'px';
-    bar.style.left=Math.round(Math.min(Math.min(r.right,host.right)-w-10,innerWidth-w-8))+'px';
-  }
-  function hide(now){clearTimeout(hideT);const go=()=>{if(bar)bar.classList.remove('on');row=null;};if(now)go();else hideT=setTimeout(go,120);}
-  function run(c,a,btn){
+  function run(id,a,btn){
+    const tr=row;hide();
     try{
-      if(c.kind==='job'){
-        if(a==='task'){weekOffset=0;openTodoModal(c.id);}
-        else if(a==='copy')uxCopyJob(c.id,btn);
-        else if(a==='labels'){const anchor=row&&row.querySelector('.fb4-lbl-add');fb4JobLabels(c.id,anchor||btn,null);}
-        else if(a==='open')openJobDetail(c.id);
-      }else{ctxTarget={itemId:c.itemId,phId:c.phId};
-        if(a==='delete'){const ph=phases.find(p=>p.id===c.phId),it=ph&&ph.items.find(i=>i.id===c.itemId);ccConfirm(`Delete “${E(it?it.name:'this item')}” from the job plan?`,()=>{ctxTarget={itemId:c.itemId,phId:c.phId};ctxDo('delete');},'Delete',true);}
-        else ctxDo(a);}
-    }catch(e){console.warn('fb17 quick action',e);}
-    if(a!=='copy')hide(true);
+      if(a==='task'){weekOffset=0;openTodoModal(id);}
+      else if(a==='copy')uxCopyJob(id,btn);
+      else if(a==='labels'){const anchor=tr&&tr.querySelector('.fb4-lbl-add');fb4JobLabels(id,anchor||btn,null);}
+      else if(a==='open')openJobDetail(id);
+    }catch(e){console.warn('fb17 job option',e);}
   }
-  document.addEventListener('mouseover',e=>{
-    if(bar&&bar.contains(e.target))return;
-    const tr=e.target.closest&&e.target.closest('.jobs-table tbody tr, #phases-wrap tr');
-    if(tr&&ctx(tr)){if(tr!==row)show(tr);else clearTimeout(hideT);}else if(row)hide();
-  });
-  document.addEventListener('scroll',()=>hide(true),true);
-  wrapFn('navTo',f=>function(){hide(true);return f.apply(this,arguments);});
+  function dots(){
+    document.querySelectorAll('.jobs-table tbody tr').forEach(tr=>{
+      if(tr.querySelector('.fb22-jm')||!tr.querySelector('.job-cb[data-id]'))return;
+      const td=tr.lastElementChild;if(!td)return;td.classList.add('fb22-jc');
+      td.insertAdjacentHTML('beforeend','<button type="button" class="i-more fb22-jm" title="Job options" aria-label="Job options" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-dots" aria-hidden="true"></i></button>');
+    });
+  }
+  window.fb22JobDots=dots;
+  wrapFn('renderJobs',f=>function(){const r=f.apply(this,arguments);try{dots();setTimeout(dots,60);}catch(e){}return r;});
+  document.addEventListener('mouseover',e=>{const tr=e.target.closest&&e.target.closest('.jobs-table tbody tr');if(tr&&!tr.querySelector('.fb22-jm'))dots();});
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('.fb22-jm');
+    if(b){e.stopPropagation();e.preventDefault();show(b);return;}
+    if(bar&&!bar.contains(e.target))hide();
+  },true);
+  document.addEventListener('scroll',e=>{if(bar&&bar.classList.contains('on')&&!bar.contains(e.target))hide();},true);
+  wrapFn('navTo',f=>function(){hide();return f.apply(this,arguments);});
 })();
 </script>
 <style id="fb18-style">
@@ -36939,7 +36937,7 @@ body.dark .fb19-side{background:#1c1c1f;}
 .fb19-btn:focus-visible{outline:none;box-shadow:var(--ring);}
 .fb19-btn.lg{height:44px;padding:0 20px;font-size:13.5px;}
 .fb19-btn.pri:hover{filter:brightness(1.15);}
-.fb19-tools{gap:8px 12px;padding:12px 16px;background:var(--white);border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:var(--r-card,16px);box-shadow:var(--e-1);margin-bottom:20px;color:var(--ink-2,var(--muted));}
+.fb19-tools{gap:8px 12px;padding:0;margin-bottom:12px;color:var(--ink-2,var(--muted));}
 .fb19-tools input{height:36px;border-radius:var(--r-ctl,10px);}
 .fb19-tools .fb19-btn{box-shadow:none;}
 .fb19-grp{border-radius:var(--r-card,16px);border-color:color-mix(in srgb,var(--border) 85%,transparent);box-shadow:var(--e-1);margin-bottom:16px;}
