@@ -2533,14 +2533,15 @@ body.dark .todo-view-toggle #focus-btn.on,body.dark .todo-view-toggle .tvt-btn.o
 
 <!-- CTX MENUS -->
 <div class="ctx" id="ctx">
-  <div class="ctx-r" onclick="ctxDo('todo')"><i class="ti ti-calendar-plus"></i> Add todo for item</div>
-  <div class="ctx-r" onclick="ctxDo('note')"><i class="ti ti-note"></i> Edit item note</div>
   <div class="ctx-r" onclick="ctxDo('member')"><i class="ti ti-user-plus"></i> Add team member</div>
-  <div class="ctx-r" onclick="ctxDo('new')"><i class="ti ti-plus"></i> New item</div>
-  <div class="ctx-r" onclick="ctxDo('dup')"><i class="ti ti-copy"></i> Duplicate item</div>
   <div class="ctx-r" onclick="ctxDo('check')"><i class="ti ti-list-check"></i> Add checklist item</div>
-  <div class="ctx-r" onclick="ctxDo('sched')"><i class="ti ti-calendar-week"></i> View schedule</div>
+  <div class="ctx-r" onclick="ctxDo('note')"><i class="ti ti-pencil"></i> Add additional information</div>
+  <div class="ctx-r" onclick="ctxDo('todo')"><i class="ti ti-calendar-plus"></i> Add to-do for item</div>
+  <div class="ctx-r" onclick="ctxDo('new')"><i class="ti ti-plus"></i> New item</div>
+  <div class="ctx-sep"></div>
   <div class="ctx-r" onclick="ctxDo('nb')"><i class="ti ti-coin-off"></i> <span id="ctx-nb-l">Mark as non-billable</span></div>
+  <div class="ctx-r" onclick="ctxDo('dup')"><i class="ti ti-copy"></i> Duplicate item</div>
+  <div class="ctx-r" onclick="ctxDo('sched')"><i class="ti ti-calendar-week"></i> View schedule</div>
   <div class="ctx-sep"></div>
   <div class="ctx-r danger" onclick="ctxDo('delete')"><i class="ti ti-trash"></i> Delete item</div>
 </div>
@@ -5590,7 +5591,7 @@ function renderExpensesList(){
   const totalSell=filtered.reduce((s,e)=>s+e.sell,0);
   if(!filtered.length){el.innerHTML='<div style="padding:60px;text-align:center;color:var(--muted);font-size:13px;">No expenses found.</div>';return;}
   el.innerHTML=`<table style="width:100%;border-collapse:collapse;font-size:13px;">
-    <thead><tr style="border-bottom:2px solid var(--border);"><th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Date</th><th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Expense</th><th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Job / Client</th><th style="text-align:right;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Cost</th><th style="text-align:right;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Sell</th><th style="text-align:center;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Status</th></tr></thead>
+    <thead><tr style="border-bottom:2px solid var(--border);"><th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Date</th><th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Expense</th><th style="text-align:left;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Job / Client</th><th style="text-align:right;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Cost</th><th style="text-align:right;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Sell</th><th style="text-align:center;padding:10px 14px;font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;">Status</th><th style="width:36px;"></th></tr></thead>
     <tbody>${filtered.map(e=>{
       const stBadge=e._st?`<span class="st-tag" title="From Streamtime">ST</span>`:'';
       const statusCls=e.status.includes('approved')?'color:#2E7D32':'color:var(--muted)';
@@ -5601,9 +5602,10 @@ function renderExpensesList(){
         <td style="padding:10px 14px;text-align:right;white-space:nowrap;">${e.cost>0?_money(e.cost):'—'}</td>
         <td style="padding:10px 14px;text-align:right;white-space:nowrap;">${e.sell>0?_money(e.sell):'—'}</td>
         <td style="padding:10px 14px;text-align:center;"><span class="exp-badg ${esc(e.status)}">${esc(e.status)}</span></td>
+        ${e.jobId?`<td class="fb19-xd"><button type="button" class="fb19-ib del" title="Delete this expense" aria-label="Delete this expense" onclick="fb19ExpDel(event,'${e.id}','${e._st?'st':'local'}','${e.jobId}')"><i class="ti ti-trash" aria-hidden="true"></i></button></td>`:'<td></td>'}
       </tr>`;
     }).join('')}</tbody>
-    <tfoot><tr style="border-top:2px solid var(--border);background:var(--off);"><td colspan="3" style="padding:10px 14px;font-size:12px;color:var(--muted);">${filtered.length} expense${filtered.length!==1?'s':''}</td><td style="padding:10px 14px;text-align:right;font-weight:600;">${_money(Math.round(totalCost*100)/100)}</td><td style="padding:10px 14px;text-align:right;font-weight:600;">${_money(Math.round(totalSell*100)/100)}</td><td></td></tr></tfoot>
+    <tfoot><tr style="border-top:2px solid var(--border);background:var(--off);"><td colspan="3" style="padding:10px 14px;font-size:12px;color:var(--muted);">${filtered.length} expense${filtered.length!==1?'s':''}</td><td style="padding:10px 14px;text-align:right;font-weight:600;">${_money(Math.round(totalCost*100)/100)}</td><td style="padding:10px 14px;text-align:right;font-weight:600;">${_money(Math.round(totalSell*100)/100)}</td><td></td><td></td></tr></tfoot>
   </table>`;
 }
 // ── Expense detail modal — opened from the cross-job Expenses list, same editing
@@ -9954,7 +9956,7 @@ function renderItems(phId,_readonly){
     const statusCell=(_stRo
       ?`<td style="text-align:right"><span class="i-badge ${iCls}">${iLbl}</span></td>`
       :`<td style="text-align:right"><span class="i-badge ${iCls}" style="cursor:pointer;" title="Click to toggle" onclick="toggleItemStatus('${item.id}','${phId}',event)">${iLbl}</span></td>`)
-      +(_readonly?`<td></td>`:`<td><i class="ti ti-dots" style="font-size:14px;color:var(--muted);cursor:pointer;" onclick="showCtx(event,'${item.id}','${phId}')"></i></td>`);
+      +(_readonly?`<td></td>`:`<td><button type="button" class="i-more" aria-haspopup="menu" aria-label="Options for ${esc(item.name)}" title="Options" onclick="showCtx(event,'${item.id}','${phId}')"><i class="ti ti-dots" aria-hidden="true"></i></button></td>`);
     tr.innerHTML=`<td>${_readonly?'':' <i class="ti ti-grip-vertical" style="color:var(--border);font-size:13px;cursor:grab;"></i>'}</td>
 ${nameCell}${teamCell}${hrsCell}${rateCell}
 <td class="i-sell"><span style="font-weight:400;" title="Sell value of logged time">${_hasRate?_usedDisp:'—'}</span> <span class="i-sof">${_hasRate?' / '+item.total:''}</span></td>
@@ -10157,7 +10159,12 @@ function saveExpenseInline(){
   toast('Expense added');
 }
 function addPhase(){const ph={id:uid('p'),name:'New phase',status:'open',items:[]};phases.push(ph);logActivity(activeJobId,MY_PERSON,'phase_add','Added phase <strong>New phase</strong>');renderPhases();saveData();}
-function showCtx(e,itemId,phId){e.stopPropagation();ctxTarget={itemId,phId};const m=document.getElementById('ctx');m.style.cssText=`left:${Math.min(e.clientX,window.innerWidth-205)}px;top:${Math.min(e.clientY,window.innerHeight-230)}px;`;m.classList.add('on');}
+function showCtx(e,itemId,phId){e.stopPropagation();ctxTarget={itemId,phId};const m=document.getElementById('ctx');
+  const b=e.currentTarget&&e.currentTarget.getBoundingClientRect?e.currentTarget.getBoundingClientRect():{left:e.clientX,right:e.clientX,top:e.clientY,bottom:e.clientY};window._ctxRect=b;
+  try{const j=jobs.find(x=>x.id===activeJobId),ph=phases.find(p=>p.id===phId),it=ph&&ph.items.find(i=>i.id===itemId),l=document.getElementById('ctx-nb-l');if(l)l.textContent=(it&&window.fb6IsNB&&window.fb6IsNB(j,it))?'Mark as billable':'Mark as non-billable';}catch(err){}
+  m.style.cssText='left:0;top:0;visibility:hidden;';m.classList.add('on');
+  const w=m.offsetWidth,h=m.offsetHeight;
+  m.style.cssText=`left:${Math.max(8,Math.min(b.right-w,window.innerWidth-w-8))}px;top:${b.bottom+4+h>window.innerHeight-8?Math.max(8,b.top-h-4):b.bottom+4}px;`;}
 function ctxDo(a){
   document.getElementById('ctx').classList.remove('on');if(!ctxTarget)return;
   const ph=phases.find(p=>p.id===ctxTarget.phId);
@@ -10408,6 +10415,7 @@ function renderExpenses(){
       <td>${_money(Math.round(unitSell*100)/100)}</td>
       <td style="text-align:right;font-weight:500;">${_money(Math.round(sTotal*100)/100)}</td>
       <td style="text-align:right;">${canEdit?`<select class="exp-badg ${status} fb4-exp-st" aria-label="Expense status" onchange="fb4SetExpStatus('${e.id}',this.value)">${['draft','approved','invoiced'].map(x=>`<option value="${x}"${x===status?' selected':''}>${x.charAt(0).toUpperCase()+x.slice(1)}</option>`).join('')}</select>`:`<span class="exp-badg ${status}">${status.charAt(0).toUpperCase()+status.slice(1)}</span>`}</td>
+      <td class="fb19-xd"><button type="button" class="fb19-ib del" title="Delete this expense" aria-label="Delete this expense" onclick="fb19ExpDel(event,'${e.id}','${e._source}','${esc(j.id)}')"><i class="ti ti-trash" aria-hidden="true"></i></button></td>
     </tr>`;
     if(false&&hasSubs&&open){
       const subSum=subs.reduce((a,s)=>a+(+s.amount||0),0);
@@ -10434,7 +10442,7 @@ function renderExpenses(){
     <thead><tr>
       <th>Description</th><th style="width:90px;">Date</th><th style="width:46px;text-align:center;">Qty</th>
       <th style="width:80px;">Cost</th><th style="width:70px;">Markup</th><th style="width:80px;">Sell unit</th>
-      <th style="width:80px;text-align:right;">Total</th><th style="width:80px;text-align:right;">Status</th>
+      <th style="width:80px;text-align:right;">Total</th><th style="width:80px;text-align:right;">Status</th><th style="width:36px;" aria-label="Delete"></th>
     </tr></thead>
     <tbody>${expRows}</tbody>
   </table>
@@ -24756,7 +24764,7 @@ body.dark .att-count{background:transparent!important;color:var(--muted)!importa
 #job-notes-inp:focus{background:var(--white)!important;border-color:color-mix(in srgb,var(--red) 55%,var(--border))!important;box-shadow:var(--ring)!important;}
 .detail-tabs{gap:4px;margin-left:-12px;}
 .d-tab{padding:14px 12px 13px!important;}
-.plan-area{padding-top:20px!important;padding-bottom:88px!important;}
+.plan-area{padding-top:20px!important;}
 .ph-add{border-radius:var(--r-card)!important;border:1px dashed var(--border)!important;color:var(--muted)!important;background:transparent!important;transition:background-color var(--dur-1),color var(--dur-1),border-color var(--dur-1);}
 .ph-add:hover{background:var(--white)!important;color:var(--ink)!important;border-color:var(--border-strong)!important;}
 #create-item-menu{border-radius:14px!important;padding:6px!important;box-shadow:var(--e-3)!important;}
@@ -29693,7 +29701,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   };
 
   // The feed
-  let _actFilter='updates';
+  let _actFilter='nt'; // notes and time together is the default view (Dec 2026)
   const KIND=a=>a._st||a.action==='time_log'?'time':a.action==='comment'||a.action==='attach'?'notes':'changes';
   const tStr=ts=>{if(!ts)return'';const d=new Date(ts);let h=d.getHours();const ap=h<12?'am':'pm';h=h%12||12;return`${h}:${String(d.getMinutes()).padStart(2,'0')}${ap}`;};
   const full=ts=>ts?new Date(ts).toLocaleString('en-NZ',{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
@@ -29721,13 +29729,13 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
         events.push({ts,personKey:stUser.key,detail:`Logged <strong>${formatHrs((lt.minutes||0)/60)||'0h'}</strong>${item}${value?` — $${value.toLocaleString()}`:''}${note?` — ${esc(note)}`:''}${billTag}`,_st:true,_noTime:true});
       });
     }
-    const counts={all:events.length,changes:0,notes:0,time:0};events.forEach(a=>counts[KIND(a)]++);counts.updates=counts.changes+counts.notes;
-    const shown=_actFilter==='all'?events:_actFilter==='updates'?events.filter(a=>KIND(a)!=='time'):events.filter(a=>KIND(a)===_actFilter);
+    const counts={all:events.length,changes:0,notes:0,time:0};events.forEach(a=>counts[KIND(a)]++);counts.updates=counts.changes+counts.notes;counts.nt=counts.notes+counts.time;
+    const shown=_actFilter==='all'?events:_actFilter==='nt'?events.filter(a=>KIND(a)!=='changes'):_actFilter==='updates'?events.filter(a=>KIND(a)!=='time'):events.filter(a=>KIND(a)===_actFilter);
     const composerHTML=canEdit('jobComments')?`<div class="act-add-row">
       <textarea id="act-comment-inp" rows="1" placeholder="Add a note for the team to reference later…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();addActivityComment('${esc(j.id)}');}"></textarea>
       <button class="d-action primary" onclick="addActivityComment('${esc(j.id)}')"><i class="ti ti-send" style="font-size:12px;"></i> Add</button>
     </div>`:'';
-    const filters=`<div class="jp-act-filters" role="group" aria-label="Show">${[['updates','Changes & notes'],['notes','Notes'],['time','Time logged'],['all','All']].map(([k,l])=>`<button type="button" class="fb2-pill${_actFilter===k?' on':''}" aria-pressed="${_actFilter===k}" onclick="_jpActFilter('${k}')">${l} <span style="opacity:.6;">${counts[k]}</span></button>`).join('')}</div>`;
+    const filters=`<div class="jp-act-filters" role="group" aria-label="Show">${[['nt','Notes & time'],['notes','Notes'],['changes','Changes'],['all','All'],['time','Time logged']].map(([k,l])=>`<button type="button" class="fb2-pill${_actFilter===k?' on':''}" aria-pressed="${_actFilter===k}" onclick="_jpActFilter('${k}')">${l} <span style="opacity:.6;">${counts[k]}</span></button>`).join('')}</div>`;
     const head=`<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;">Activity (${events.length})</div>${composerHTML}${filters}`;
     if(!shown.length){el.innerHTML=`${head}<div style="font-size:13px;color:var(--muted);margin-top:12px;">${events.length?'Nothing of this kind yet.':'No activity yet on this job.'}</div>`;return;}
     shown.sort((a,b)=>b.ts-a.ts);
@@ -36159,12 +36167,6 @@ body.dark #fb17-bar{background:#1c1c1f;}
 .fb18-note{font-size:12px;line-height:1.5;color:var(--muted);}
 /* floating invoice button on the job plan */
 #dtab-plan{position:relative;}
-.fb18-fab{position:absolute;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border:none;border-radius:20px;background:var(--ink);color:var(--white);font-family:var(--font);font-size:13px;font-weight:500;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.18);}
-.fb18-fab:hover{filter:brightness(1.15);}
-.fb18-fab:focus-visible{outline:2px solid var(--ink);outline-offset:3px;}
-.fb18-fab i{font-size:16px;}
-body.cc-no-editjobplan .fb18-fab,body.cc-no-viewfinancials .fb18-fab{display:none;}
-@media print{.fb18-fab{display:none;}}
 /* quotes: balance to invoice */
 #quotes-list.hc-val .qinv-card-val.qinv-card-bal{display:block;}
 #quotes-list.hc-bal .qinv-card-val.qinv-card-bal{display:none;}
@@ -36210,16 +36212,11 @@ body.cc-no-editjobplan .fb18-fab,body.cc-no-viewfinancials .fb18-fab{display:non
 .fb18-hist-row:first-of-type{border-top:none;margin-top:8px;}
 .fb18-hist-row .d{color:var(--ink);}
 /* job plan items: hover buttons and their menus */
-.fb18-hb{position:fixed;z-index:60;display:none;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--white,#fff);color:var(--muted);font-size:14px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.08);}
-.fb18-hb.on{display:inline-flex;}
-.fb18-hb:hover,.fb18-hb:focus-visible{color:var(--ink);border-color:var(--ink);outline:none;}
-.fb18-im{position:fixed;z-index:61;display:none;flex-direction:column;gap:2px;min-width:216px;padding:8px;background:var(--white,#fff);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);}
-.fb18-im.on{display:flex;}
-.fb18-im button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;border-radius:8px;font-family:var(--font);font-size:12px;color:var(--ink);cursor:pointer;}
-.fb18-im button i{font-size:15px;color:var(--muted);}
-.fb18-im button:hover,.fb18-im button:focus-visible{background:var(--off);}
-.fb18-im button.danger:hover,.fb18-im button.danger:hover i{color:var(--red);}
-body.dark .fb18-hb,body.dark .fb18-im{background:#1c1c1f;}
+.i-more{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;color:var(--muted);cursor:pointer;}
+.i-more i{font-size:16px;}
+.i-more:hover,.i-more:focus-visible{background:var(--off);color:var(--ink);}
+.i-more:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+#ctx{min-width:224px;}
 .fb18-av{outline:1px dashed var(--border);outline-offset:1px;}
 /* rate cards settings */
 .fb18-rc-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}
@@ -36342,12 +36339,6 @@ body.dark .fb18-hb,body.dark .fb18-im{background:#1c1c1f;}
     $('fb18-mail')?.remove();
     toast('Email opened in your mail app. Attach the PDF before you send','success',5000);
   };
-
-  // ───────── Floating invoice button on the job plan ─────────
-  function fab(){
-    const p=$('dtab-plan');if(!p||$('fb18-fab'))return;
-    p.insertAdjacentHTML('beforeend','<button type="button" class="fb18-fab no-print" id="fb18-fab" onclick="openInvoice()" title="Go to this job’s invoice"><i class="ti ti-file-invoice" aria-hidden="true"></i>Invoice</button>');
-  }
 
   // ───────── Quotes: balance to invoice ─────────
   // Approved quote, less what the job has invoiced. With several approved quotes on a job the invoiced
@@ -36552,7 +36543,7 @@ body.dark .fb18-hb,body.dark .fb18-im{background:#1c1c1f;}
   // /api/jobedits (lib/jobedits.js). Newer change wins per job and field. Pulled when the app loads,
   // when the window regains focus and when Invoices or an invoice is opened (at most once a minute);
   // pushed a few seconds after a change. No background polling. Nothing goes to Streamtime or Xero.
-  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap'];
+  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap','invAlloc','invIntro','invTerms'];
   const LIVE=()=>{try{return typeof R5_PROD!=='undefined'&&!!R5_PROD&&money();}catch(e){return false;}};
   const hash=v=>{const s=JSON.stringify(v===undefined?null:v);let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h+':'+s.length;};
   const SKEY='cc_je_state';
@@ -36619,9 +36610,7 @@ body.dark .fb18-hb,body.dark .fb18-im{background:#1c1c1f;}
   window.fb18Share={pull:()=>pull(true),push,state:st};
   (function wait(n){if(typeof _stHydrated!=='undefined'&&_stHydrated){pull(true);return;}if(n>0)setTimeout(()=>wait(n-1),1500);})(60);
 
-  // ───────── Job plan items: two hover menus, like Streamtime ─────────
-  // Left "+": add a team member, a checklist item, additional information, a new item.
-  // Right "⋮": non-billable, duplicate, delete, view schedule. Nothing here touches Streamtime.
+  // ───────── Job plan items: everything sits in the row's three-dot menu (click, no hover) ─────────
   window.fb18ItemMenus=true;
   const itemOf=(phId,itemId)=>{try{const ph=phases.find(p=>p.id===phId);return{ph,it:ph&&ph.items.find(i=>i.id===itemId)};}catch(e){return{};}};
   const teamOf=(j,it)=>{const x=j&&j.itemX&&j.itemX[it.id];return Array.isArray(x&&x.team)?x.team:[];};
@@ -36630,50 +36619,7 @@ body.dark .fb18-hb,body.dark .fb18-im{background:#1c1c1f;}
       return teamOf(j,item).map(k=>people[k]).filter(p=>p&&!names.has(p.name)).map(p=>`<span class="item-av fb18-av" style="background:${E(p.color||'#999')};">${E(p.initials||'?')}<span class="item-av-tip">${E(p.name)}<br><span style="color:#aaa;">On this item</span></span></span>`).join('');
     }catch(e){return'';}
   };
-  let HL=null,HR=null,IM=null,hRow=null,hCtx=null,hT=0;
-  const mk=(id,icon,label)=>{const b=document.createElement('button');b.type='button';b.id=id;b.className='fb18-hb';b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-label',label);b.title=label;b.innerHTML=`<i class="ti ${icon}" aria-hidden="true"></i>`;document.body.appendChild(b);return b;};
-  const rowCtx=tr=>{const tb=tr&&tr.querySelector('.i-todo-btn');if(!tb||!tr.closest('#phases-wrap'))return null;const m=/itemId:'([^']+)',phId:'([^']+)'/.exec(tb.getAttribute('onclick')||'');return m?{itemId:m[1],phId:m[2]}:null;};
-  const stay=()=>clearTimeout(hT);
-  const hHide=now=>{clearTimeout(hT);const go=()=>{if($('fb18-team'))return;[HL,HR,IM].forEach(e=>e&&e.classList.remove('on'));hRow=null;};if(now)go();else hT=setTimeout(go,180);};
-  function hShow(tr){
-    const c=rowCtx(tr);if(!c||!C('editJobPlan'))return;
-    if(!HL){HL=mk('fb18-hl','ti-plus','Add to this item');HR=mk('fb18-hr','ti-dots-vertical','More for this item');
-      IM=document.createElement('div');IM.id='fb18-im';IM.className='fb18-im';IM.setAttribute('role','menu');document.body.appendChild(IM);
-      [HL,HR,IM].forEach(e=>{e.addEventListener('mouseenter',stay);e.addEventListener('mouseleave',()=>hHide());});
-      HL.addEventListener('mouseenter',()=>menu('l'));HR.addEventListener('mouseenter',()=>menu('r'));
-      HL.addEventListener('click',e=>{e.stopPropagation();menu('l');});HR.addEventListener('click',e=>{e.stopPropagation();menu('r');});
-      IM.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!hCtx)return;e.stopPropagation();act(b.dataset.a);});
-      IM.addEventListener('keydown',e=>{if(e.key==='Escape')hHide(true);});}
-    stay();if(hRow!==tr&&IM)IM.classList.remove('on');hRow=tr;hCtx=c;
-    const r=tr.getBoundingClientRect(),host=(tr.closest('table')||tr).getBoundingClientRect();
-    const top=Math.round(r.top+(r.height-24)/2);
-    HL.style.top=HR.style.top=top+'px';
-    HL.style.left=Math.round(Math.max(4,host.left-28))+'px';
-    HR.style.left=Math.round(Math.min(host.right-28,innerWidth-32))+'px';
-    HL.classList.add('on');HR.classList.add('on');
-  }
-  const MI=(a,icon,label,cls)=>`<button type="button" role="menuitem" class="${cls||''}" data-a="${a}"><i class="ti ${icon}" aria-hidden="true"></i>${label}</button>`;
-  function menu(side){
-    if(!hCtx)return;stay();const j=curJob(),{it}=itemOf(hCtx.phId,hCtx.itemId);
-    const nb=!!(it&&window.fb6IsNB&&window.fb6IsNB(j,it));
-    IM.innerHTML=side==='l'
-      ?MI('member','ti-user-plus','Add team member')+MI('check','ti-list-check','Add checklist item')+MI('note','ti-pencil','Add additional information')+MI('new','ti-plus','New item')
-      :MI('nb','ti-coin-off',nb?'Mark as billable':'Mark as non-billable')+MI('dup','ti-copy','Duplicate item')+MI('delete','ti-trash','Delete item','danger')+MI('sched','ti-calendar-week','View schedule');
-    IM.dataset.side=side;IM.classList.add('on');
-    const b=(side==='l'?HL:HR).getBoundingClientRect(),w=IM.offsetWidth,h=IM.offsetHeight;
-    IM.style.left=Math.round(side==='l'?b.left:Math.max(8,b.right-w))+'px';
-    IM.style.top=Math.round(b.bottom+4+h>innerHeight-8?b.top-h-4:b.bottom+4)+'px';
-  }
-  function act(a){
-    const c=hCtx;if(!c)return;const {it}=itemOf(c.phId,c.itemId);
-    try{
-      ctxTarget={itemId:c.itemId,phId:c.phId};
-      if(a==='delete'){hHide(true);ccConfirm(`Delete “${E(it?it.name:'this item')}” from the job plan?`,()=>{ctxTarget={itemId:c.itemId,phId:c.phId};ctxDo('delete');},'Delete',true);return;}
-      if(a==='member'){const anchor=HL.getBoundingClientRect();IM.classList.remove('on');teamPick(c,anchor);return;}
-      ctxDo(a);
-    }catch(e){console.warn('fb18 item menu',e);}
-    hHide(true);
-  }
+  const hHide=()=>{};
   function teamPick(c,rect){
     $('fb18-team')?.remove();
     const j=curJob(),{it}=itemOf(c.phId,c.itemId);if(!j||!it)return;
@@ -36699,16 +36645,632 @@ body.dark .fb18-hb,body.dark .fb18-im{background:#1c1c1f;}
     p.querySelector('.fb4-pop-clear').onclick=close;
     setTimeout(()=>{document.addEventListener('mousedown',out,true);document.addEventListener('keydown',esc_,true);(q||list.querySelector('input'))?.focus();},0);
   }
-  window.fb18ItemTeam=function(item){try{const tr=hRow||document.querySelector('#phases-wrap tr');const c=ctxTarget;if(!c)return;teamPick(c,(tr||document.body).getBoundingClientRect());}catch(e){}};
-  document.addEventListener('mouseover',e=>{
-    if((HL&&HL.contains(e.target))||(HR&&HR.contains(e.target))||(IM&&IM.contains(e.target)))return;
-    const tr=e.target.closest&&e.target.closest('#phases-wrap tr');
-    if(tr&&rowCtx(tr)){if(tr!==hRow)hShow(tr);else stay();}else if(hRow)hHide();
-  });
-  document.addEventListener('scroll',()=>hHide(true),true);
+  window.fb18ItemTeam=function(item){try{const c=ctxTarget;if(!c)return;const r=window._ctxRect||{left:innerWidth/2-132,bottom:innerHeight/3};teamPick(c,r);}catch(e){}};
 
-  const boot=()=>{try{fab();}catch(e){}};
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+  const boot=()=>{};
+})();
+</script>
+<style id="fb19-style">
+/* fb19 (Dec 2026): invoicing in three steps — choose a source, pick items and amounts, then the invoice itself */
+.fb19-wiz{position:fixed;inset:0;z-index:1200;background:var(--off);display:flex;flex-direction:column;font-family:var(--font);color:var(--ink);}
+.fb19-wiz-top{display:flex;align-items:center;gap:12px;height:56px;padding:0 24px;background:var(--white);border-bottom:1px solid var(--faint);flex:none;}
+.fb19-wiz-top .t{font-size:13px;font-weight:600;color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fb19-x{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;cursor:pointer;color:var(--muted);}
+.fb19-x:hover,.fb19-x:focus-visible{background:var(--off);color:var(--ink);}
+.fb19-wiz-bd{flex:1;overflow:auto;padding:40px 24px 48px;}
+.fb19-wiz-in{max-width:920px;margin:0 auto;}
+.fb19-h{font-family:var(--display);font-size:28px;font-weight:600;line-height:1.2;margin:0 0 4px;}
+.fb19-sub{font-size:13px;color:var(--muted);margin:0 0 28px;}
+.fb19-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.fb19-card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;min-height:168px;padding:20px;background:var(--white);border:1px solid var(--border);border-radius:14px;cursor:pointer;}
+.fb19-card:hover,.fb19-card:focus-visible{border-color:var(--ink);}
+.fb19-card:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+.fb19-card[aria-disabled="true"]{cursor:default;opacity:.55;}
+.fb19-card[aria-disabled="true"]:hover{border-color:var(--border);}
+.fb19-card i.ic{font-size:22px;color:var(--muted);}
+.fb19-card .n{font-size:16px;font-weight:600;}
+.fb19-card .d{font-size:12px;color:var(--muted);line-height:1.45;flex:1;}
+.fb19-card .v{font-size:12px;color:var(--muted);}
+.fb19-card .v b{display:block;font-size:20px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;font-family:var(--display);}
+.fb19-card select{height:32px;border:1px solid var(--border);border-radius:8px;background:var(--white);font:inherit;font-size:12px;color:var(--ink);padding:0 8px;max-width:100%;}
+.fb19-blank{margin-top:24px;font-size:13px;color:var(--muted);}
+.fb19-link{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:3px;}
+.fb19-link:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px;}
+.fb19-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;font-size:12px;color:var(--muted);}
+.fb19-tools label{display:inline-flex;align-items:center;gap:8px;}
+.fb19-tools input{height:32px;border:1px solid var(--border);border-radius:8px;background:var(--white);font:inherit;font-size:12px;color:var(--ink);padding:0 8px;}
+.fb19-tools input[type=number]{width:72px;text-align:right;}
+.fb19-tools .sp{flex:1;}
+.fb19-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--white);font-size:12px;font-weight:500;color:var(--ink);cursor:pointer;white-space:nowrap;}
+.fb19-btn:hover{border-color:var(--ink);}
+.fb19-btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+.fb19-btn.pri{background:var(--ink);border-color:var(--ink);color:var(--white);}
+.fb19-btn[disabled]{opacity:.45;cursor:default;}
+.fb19-btn.lg{height:40px;padding:0 16px;font-size:13px;}
+.fb19-grp{background:var(--white);border:1px solid var(--border);border-radius:12px;margin-bottom:12px;overflow:hidden;}
+.fb19-row{display:grid;grid-template-columns:28px minmax(0,1fr) 104px 104px 76px 116px;align-items:center;gap:12px;min-height:44px;padding:0 16px;border-top:1px solid var(--faint);font-size:13px;}
+.fb19-row.hd{border-top:none;background:var(--off);font-weight:600;min-height:44px;}
+.fb19-row.cols{border-top:none;min-height:32px;font-size:11px;color:var(--muted);background:none;padding:0 17px;}
+.fb19-row .r{text-align:right;font-variant-numeric:tabular-nums;}
+.fb19-row .m{color:var(--muted);}
+.fb19-row.off .nm,.fb19-row.off .r{color:var(--muted);}
+.fb19-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink);margin:0;}
+.fb19-row input[type=number]{width:100%;height:32px;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;background:var(--white);font:inherit;font-size:13px;color:var(--ink);padding:0 8px;text-align:right;font-variant-numeric:tabular-nums;}
+.fb19-row input[type=number]:disabled{background:var(--off);color:var(--muted);}
+.fb19-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb19-tag{display:inline-block;margin-left:8px;padding:0 8px;height:20px;line-height:20px;border-radius:10px;background:var(--off);border:1px solid var(--border);font-size:11px;font-weight:500;color:var(--muted);}
+.fb19-none{padding:32px 16px;text-align:center;font-size:13px;color:var(--muted);background:var(--white);border:1px dashed var(--border);border-radius:12px;}
+.fb19-ft{flex:none;background:var(--white);border-top:1px solid var(--border);padding:12px 24px;}
+.fb19-ft-in{max-width:920px;margin:0 auto;display:flex;align-items:center;gap:24px;flex-wrap:wrap;}
+.fb19-st{font-size:11px;color:var(--muted);}
+.fb19-st b{display:block;font-size:16px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;}
+.fb19-st.this b{font-size:20px;}
+.fb19-st .neg{color:var(--red);}
+.fb19-ft .sp{flex:1;}
+body.dark .fb19-wiz{background:#141416;}
+body.dark .fb19-wiz-top,body.dark .fb19-card,body.dark .fb19-grp,body.dark .fb19-ft,body.dark .fb19-none{background:#1c1c1f;}
+@media (max-width:760px){.fb19-cards{grid-template-columns:1fr;}.fb19-row{grid-template-columns:28px minmax(0,1fr) 68px 104px;}.fb19-row>.c-full,.fb19-row>.c-prev{display:none;}}
+
+/* The invoice page: a Display panel on the right, lines you edit in place */
+#inv-body .fb9-opts{display:none!important;}
+.fb19-side{position:absolute;right:0;bottom:0;width:296px;overflow:auto;background:var(--white);border-left:1px solid var(--faint);padding:20px 20px 40px;font-size:12px;color:var(--ink);display:none;}
+.inv-modal{position:relative;}
+.inv-modal.fb19-side-on .fb19-side{display:block;}
+:is(html,#fb19#fb19) .inv-modal.fb19-side-on .inv-body{padding-right:calc(296px + max(24px,(100% - 296px - 880px)/2))!important;padding-left:max(24px,calc((100% - 296px - 880px)/2))!important;}
+.fb19-side h3{font-size:13px;font-weight:600;margin:0 0 12px;}
+.fb19-side h4{font-size:11px;font-weight:600;color:var(--muted);margin:20px 0 4px;}
+.fb19-side .f{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;}
+.fb19-side .f select,.fb19-side .f input[type=date]{height:32px;width:152px;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;background:var(--white);font:inherit;font-size:12px;color:var(--ink);padding:0 8px;}
+.fb19-side .tg{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;cursor:pointer;}
+.fb19-sw{position:relative;flex:none;width:32px;height:18px;}
+.fb19-sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;}
+.fb19-sw span{position:absolute;inset:0;border-radius:9px;background:var(--border);transition:background .15s;}
+.fb19-sw span::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s;}
+.fb19-sw input:checked+span{background:var(--ink);}
+.fb19-sw input:checked+span::after{transform:translateX(14px);}
+.fb19-sw input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px;}
+body.dark .fb19-side{background:#1c1c1f;}
+@media (max-width:1100px){.inv-modal.fb19-side-on .fb19-side{position:fixed;top:56px;box-shadow:-12px 0 32px rgba(0,0,0,.12);z-index:5;}:is(html,#fb19#fb19) .inv-modal.fb19-side-on .inv-body{padding-inline:24px!important;}}
+:is(html,#fb19#fb19) .inv-top .inv-act.fb19-on{background:var(--off)!important;border-color:var(--ink)!important;}
+
+/* show / hide parts of the invoice */
+.fb19-off-jobno [data-f="job"],.fb19-off-po [data-po],.fb19-off-ref [data-f="ref"]>.inv-ml,.fb19-off-ref #inv-ref,.fb19-off-client [data-f="client"],.fb19-off-title .inv-job-title,
+.fb19-off-heads .inv-sec-h,.fb19-off-subs .inv-sub,.fb19-off-items .inv-sec .inv-line,.fb19-off-items .fb19-add,.fb19-off-amts .inv-line .inv-lv,.fb19-off-qty .fb19-qq,.fb19-off-rate .fb19-qr,
+.fb19-off-pay .fb19-payd,.fb19-off-terms .fb19-terms,.fb19-off-paysum #c2-pay,.fb19-off-prev .fb19-prev,.fb19-off-intro .fb19-intro{display:none!important;}
+.fb19-off-qty.fb19-off-rate .c2-inv-q:not([data-po]),.fb19-off-qty .fb19-qx,.fb19-off-rate .fb19-qx{display:none!important;}
+.fb19-off-pay.fb19-off-terms .fb13-inv-foot{display:none!important;}
+.fb19-intro{margin:0 0 16px;}
+.fb19-intro textarea{width:100%;box-sizing:border-box;min-height:64px;border:1px dashed var(--border);border-radius:8px;background:none;font:inherit;font-size:13px;line-height:1.5;color:var(--ink);padding:8px 12px;resize:vertical;}
+.fb19-intro textarea:focus{outline:none;border-style:solid;border-color:var(--ink);}
+.fb19-prev{margin-top:16px;border:1px solid var(--border);border-radius:8px;font-size:12px;}
+.fb19-prev .hd{padding:8px 12px;font-weight:600;border-bottom:1px solid var(--faint);}
+.fb19-prev .li{display:flex;gap:12px;padding:8px 12px;border-bottom:1px solid var(--faint);font-variant-numeric:tabular-nums;}
+.fb19-prev .li:last-child{border-bottom:none;}
+.fb19-prev .li span:first-child{flex:1;}
+.fb19-prev .li .m{color:var(--muted);}
+
+/* ── fb19 look: the same sheet, cards and pills as the rest of Rosella ── */
+.fb19-wiz{background:color-mix(in srgb,var(--ink) 28%,transparent);padding:16px;backdrop-filter:blur(2px);animation:fb19fade .16s ease-out;}
+@keyframes fb19fade{from{opacity:0}to{opacity:1}}
+.fb19-sheet{flex:1;min-height:0;width:100%;max-width:1120px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg,#F4F1EA);border-radius:var(--r-lg,20px);box-shadow:var(--e-4,0 28px 80px rgba(0,0,0,.2));overflow:hidden;animation:fb19up .2s cubic-bezier(.2,.8,.2,1);}
+@keyframes fb19up{from{transform:translateY(12px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.fb19-wiz,.fb19-sheet{animation:none;}}
+.fb19-wiz-top{background:none;border-bottom:none;height:64px;padding:0 20px 0 32px;}
+.fb19-wiz-top .t{font-size:12.5px;}
+.fb19-x{width:36px;height:36px;border-radius:var(--r-pill,999px);background:var(--white);border:1px solid var(--border);}
+.fb19-wiz-bd{padding:16px 32px 40px;}
+.fb19-wiz-in{max-width:none;}
+.fb19-h{font:750 30px/1.1 var(--display);letter-spacing:-.04em;margin:0 0 8px;}
+.fb19-sub{font-size:13.5px;margin:0 0 28px;}
+.fb19-steps{display:flex;align-items:center;gap:8px;margin:0 0 20px;font-size:12px;font-weight:600;color:var(--muted);}
+.fb19-steps span{display:inline-flex;align-items:center;gap:8px;}
+.fb19-steps b{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--white);border:1px solid var(--border);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;}
+.fb19-steps .on{color:var(--ink);}
+.fb19-steps .on b{background:var(--ink);border-color:var(--ink);color:var(--white);}
+.fb19-steps i{font-size:12px;opacity:.5;}
+.fb19-card{border-radius:var(--r-card,16px);border-color:color-mix(in srgb,var(--border) 85%,transparent);box-shadow:var(--e-1);padding:24px;gap:12px;min-height:216px;transition:box-shadow .16s,transform .16s,border-color .16s;}
+.fb19-card:hover,.fb19-card:focus-visible{border-color:var(--border-strong,var(--ink));box-shadow:var(--e-2);transform:translateY(-2px);}
+.fb19-card:focus-visible{outline:none;box-shadow:var(--ring),var(--e-2);}
+.fb19-card[aria-disabled="true"]:hover{transform:none;box-shadow:var(--e-1);}
+.fb19-card i.ic{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:var(--surface-2,var(--off));border:1px solid var(--faint);font-size:20px;color:var(--ink);}
+.fb19-card .n{font:700 18px/1.2 var(--display);letter-spacing:-.02em;}
+.fb19-card .d{font-size:12.5px;}
+.fb19-card .v{padding-top:12px;border-top:1px solid var(--faint);font-size:11.5px;}
+.fb19-card .v b{font:750 24px/1.2 var(--display);letter-spacing:-.03em;margin-top:2px;}
+.fb19-card select{height:36px;border-radius:var(--r-ctl,10px);width:100%;}
+.fb19-card .go{position:absolute;right:20px;top:24px;font-size:16px;color:var(--muted);opacity:0;transition:opacity .16s,transform .16s;}
+.fb19-card{position:relative;}
+.fb19-card:hover .go{opacity:1;transform:translateX(2px);}
+.fb19-blank{margin-top:28px;font-size:13px;}
+.fb19-btn{height:36px;padding:0 16px;border-radius:var(--r-pill,999px);font-size:12.5px;font-weight:600;box-shadow:var(--e-1);}
+.fb19-btn:hover{border-color:var(--border-strong,var(--ink));}
+.fb19-btn:focus-visible{outline:none;box-shadow:var(--ring);}
+.fb19-btn.lg{height:44px;padding:0 20px;font-size:13.5px;}
+.fb19-btn.pri:hover{filter:brightness(1.15);}
+.fb19-tools{gap:8px 12px;padding:12px 16px;background:var(--white);border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:var(--r-card,16px);box-shadow:var(--e-1);margin-bottom:20px;color:var(--ink-2,var(--muted));}
+.fb19-tools input{height:36px;border-radius:var(--r-ctl,10px);}
+.fb19-tools .fb19-btn{box-shadow:none;}
+.fb19-grp{border-radius:var(--r-card,16px);border-color:color-mix(in srgb,var(--border) 85%,transparent);box-shadow:var(--e-1);margin-bottom:16px;}
+.fb19-row{min-height:48px;padding:0 20px;gap:16px;}
+.fb19-row.hd{background:var(--surface-2,var(--off));min-height:48px;font:700 14px/1.2 var(--display);letter-spacing:-.01em;}
+.fb19-row.cols{padding:0 21px;font-weight:600;}
+.fb19-row input[type=number]{height:36px;border-radius:var(--r-ctl,10px);}
+.fb19-row input[type=number]:focus,.fb19-tools input:focus,.fb19-card select:focus{outline:none;border-color:var(--ink);box-shadow:var(--ring);}
+.fb19-row input[type=checkbox]{width:18px;height:18px;border-radius:6px;}
+.fb19-tag{border-radius:var(--r-pill,999px);background:var(--ok-bg,var(--off));color:var(--ok-ink,var(--muted));border-color:transparent;font-weight:600;}
+.fb19-ft{padding:16px 32px;border-top:1px solid var(--faint);box-shadow:0 -8px 24px rgba(46,36,20,.05);}
+.fb19-ft-in{max-width:none;gap:32px;}
+.fb19-st{font-size:11.5px;font-weight:600;}
+.fb19-st b{font:750 18px/1.3 var(--display);letter-spacing:-.02em;}
+.fb19-st.this{padding:8px 16px;border-radius:12px;background:var(--surface-2,var(--off));border:1px solid var(--faint);}
+.fb19-st.this b{font-size:22px;}
+/* the invoice page */
+.fb19-sec{border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:var(--r-card,16px);background:var(--white);box-shadow:var(--e-1);overflow:hidden;margin-bottom:16px!important;}
+.fb19-sec .inv-sec-h{background:var(--surface-2,var(--off))!important;border:none!important;border-bottom:1px solid var(--faint)!important;padding:8px 12px 8px 16px;min-height:44px;font:700 14px/1.2 var(--display)!important;letter-spacing:-.01em!important;color:var(--ink)!important;}
+.fb19-sec .inv-line{padding:4px 12px 4px 16px;min-height:44px;border-bottom:1px solid var(--faint)!important;}
+.fb19-sec .inv-sub{border:none!important;background:var(--surface-2,var(--off))!important;padding:12px 16px;font-weight:600;}
+.fb19-add{padding:0 16px;min-height:40px;font-weight:500;}
+.fb19-in{height:32px;border-radius:var(--r-sm,8px);padding:0 8px;}
+.fb19-in:focus{box-shadow:var(--ring);}
+.fb19-ib{width:28px;height:28px;border-radius:8px;}
+.fb19-side{width:304px;padding:24px 24px 48px;background:var(--surface-2,var(--white));}
+.fb19-side h3{font:750 18px/1.2 var(--display);letter-spacing:-.02em;margin:0 0 16px;}
+.fb19-side h4{font:700 12px/1.2 var(--font);color:var(--ink);margin:24px 0 8px;padding-top:16px;border-top:1px solid var(--faint);}
+.fb19-side .f select{height:36px;border-radius:var(--r-ctl,10px);}
+.fb19-side .tg{min-height:36px;font-size:12.5px;}
+.fb19-sw{width:36px;height:20px;}
+.fb19-sw span{border-radius:10px;}
+.fb19-sw span::after{width:16px;height:16px;box-shadow:0 1px 2px rgba(0,0,0,.2);}
+.fb19-sw input:checked+span::after{transform:translateX(16px);}
+.fb19-intro textarea{border-radius:var(--r-card,12px);background:var(--white);padding:12px 16px;}
+.fb19-prev{border-radius:var(--r-card,12px);overflow:hidden;background:var(--white);}
+.fb19-prev .hd{background:var(--surface-2,var(--off));font-weight:700;}
+/* job page title: number, name, copy */
+#d-meta-line .dt-num,#d-meta-line .ux-copy{display:none!important;}
+.fb19-trow>.detail-title{display:inline!important;}
+.fb19-trow>.fb19-jn{color:var(--muted)!important;margin-right:12px;font-variant-numeric:tabular-nums;}
+.fb19-trow>.fb19-cp{display:inline-flex;vertical-align:middle;margin-left:12px;position:relative;top:-4px;width:32px;height:32px;border-radius:8px;opacity:1!important;transform:none!important;color:var(--muted);}
+.fb19-trow>.fb19-cp i{font-size:18px;}
+#d-meta-line .dt-num+.ux-copy+span::before,#d-meta-line .dt-num+span::before{content:none!important;display:none!important;}
+.fb19-xd{width:36px;text-align:right;padding-right:8px!important;}
+.fb19-xd .fb19-ib{opacity:.55;}
+tr:hover .fb19-xd .fb19-ib,.fb19-xd .fb19-ib:focus-visible{opacity:1;}
+/* To-dos: the bottom of the board fades out instead of cutting cards off */
+#view-todo .todo-body{position:relative;}
+#view-todo .todo-body::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;pointer-events:none;z-index:4;background:linear-gradient(to bottom,rgba(244,241,234,0),var(--bg,#F4F1EA));}
+body.dark #view-todo .todo-body::after{background:linear-gradient(to bottom,rgba(20,20,22,0),var(--bg,#141416));}
+/* lines edited in place */
+.fb19-sec .inv-sec-h{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 12px;min-height:36px;}
+.fb19-sec .inv-line{align-items:center;gap:8px;padding:4px 8px 4px 12px;min-height:40px;}
+.fb19-in{box-sizing:border-box;height:28px;border:1px solid transparent;border-radius:6px;background:none;font:inherit;color:inherit;padding:0 4px;min-width:0;}
+.fb19-in:hover{border-color:var(--border);}
+.fb19-in:focus{outline:none;border-color:var(--ink);background:var(--white);}
+.fb19-gh{flex:1;font-weight:600;}
+.fb19-d{width:100%;}
+.fb19-sec .inv-ln{min-width:0;}
+.fb19-q{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.fb19-q .fb19-in{width:64px;text-align:right;}
+.fb19-q .fb19-in.u{width:84px;}
+.fb19-sec .inv-lv{min-width:96px;font-variant-numeric:tabular-nums;}
+.fb19-ib{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;color:var(--muted);cursor:pointer;flex:none;}
+.fb19-ib:hover,.fb19-ib:focus-visible{background:var(--off);color:var(--ink);}
+.fb19-ib.del:hover{color:var(--red);}
+.fb19-ib[disabled]{opacity:.3;cursor:default;}
+.fb19-ib i{font-size:14px;}
+.fb19-mv{display:inline-flex;flex:none;}
+.fb19-add{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 12px;font-size:12px;color:var(--muted);cursor:pointer;border-bottom:1px solid var(--faint);}
+.fb19-add:hover,.fb19-add:focus-visible{color:var(--ink);background:var(--off);}
+.fb19-addh{margin:0 0 20px;}
+.fb19-pt{display:none;}
+:is(html,#fb19#fb19) .inv-top{padding-inline:24px!important;}
+/* preview: the invoice as the client will see it */
+.fb19-preview .no-print,.fb19-preview .fb19-pe{display:none!important;}
+.fb19-preview .fb19-pt{display:inline;}
+.fb19-preview .fb19-in{border-color:transparent!important;background:none!important;pointer-events:none;}
+.fb19-preview .fb19-intro textarea{border-color:transparent;resize:none;pointer-events:none;padding-inline:0;}
+.fb19-preview [contenteditable]{pointer-events:none;}
+body.printing .fb19-pe{display:none!important;}
+body.printing .fb19-pt{display:inline!important;}
+@media print{.fb19-pe,.fb19-side{display:none!important;}.fb19-pt{display:inline!important;}}
+</style>
+<script id="fb19-script">
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const C=k=>typeof can!=='function'||can(k);
+  const curJob=()=>jobs.find(x=>x.id===activeJobId);
+  const keep=(j,keys)=>{try{_keepJobEdits(j,keys);}catch(e){}};
+  const M=n=>_c2m2(n),R=n=>_c2r(n),N=n=>_c2num(n);
+  const SEP=' — ';
+  const split=d=>{const s=String(d||''),i=s.indexOf(SEP);return i>0?[s.slice(0,i),s.slice(i+SEP.length)]:['',s];};
+  const fixed=j=>Array.isArray(j.invLines)&&j.invLines.length>0;
+  const isReal=j=>!!j.invNum&&(!!j.invStatus||fixed(j)||(Array.isArray(j.invPayments)&&j.invPayments.length>0));
+  const others=j=>Array.isArray(j&&j.invOthers)?j.invOthers:[];
+
+  // ───────── What is already invoiced, in total and per plan item ─────────
+  function earlier(j,skip){
+    const list=[];if(isReal(j))list.push(j);others(j).forEach(s=>list.push(s));
+    return list.filter(s=>s.invStatus!=='voided'&&String(s.invNum)!==String(skip));
+  }
+  const exOf=s=>{if(Array.isArray(s.invLines)&&s.invLines.length)return _c2Totals(s.invLines,null).ex;if(s.invTotal!=null)return N(s.invTotal);try{return s.id?_c2InvTotals(s).ex:0;}catch(e){return 0;}};
+  function prevTotal(j,skip){return R((+j._stInvoiced||0)+earlier(j,skip).reduce((a,s)=>a+exOf(s),0));}
+  function prevByKey(j,skip){
+    const amt={},full=new Set(),al=j.invAlloc||{},ks=j.invKeys||{};
+    earlier(j,skip).forEach(s=>{const n=String(s.invNum),a=al[n];
+      if(a)Object.keys(a).forEach(k=>{amt[k]=R((amt[k]||0)+N(Array.isArray(a[k])?a[k][0]:a[k]));});
+      else (ks[n]||[]).forEach(k=>full.add(k));});
+    return{amt,full};
+  }
+
+  // ───────── The rows you can pick from, per source ─────────
+  function planRows(j,skip){
+    const grp={},inv={};
+    _c2JobPhases(j).forEach(ph=>(ph.items||[]).forEach(it=>{if(it.id!=null){grp['it:'+it.id]=[ph.name||'Items',it.name||'Item'];inv['it:'+it.id]=+it._invoiced||0;}}));
+    const p=prevByKey(j,skip);
+    return _c2PlanLines(j).map(l=>{
+      const k=l._k||null,full=_c2Totals([l],null).rows[0].amount;
+      let g,name;if(k&&grp[k])[g,name]=grp[k];else [g,name]=split(l.desc);
+      if(k&&/^ex:/.test(k)){g='Expenses';name=String(l.desc||'').replace(/^Expenses — /,'');}
+      const prev=R(Math.min(full,(k?(p.full.has(k)?full:(p.amt[k]||0))+(inv[k]||0):0)));
+      const src={qty:l.qty,unit:l.unit};if(l.mins!=null)src.mins=l.mins;
+      return{g:g||'Items',name,full,prev,k,src};
+    });
+  }
+  function plainRows(lines){return lines.map(l=>{const [g,name]=split(l.desc);const src={qty:l.qty,unit:l.unit};if(l.mins!=null)src.mins=l.mins;return{g:g||'Lines',name,full:_c2Totals([l],null).rows[0].amount,prev:0,k:null,src};});}
+  function timeRows(j,from,to,skip){
+    let t={lines:[]};try{t=_c2TimeLines(j,from||'',to||'')||t;}catch(e){}
+    const rows=plainRows(t.lines||[]).map(r=>({...r,g:r.g==='Lines'?'Time':r.g}));
+    const p=prevByKey(j,skip);
+    _invPlanExpenses(j).forEach(e=>{const k=e.k||null,full=R(e.total);rows.push({g:'Expenses',name:e.desc,full,prev:R(Math.min(full,k?(p.full.has(k)?full:(p.amt[k]||0)):0)),k,src:{qty:1,unit:full}});});
+    return{rows,warn:t.warn||''};
+  }
+  const quoteLabel=q=>String(q.quoteNumber||q.number||q.id)+(q.name?' · '+q.name:'');
+  const quoteEx=q=>{try{return _c2Totals(_c2QuoteInvLines(q),null).ex;}catch(e){return 0;}};
+  const seed=rows=>rows.forEach(r=>{const rem=R(r.full-r.prev);r.on=rem>0.004;r.amt=r.on?rem:0;});
+
+  // ───────── Steps 1 and 2 ─────────
+  const W={jobId:null,mode:'new',step:1,type:'plan',quoteId:null,from:'',to:'',rows:[],busy:false};
+  const wj=()=>jobs.find(x=>x.id===W.jobId);
+  const skipNum=()=>{const j=wj();return W.mode==='replace'&&j?j.invNum:null;};
+  function open(j,mode){
+    if(!j)return;
+    Object.assign(W,{jobId:j.id,mode,step:1,type:'plan',quoteId:null,from:'',to:'',rows:[]});
+    $('fb19-wiz')?.remove();
+    const d=document.createElement('div');d.id='fb19-wiz';d.className='fb19-wiz';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Create invoice');
+    document.body.appendChild(d);
+    d.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close();}});
+    d.addEventListener('mousedown',e=>{if(e.target===d)close();});
+    draw();
+  }
+  function close(){$('fb19-wiz')?.remove();}
+  const top=t=>`<div class="fb19-wiz-top"><span class="t">${E(t)}</span><button type="button" class="fb19-x" aria-label="Close" onclick="fb19Wiz.close()"><i class="ti ti-x" aria-hidden="true"></i></button></div>`;
+  function draw(){
+    const d=$('fb19-wiz'),j=wj();if(!d||!j)return;
+    d.innerHTML='<div class="fb19-sheet">'+(W.step===1?step1(j):step2(j))+'</div>';
+    if(W.step===2)sums();
+    const f=d.querySelector(W.step===1?'.fb19-card':'.fb19-tools input, .fb19-row input');if(f)try{f.focus({preventScroll:true});}catch(e){}
+  }
+  const steps=n=>`<div class="fb19-steps" aria-label="Step ${n} of 3">${['Choose a source','Pick items','Invoice'].map((l,i)=>`<span class="${i+1===n?'on':''}"><b>${i+1}</b>${l}</span>`).join('<i class="ti ti-chevron-right" aria-hidden="true"></i>')}</div>`;
+  function step1(j){
+    const plan=R(_c2PlanLines(j).reduce((a,l)=>a+_c2Totals([l],null).rows[0].amount,0));
+    const used=R(timeRows(j,'','',skipNum()).rows.reduce((a,r)=>a+r.full,0));
+    const qs=_c2JobQuotes(j);if(!W.quoteId&&qs.length)W.quoteId=String(qs[0].id);
+    const q=qs.find(x=>String(x.id)===String(W.quoteId));
+    const prev=prevTotal(j,skipNum());
+    const head=W.mode==='replace'?`Replace the lines on invoice #${E(j.invNum)} from…`:'Create a new invoice from…';
+    return top(`${j.id} ${j.name}`)+`<div class="fb19-wiz-bd"><div class="fb19-wiz-in">
+      ${steps(1)}<h1 class="fb19-h">${head}</h1>
+      <p class="fb19-sub">${prev>0?`${M(prev)} is already invoiced on this job. `:''}Next you pick the items and how much of each goes on this invoice</p>
+      <div class="fb19-cards">
+        <button type="button" class="fb19-card" onclick="fb19Wiz.pick('plan')"${plan>0?'':' aria-disabled="true"'}><i class="ti ti-list-details ic" aria-hidden="true"></i><i class="ti ti-arrow-right go" aria-hidden="true"></i><span class="n">Job plan</span><span class="d">The phases and items planned for this job, plus approved expenses</span><span class="v">Total planned<b>${M(plan)}</b></span></button>
+        <button type="button" class="fb19-card" onclick="fb19Wiz.pick('time')"${used>0?'':' aria-disabled="true"'}><i class="ti ti-clock ic" aria-hidden="true"></i><i class="ti ti-arrow-right go" aria-hidden="true"></i><span class="n">Time and expenses</span><span class="d">Billable time logged so far at the item rates, plus approved expenses</span><span class="v">Total used<b>${M(used)}</b></span></button>
+        <div class="fb19-card" role="button" tabindex="0" onclick="if(event.target.tagName!=='SELECT')fb19Wiz.pick('quote')" onkeydown="if(event.key==='Enter'&&event.target===this)fb19Wiz.pick('quote')"${qs.length?'':' aria-disabled="true"'}><i class="ti ti-file-text ic" aria-hidden="true"></i><i class="ti ti-arrow-right go" aria-hidden="true"></i><span class="n">Quote</span>
+          <span class="d">${qs.length?`<select aria-label="Quote" onchange="fb19Wiz.setQuote(this.value)">${qs.map(x=>`<option value="${E(x.id)}"${String(x.id)===String(W.quoteId)?' selected':''}>${E(quoteLabel(x))}</option>`).join('')}</select>`:'No approved quote on this job yet'}</span>
+          <span class="v">Quote total<b>${q?M(quoteEx(q)):'—'}</b></span></div>
+      </div>
+      <p class="fb19-blank">or <button type="button" class="fb19-link" onclick="fb19Wiz.blank()">create a blank invoice</button> and type the lines yourself</p>
+    </div></div>`;
+  }
+  function load(){
+    const j=wj();if(!j)return;let rows=[];W.warn='';
+    if(W.type==='plan')rows=planRows(j,skipNum());
+    else if(W.type==='time'){const t=timeRows(j,W.from,W.to,skipNum());rows=t.rows;W.warn=t.warn;}
+    else{const q=_c2JobQuotes(j).find(x=>String(x.id)===String(W.quoteId));rows=q?plainRows(_c2QuoteInvLines(q)):[];}
+    seed(rows);W.rows=rows;
+  }
+  const groups=()=>{const out=[];W.rows.forEach((r,i)=>{let g=out.find(x=>x.name===r.g);if(!g){g={name:r.g,idx:[]};out.push(g);}g.idx.push(i);});return out;};
+  const TITLE={plan:'Create invoice from job plan',time:'Create invoice from time and expenses',quote:'Create invoice from quote'};
+  const TOTAL={plan:'Job plan total',time:'Time and expenses total',quote:'Quote total'};
+  function step2(j){
+    const gs=groups();
+    const rowsHTML=gs.map((g,gi)=>{
+      const allOn=g.idx.every(i=>W.rows[i].on);
+      return`<div class="fb19-grp"><div class="fb19-row hd"><input type="checkbox" data-g="${gi}"${allOn?' checked':''} aria-label="Include ${E(g.name)}"><span class="nm">${E(g.name)}</span><span class="c-full"></span><span class="c-prev"></span><span></span><span class="r" data-gs="${gi}"></span></div>
+      ${g.idx.map(i=>{const r=W.rows[i],done=r.prev>0&&r.full-r.prev<=0.004,pct=r.full?Math.round(r.amt/r.full*1000)/10:0;
+        return`<div class="fb19-row${r.on?'':' off'}" data-i="${i}"><input type="checkbox" data-c="${i}"${r.on?' checked':''} aria-label="Include ${E(r.name)}"><span class="nm" title="${E(r.name)}">${E(r.name)}${done?'<span class="fb19-tag">Invoiced</span>':''}</span>
+          <span class="r c-full">${M(r.full)}</span><span class="r m c-prev">${r.prev>0?M(r.prev):'—'}</span>
+          <input type="number" data-p="${i}" min="0" step="1" value="${r.on?pct:''}"${r.on?'':' disabled'} aria-label="Percent of ${E(r.name)}">
+          <input type="number" data-a="${i}" step="0.01" value="${r.on?r.amt.toFixed(2):''}"${r.on?'':' disabled'} aria-label="Amount for ${E(r.name)}"></div>`;}).join('')}</div>`;}).join('');
+    const tools=`<div class="fb19-tools">
+      ${W.type==='time'?`<label>From <input type="date" value="${E(W.from)}" onchange="fb19Wiz.range('from',this.value)" aria-label="Time from"></label><label>to <input type="date" value="${E(W.to)}" onchange="fb19Wiz.range('to',this.value)" aria-label="Time to"></label>`:''}
+      <label>Invoice <input type="number" id="fb19-all" min="0" max="100" step="1" placeholder="50" aria-label="Percent of every item"> % of every item</label><button type="button" class="fb19-btn" onclick="fb19Wiz.allPct()">Apply</button>
+      <span class="sp"></span><button type="button" class="fb19-btn" onclick="fb19Wiz.all(true)">Select all</button><button type="button" class="fb19-btn" onclick="fb19Wiz.all(false)">Clear</button></div>`;
+    return top(`${j.id} ${j.name}`)+`<div class="fb19-wiz-bd"><div class="fb19-wiz-in">
+      ${steps(2)}<h1 class="fb19-h">${W.mode==='replace'?`Replace the lines on invoice #${E(j.invNum)}`:TITLE[W.type]}</h1>
+      <p class="fb19-sub">Tick what goes on this invoice. Type a percent or an amount to invoice part of an item${W.warn?`. ${E(W.warn)}`:''}</p>
+      ${tools}
+      ${W.rows.length?`<div class="fb19-row cols"><span></span><span>Item</span><span class="r c-full">${W.type==='plan'?'Planned':'Total'}</span><span class="r c-prev">Previously invoiced</span><span class="r">%</span><span class="r">This invoice</span></div>${rowsHTML}`:`<div class="fb19-none">${W.type==='time'?'No billable time or approved expenses in these dates':'Nothing to invoice here'}</div>`}
+    </div></div>
+    <div class="fb19-ft"><div class="fb19-ft-in">
+      <div class="fb19-st">${TOTAL[W.type]}<b id="fb19-s-tot"></b></div><div class="fb19-st">Previously invoiced<b id="fb19-s-prev"></b></div>
+      <div class="fb19-st this">This invoice<b id="fb19-s-this"></b></div><div class="fb19-st">Remaining<b id="fb19-s-rem"></b></div>
+      <span class="sp"></span><button type="button" class="fb19-btn lg" onclick="fb19Wiz.back()"><i class="ti ti-arrow-left" aria-hidden="true"></i>Back</button>
+      <button type="button" class="fb19-btn lg pri" id="fb19-go" onclick="fb19Wiz.create()">${W.mode==='replace'?'Replace lines':'Create invoice'}</button></div></div>`;
+  }
+  function sums(){
+    const j=wj();if(!j)return;
+    const tot=R(W.rows.reduce((a,r)=>a+r.full,0)),ths=R(W.rows.reduce((a,r)=>a+(r.on?r.amt:0),0)),prev=prevTotal(j,skipNum()),rem=R(tot-prev-ths);
+    const set=(id,v,neg)=>{const e=$(id);if(e){e.textContent=v;e.classList.toggle('neg',!!neg);}};
+    set('fb19-s-tot',M(tot));set('fb19-s-prev',M(prev));set('fb19-s-this',M(ths));set('fb19-s-rem',M(rem),rem<-0.004);
+    groups().forEach((g,gi)=>{const e=document.querySelector(`#fb19-wiz [data-gs="${gi}"]`);if(e)e.textContent=M(R(g.idx.reduce((a,i)=>a+(W.rows[i].on?W.rows[i].amt:0),0)));
+      const cb=document.querySelector(`#fb19-wiz [data-g="${gi}"]`);if(cb){const n=g.idx.filter(i=>W.rows[i].on).length;cb.checked=n===g.idx.length;cb.indeterminate=n>0&&n<g.idx.length;}});
+    const go=$('fb19-go');if(go)go.disabled=!W.rows.some(r=>r.on&&Math.abs(r.amt)>0.004);
+  }
+  function setRow(i,on,amt){
+    const r=W.rows[i];if(!r)return;r.on=on;r.amt=on?R(amt):0;
+    const el=document.querySelector(`#fb19-wiz .fb19-row[data-i="${i}"]`);if(!el)return;
+    el.classList.toggle('off',!on);
+    const c=el.querySelector('[data-c]'),p=el.querySelector('[data-p]'),a=el.querySelector('[data-a]');
+    c.checked=on;p.disabled=a.disabled=!on;
+    if(document.activeElement!==p)p.value=on?(r.full?Math.round(r.amt/r.full*1000)/10:0):'';
+    if(document.activeElement!==a)a.value=on?r.amt.toFixed(2):'';
+  }
+  const dflt=r=>{const rem=R(r.full-r.prev);return rem>0.004?rem:r.full;};
+  document.addEventListener('input',e=>{
+    const t=e.target;if(!t.closest||!t.closest('#fb19-wiz'))return;
+    if(t.dataset.p!=null){const r=W.rows[+t.dataset.p];setRow(+t.dataset.p,true,r.full*N(t.value)/100);sums();}
+    else if(t.dataset.a!=null){setRow(+t.dataset.a,true,N(t.value));sums();}
+  });
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.closest||!t.closest('#fb19-wiz'))return;
+    if(t.dataset.c!=null){const i=+t.dataset.c;setRow(i,t.checked,t.checked?dflt(W.rows[i]):0);sums();}
+    else if(t.dataset.g!=null){const g=groups()[+t.dataset.g];if(g)g.idx.forEach(i=>setRow(i,t.checked,t.checked?(W.rows[i].on?W.rows[i].amt:dflt(W.rows[i])):0));sums();}
+  });
+  function linesOut(){
+    return W.rows.filter(r=>r.on&&Math.abs(r.amt)>0.004).map(r=>{
+      const desc=(r.g?r.g+SEP:'')+r.name;
+      if(Math.abs(r.amt-r.full)<0.005)return{...r.src,desc};
+      const pct=r.full?Math.round(r.amt/r.full*100):0;
+      return{desc:desc+(pct>0&&pct<100?` (${pct}%)`:''),qty:1,unit:r.amt};
+    });
+  }
+  let PARK=null; // the earlier "new invoice": parks the open invoice and starts a fresh number
+  function start(j,lines,source,alloc){
+    const go=()=>{
+      if(W.mode==='new'){W.busy=true;try{if(PARK)PARK();else openInvoice();}finally{W.busy=false;}}
+      const fresh=!j.invStatus;if(fresh)j.invStatus='draft';
+      _c2SetInvLines(j,lines,source);
+      const n=String(j.invNum),al={...(j.invAlloc||{})},ks={...(j.invKeys||{})};
+      if(alloc&&Object.keys(alloc).length){al[n]=alloc;ks[n]=Object.keys(alloc);}else{delete al[n];delete ks[n];}
+      j.invAlloc=al;j.invKeys=ks;keep(j,['invAlloc','invKeys']);
+      try{_c2SyncInvStatus(j);}catch(e){}
+      _c2KeepInv(j,['invNum','invIssueDate','invDueDate']);
+      try{logActivity(j.id,MY_PERSON,'invoice_lines',W.mode==='new'?`Draft invoice #${E(n)} created from ${E(SRC_WORD[source.type]||'custom lines')}`:`Invoice #${E(n)} lines replaced from ${E(SRC_WORD[source.type]||'custom lines')}`);}catch(e){}
+      close();
+      const t=$('inv-top-t');if(t)t.textContent=`Invoice #${j.invNum} — ${j.id} ${j.name}`;
+      const s=$('inv-status');if(s)s.value=j.invStatus||'draft';
+      renderInvoice(j);$('inv-modal')?.classList.add('on');
+      try{renderStats(j);}catch(e){}
+      toast(W.mode==='new'?`Draft invoice #${n} created`:'Invoice lines replaced','success');
+    };
+    if(W.mode==='replace'){
+      const t=_c2Totals(lines,null);if(t.inc<_c2Paid(j)){toast(`Payments of ${M(_c2Paid(j))} are more than this total. Remove a payment first`,'warn');return;}
+      if(fixed(j)){ccConfirm('Replace the lines on this invoice?',go,'Replace');return;}
+    }
+    go();
+  }
+  const SRC_WORD={plan:'the job plan',time:'time and expenses',quote:'a quote',custom:'a blank invoice'};
+  window.fb19Wiz={
+    close,
+    pick(t){const j=wj();if(!j)return;W.type=t;W.step=2;load();if(!W.rows.length&&t!=='time'){W.step=1;toast('Nothing to invoice there yet','warn');return;}draw();},
+    setQuote(v){W.quoteId=v;draw();},
+    back(){W.step=1;draw();},
+    range(k,v){W[k]=v||'';load();draw();},
+    all(on){W.rows.forEach((r,i)=>setRow(i,on,on?dflt(r):0));sums();},
+    allPct(){const v=N(($('fb19-all')||{}).value);if(!(v>0)){toast('Type a percent first','warn');return;}W.rows.forEach((r,i)=>setRow(i,true,r.full*v/100));sums();},
+    blank(){const j=wj();if(!j)return;start(j,[{desc:'New line',qty:1,unit:0}],{type:'custom',label:'Custom lines'},null);setTimeout(()=>{const f=document.querySelector('#inv-body .fb19-d');if(f){f.focus();f.select();}},80);},
+    create(){
+      const j=wj();if(!j)return;const lines=linesOut();if(!lines.length){toast('Tick at least one item','warn');return;}
+      const alloc={};W.rows.forEach(r=>{if(r.on&&r.k&&Math.abs(r.amt)>0.004)alloc[r.k]=[r.amt,(r.g?r.g+SEP:'')+r.name];});
+      const q=W.type==='quote'?_c2JobQuotes(j).find(x=>String(x.id)===String(W.quoteId)):null;
+      const source=W.type==='plan'?{type:'plan',label:'Job plan'}:W.type==='time'?{type:'time',from:W.from||null,to:W.to||null}:{type:'quote',quoteId:String(W.quoteId),label:String(q&&(q.quoteNumber||q.id)||'')};
+      start(j,lines,source,alloc);
+    },
+    open(mode){const j=curJob();if(j)open(j,mode||'new');}
+  };
+  // Every way into "make an invoice" lands on step 1
+  if(typeof window.fb5NewInvoice==='function'){PARK=window.fb5NewInvoice;window.fb5NewInvoice=function(){const j=curJob();if(j)open(j,'new');};}
+  wrapFn('openC2InvSource',f=>function(jobId){if(W.busy)return;const j=jobs.find(x=>x.id===jobId);if(!j)return;open(j,isReal(j)?'replace':'new');});
+  wrapFn('openInvoice',f=>function(){
+    const j=curJob();
+    if(j&&!W.busy&&!isReal(j)&&C('editJobs')&&C('viewFinancials')&&j.status!=='archived'){open(j,'new');return;}
+    return f.apply(this,arguments);
+  });
+
+  // ───────── Step 3: the invoice page ─────────
+  const invJob=()=>{const m=$('inv-modal');return m&&m.classList.contains('on')?curJob():null;};
+  // model of the fixed lines: [{g,name,qty,unit,mins}]
+  const model=j=>(j.invLines||[]).map(l=>{const [g,name]=split(l.desc);const o={g,name,qty:N(l.qty),unit:N(l.unit)};if(l.mins!=null)o.mins=l.mins;return o;});
+  function save(j,m){
+    const lines=m.map(r=>{const o={desc:(r.g?r.g+SEP:'')+r.name,qty:r.qty,unit:r.unit};if(r.mins!=null)o.mins=r.mins;return o;});
+    if(!lines.length){toast('An invoice needs at least one line','warn');renderInvoice(j);return;}
+    const t=_c2Totals(lines,null);
+    if(t.inc<_c2Paid(j)){toast(`Payments of ${M(_c2Paid(j))} are more than this total. Remove a payment first`,'warn');renderInvoice(j);return;}
+    _c2SetInvLines(j,lines,{...(j.invSource||{type:'custom',label:'Custom lines'}),edited:true});
+    // keep "already invoiced" per plan item in step with the lines that are left
+    const n=String(j.invNum),a=(j.invAlloc||{})[n];
+    if(a){const na={};Object.keys(a).forEach(k=>{const v=a[k];if(!Array.isArray(v)){na[k]=v;return;}const l=j.invLines.find(x=>String(x.desc).indexOf(v[1])===0);if(l)na[k]=[l.amount,v[1]];});
+      j.invAlloc={...j.invAlloc,[n]:na};j.invKeys={...(j.invKeys||{}),[n]:Object.keys(na)};keep(j,['invAlloc','invKeys']);}
+    try{_c2SyncInvStatus(j);}catch(e){}
+    _c2KeepInv(j);
+    const ae=document.activeElement,fk=ae&&ae.dataset?ae.dataset.fk:null;
+    renderInvoice(j);try{renderStats(j);}catch(e){}
+    if(fk){const f=document.querySelector(`#inv-body [data-fk="${fk}"]`);if(f)try{f.focus();}catch(e){}}
+  }
+  const grpOf=m=>{const out=[];m.forEach((r,i)=>{const last=out[out.length-1];if(last&&last.name===r.g)last.idx.push(i);else out.push({name:r.g,idx:[i]});});return out;};
+  const qtyTxt=r=>r.mins!=null?(formatHrs(r.mins/60)||'0h'):String(Math.round(r.qty*10000)/10000);
+  function linesHTML(j,edit){
+    const m=model(j),gs=grpOf(m);
+    return gs.map((g,gi)=>{
+      const sub=R(g.idx.reduce((a,i)=>a+_c2Totals([m[i]],null).rows[0].amount,0));
+      const head=edit
+        ?`<div class="inv-sec-h"><input class="fb19-in fb19-gh" data-fk="g${gi}" data-gh="${gi}" value="${E(g.name)}" placeholder="Heading" aria-label="Heading"><span class="fb19-mv no-print"><button type="button" class="fb19-ib" data-gm="${gi},-1"${gi===0?' disabled':''} title="Move group up" aria-label="Move group up"><i class="ti ti-chevron-up" aria-hidden="true"></i></button><button type="button" class="fb19-ib" data-gm="${gi},1"${gi===gs.length-1?' disabled':''} title="Move group down" aria-label="Move group down"><i class="ti ti-chevron-down" aria-hidden="true"></i></button></span></div>`
+        :(g.name?`<div class="inv-sec-h">${E(g.name)}</div>`:'');
+      const rows=g.idx.map((i,n)=>{const r=m[i],amt=_c2Totals([r],null).rows[0].amount;
+        const qt=`<span class="fb19-pt"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span>`;
+        if(!edit)return`<div class="inv-line${amt<0?' c2-inv-line-neg':''}"><span class="inv-ln">${E(r.name)}<span class="c2-inv-q"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span></span><span class="inv-lv">${M(amt)}</span></div>`;
+        return`<div class="inv-line${amt<0?' c2-inv-line-neg':''}" data-li="${i}">
+          <span class="fb19-mv no-print"><button type="button" class="fb19-ib" data-mv="${i},-1"${i===0?' disabled':''} title="Move up" aria-label="Move line up"><i class="ti ti-chevron-up" aria-hidden="true"></i></button><button type="button" class="fb19-ib" data-mv="${i},1"${i===m.length-1?' disabled':''} title="Move down" aria-label="Move line down"><i class="ti ti-chevron-down" aria-hidden="true"></i></button></span>
+          <span class="inv-ln"><input class="fb19-in fb19-d" data-fk="d${i}" data-ed="${i},name" value="${E(r.name)}" placeholder="Description" aria-label="Description"></span>
+          <span class="fb19-q">${qt}<span class="fb19-pe"><span class="fb19-qq"><input class="fb19-in" data-fk="q${i}" data-ed="${i},qty" inputmode="decimal" value="${E(String(Math.round(r.qty*10000)/10000))}" aria-label="Quantity" title="${r.mins!=null?E(qtyTxt(r)):'Quantity'}"></span><span class="fb19-qx"> × </span><span class="fb19-qr"><input class="fb19-in u" data-fk="u${i}" data-ed="${i},unit" inputmode="decimal" value="${E(r.unit.toFixed(2))}" aria-label="Unit price"></span></span></span>
+          <span class="inv-lv">${M(amt)}</span>
+          <button type="button" class="fb19-ib del no-print" data-del="${i}" title="Remove line" aria-label="Remove line"><i class="ti ti-x" aria-hidden="true"></i></button></div>`;}).join('');
+      return`<div class="inv-sec fb19-sec">${head}${rows}${edit?`<button type="button" class="fb19-add no-print" data-add="${gi}"><i class="ti ti-plus" aria-hidden="true"></i>Add line</button>`:''}<div class="inv-sub"><span class="inv-sub-l">Subtotal</span><span>${M(sub)}</span></div></div>`;
+    }).join('')+(edit?`<div class="fb19-addh no-print"><button type="button" class="fb19-btn" data-addh="1"><i class="ti ti-plus" aria-hidden="true"></i>Add heading</button></div>`:'');
+  }
+  // Display options. Keys heads, subs, amts, qty and pay are the ones saved before; the rest are new.
+  const OPTS=[
+    ['Header',[['jobno','Job number',1],['po','PO number',1],['ref','Reference',1],['client','Client name',1],['title','Job name',1],['intro','Introduction',0]]],
+    ['Items',[['heads','Headings',1],['subs','Heading subtotals',1],['items','Line items',1],['qty','Quantities',1],['rate','Unit rates',1],['amts','Line amounts',1]]],
+    ['Details',[['paysum','Payment summary',1],['prev','Previous invoices',0],['pay','Payment details',1],['terms','Terms and conditions',1]]]];
+  const showOf=j=>{const o={};OPTS.forEach(g=>g[1].forEach(([k,,d])=>o[k]=!!d));const s=(j.invShow||{})[String(j.invNum||'')]||{};return Object.assign(o,s);};
+  function applyShow(j){
+    const b=$('inv-body');if(!b)return;const s=showOf(j);
+    b.querySelectorAll('.fb17-hide').forEach(e=>e.classList.remove('fb17-hide'));
+    Object.keys(s).forEach(k=>b.classList.toggle('fb19-off-'+k,!s[k]));
+  }
+  window.fb19Show=function(k,on){const j=invJob();if(!j)return;const all={...(j.invShow||{})},n=String(j.invNum||'');all[n]=Object.assign({},all[n],{[k]:!!on});j.invShow=all;keep(j,['invShow']);applyShow(j);};
+  window.fb19Terms=function(v){
+    const j=invJob();if(!j)return;const iso=j.invIssueDate||_localISO();let due=null;
+    if(v==='20th'){j.invDueManual=false;due=_invDueFor(iso);}
+    else if(/^\d+$/.test(v)){const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+(+v));due=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;j.invDueManual=true;}
+    else return;
+    j.invDueDate=due;j.invTerms={...(j.invTerms||{}),[String(j.invNum)]:v};keep(j,['invDueDate','invDueManual','invTerms']);renderInvoice(j);
+  };
+  window.fb19Intro=function(v){const j=invJob();if(!j)return;j.invIntro={...(j.invIntro||{}),[String(j.invNum)]:String(v||'').slice(0,2000)};keep(j,['invIntro']);};
+  window.fb19Side=function(on){const m=document.querySelector('#inv-modal .inv-modal');if(!m)return;const v=on==null?!m.classList.contains('fb19-side-on'):!!on;m.classList.toggle('fb19-side-on',v);try{localStorage.setItem('cc_inv_side',v?'1':'0');}catch(e){}const b=$('fb19-disp');if(b){b.classList.toggle('fb19-on',v);b.setAttribute('aria-pressed',String(v));}};
+  window.fb19Preview=function(){const b=$('inv-body'),m=document.querySelector('#inv-modal .inv-modal');if(!b)return;const on=!b.classList.contains('fb19-preview');b.classList.toggle('fb19-preview',on);if(on)m.classList.remove('fb19-side-on');else fb19Side(localStorage.getItem('cc_inv_side')!=='0');const p=$('fb19-prevw');if(p){p.classList.toggle('fb19-on',on);p.setAttribute('aria-pressed',String(on));p.lastChild.textContent=on?' Edit':' Preview';}};
+  window.fb19Pay=function(){const j=invJob();if(!j)return;let f=$('c2-pay-amt');if(!(f&&f.offsetParent)&&j.invStatus&&j.invStatus!=='draft'){if(showOf(j).paysum===false)fb19Show('paysum',true);renderInvoice(j);f=$('c2-pay-amt');}if(f&&f.offsetParent){f.scrollIntoView({block:'center'});f.focus();return;}
+    if(!j.invStatus||j.invStatus==='draft'){toast('Mark the invoice as Sent first, then record the payment','warn');return;}toast('This invoice is paid in full','success');};
+  function sideHTML(j){
+    const s=showOf(j),cur=j.invCurrency||'NZD',CURS=['NZD','AUD','USD','GBP','EUR','CAD','SGD'];
+    const term=(j.invTerms||{})[String(j.invNum)]||(j.invDueManual?'custom':'20th');
+    return`<h3>Display</h3>
+      <div class="f"><label for="fb19-cur">Currency</label><select id="fb19-cur" onchange="fb9SetCur(this.value)">${CURS.map(c=>`<option${c===cur?' selected':''}>${c}</option>`).join('')}</select></div>
+      <div class="f"><label for="fb19-gst">GST</label><select id="fb19-gst" onchange="fb9SetGst(this.value)"><option value="15"${j.invNoGst?'':' selected'}>15%</option><option value="none"${j.invNoGst?' selected':''}>No GST</option></select></div>
+      <div class="f"><label for="fb19-term">Payment terms</label><select id="fb19-term" onchange="fb19Terms(this.value)"><option value="20th"${term==='20th'?' selected':''}>20th of next month</option><option value="7"${term==='7'?' selected':''}>7 days</option><option value="14"${term==='14'?' selected':''}>14 days</option><option value="30"${term==='30'?' selected':''}>30 days</option>${term==='custom'?'<option value="custom" selected>Custom date</option>':''}</select></div>
+      ${OPTS.map(([h,list])=>`<h4>${h}</h4>${list.map(([k,l])=>`<label class="tg"><span>${l}</span><span class="fb19-sw"><input type="checkbox"${s[k]?' checked':''} onchange="fb19Show('${k}',this.checked)"><span></span></span></label>`).join('')}`).join('')}`;
+  }
+  function prevHTML(j){
+    const list=earlier(j,j.invNum);const st=+j._stInvoiced||0;if(!list.length&&!st)return'';
+    return`<div class="fb19-prev"><div class="hd">Previous invoices on this job</div>${st?`<div class="li"><span>Earlier invoices</span><span>${M(st)}</span></div>`:''}${list.map(s=>`<div class="li"><span>#${E(s.invNum)} <span class="m">${s.invIssueDate?E(fmtDate(s.invIssueDate)):''}</span></span><span>${M(exOf(s))}</span></div>`).join('')}</div>`;
+  }
+  function page(j){
+    const b=$('inv-body'),modal=document.querySelector('#inv-modal .inv-modal');if(!b||!modal||!j)return;
+    const edit=C('editJobs')&&C('viewFinancials')&&j.invStatus!=='paid'&&j.status!=='archived';
+    b.querySelector('.fb17-disp')?.remove();
+    // label the header cells so each can be switched off
+    const F={'job number':'job','invoice #':'num','issued':'issued','due':'due','client':'client','reference':'ref'};
+    b.querySelectorAll('.inv-meta-grid>div').forEach(c=>{const l=(c.querySelector('.inv-ml')||{}).textContent||'';const k=F[l.trim().toLowerCase()];if(k)c.dataset.f=k;});
+    // payment details and terms are two blocks of one footer
+    const foot=b.querySelector('.fb13-inv-foot');if(foot)[...foot.children].forEach(d=>{const t=(d.querySelector('b')||{}).textContent||'';d.classList.add(/term/i.test(t)?'fb19-terms':'fb19-payd');});
+    // lines: grouped under their headings, edited in place
+    if(fixed(j)){const sec=b.querySelector('.inv-sec');if(sec&&!sec.classList.contains('fb19-sec')){const t=document.createElement('div');t.innerHTML=linesHTML(j,edit);sec.replaceWith(...t.childNodes);}}
+    // introduction
+    if(!b.querySelector('.fb19-intro')){const ttl=b.querySelector('.inv-job-title');if(ttl){const v=(j.invIntro||{})[String(j.invNum)]||'';ttl.insertAdjacentHTML('afterend',`<div class="fb19-intro"><textarea aria-label="Introduction" placeholder="Introduction: a line or two for the client above the items" onchange="fb19Intro(this.value)"${edit?'':' readonly'}>${E(v)}</textarea></div>`);}}
+    // previous invoices
+    if(!b.querySelector('.fb19-prev')){const h=prevHTML(j);if(h){const tots=b.querySelectorAll('.inv-tot');const last=tots[tots.length-1];if(last)last.insertAdjacentHTML('afterend',h);}}
+    applyShow(j);
+    // side panel and toolbar
+    let side=modal.querySelector('.fb19-side');
+    if(!side){side=document.createElement('aside');side.className='fb19-side no-print';side.setAttribute('aria-label','Invoice display options');modal.appendChild(side);}
+    const topH=(modal.querySelector('.inv-top')||{}).offsetHeight||56;side.style.top=topH+'px';
+    side.innerHTML=sideHTML(j);
+    const bar=modal.querySelector('.inv-top');
+    if(bar&&!$('fb19-disp')){
+      const x=bar.querySelector('.inv-x');
+      x.insertAdjacentHTML('beforebegin','<button type="button" class="inv-act" id="fb19-pay" onclick="fb19Pay()" title="Record a payment against this invoice"><i class="ti ti-cash" style="font-size:13px;" aria-hidden="true"></i> Record payment</button><button type="button" class="inv-act" id="fb19-prevw" aria-pressed="false" onclick="fb19Preview()" title="See the invoice as the client will"><i class="ti ti-eye" style="font-size:13px;" aria-hidden="true"></i> Preview</button><button type="button" class="inv-act" id="fb19-disp" aria-pressed="false" onclick="fb19Side()" title="Show or hide the display options"><i class="ti ti-adjustments-horizontal" style="font-size:13px;" aria-hidden="true"></i> Display</button>');
+    }
+    if(!b.classList.contains('fb19-preview')){let on=true;try{on=localStorage.getItem('cc_inv_side')!=='0';}catch(e){}fb19Side(on&&edit);}
+    const pv=$('fb19-pay');if(pv)pv.hidden=!edit&&j.invStatus!=='paid';
+  }
+  wrapFn('renderInvoice',f=>function(j){const r=f.apply(this,arguments);try{page(j);}catch(e){console.warn('fb19 invoice page',e);}return r;});
+  wrapFn('closeInvoice',f=>function(){try{$('inv-body')?.classList.remove('fb19-preview');const p=$('fb19-prevw');if(p){p.classList.remove('fb19-on');p.lastChild.textContent=' Preview';}}catch(e){}return f.apply(this,arguments);});
+
+  // ───────── Expenses: delete straight from the row ─────────
+  window.fb19ExpDel=function(ev,id,src,jobId){
+    try{ev.stopPropagation();}catch(e){}
+    if(!C('editJobPlan')){toast('Deleting an expense needs the “Edit job plan” permission','warn');return;}
+    if(src==='st')removeStExpense(id,jobId);else deleteExpenseDetail(id,jobId);
+  };
+
+  // ───────── Job page: the number sits in the title, one button copies number and name ─────────
+  function head(){
+    const tb=document.querySelector('.dt-titleblock'),t=$('d-title-text'),j=curJob();if(!tb||!t||!j)return;
+    let row=tb.querySelector('.fb19-trow');
+    if(!row){row=document.createElement('div');row.className='fb19-trow';t.before(row);}
+    if(t.parentElement!==row)row.appendChild(t);
+    row.querySelectorAll('.fb19-jn,.ux-copy').forEach(e=>e.remove());
+    t.insertAdjacentHTML('beforebegin',`<span class="detail-title fb19-jn">${E(j.id)}</span>`);
+    t.insertAdjacentHTML('afterend',`<button type="button" class="ux-copy fb19-cp" data-ux-copy="${E(j.id)}" title="Copy job number and name" aria-label="Copy ${E(j.id+' '+j.name)}"><i class="ti ti-copy" aria-hidden="true"></i></button>`);
+  }
+  wrapFn('openJobDetail',f=>function(){const r=f.apply(this,arguments);try{head();}catch(e){}return r;});
+
+  // ───────── Schedule: editing a task opens the same task window as To-dos ─────────
+  let SCH=null;
+  const schBack=()=>{if(!SCH)return;const s=SCH;SCH=null;try{currentPerson=s.p;weekOffset=s.w;}catch(e){}try{renderSchedule();}catch(e){}try{if(!$('view-todo')?.classList.contains('hidden'))renderTodo();}catch(e){}};
+  if(typeof window.fb12Edit==='function'){
+    const _e=window.fb12Edit;
+    window.fb12Edit=function(person,off,day,taskId){
+      const id=String(taskId);
+      if(id.startsWith('st-lt-')||typeof editTask!=='function')return _e.apply(this,arguments);
+      let t=null;try{t=(getWeekData(person,off)[day]||[]).find(x=>String(x.id)===id);}catch(e){}
+      if(!t)return _e.apply(this,arguments);
+      try{$('fb12-tip')?.remove();}catch(e){}
+      SCH={p:currentPerson,w:weekOffset};
+      try{currentPerson=person;weekOffset=off;editTask(t,day);}catch(e){console.warn('fb19 schedule edit',e);schBack();return _e.apply(this,arguments);}
+    };
+    wrapFn('closeTodoModal',f=>function(){const r=f.apply(this,arguments);if(SCH)setTimeout(schBack,0);return r;});
+  }
+
+  // edits to the lines
+  const num=v=>{const n=parseFloat(String(v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.closest||!t.closest('#inv-body .fb19-sec'))return;
+    const j=invJob();if(!j||!fixed(j))return;const m=model(j);
+    if(t.dataset.ed){const [i,k]=t.dataset.ed.split(',');const r=m[+i];if(!r)return;
+      if(k==='name')r.name=t.value.trim()||'Line';
+      else if(k==='qty'){r.qty=num(t.value);delete r.mins;}
+      else r.unit=num(t.value);
+    }else if(t.dataset.gh!=null){const g=grpOf(m)[+t.dataset.gh];if(!g)return;const v=t.value.trim().replace(/ — /g,' - ');g.idx.forEach(i=>m[i].g=v);}
+    else return;
+    setTimeout(()=>save(j,m),0);
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('fb19-in')){e.preventDefault();e.target.blur();}});
+  document.addEventListener('click',e=>{
+    const t=e.target.closest&&e.target.closest('#inv-body [data-del],#inv-body [data-mv],#inv-body [data-gm],#inv-body [data-add],#inv-body [data-addh]');if(!t||t.disabled)return;
+    const j=invJob();if(!j||!fixed(j))return;let m=model(j);const d=t.dataset;
+    if(d.del!=null){if(m.length<2){toast('An invoice needs at least one line','warn');return;}m.splice(+d.del,1);}
+    else if(d.mv){const [i,dir]=d.mv.split(',').map(Number),k=i+dir;if(k<0||k>=m.length)return;
+      // crossing a heading moves the line into that group; inside a group it swaps places
+      if(m[k].g!==m[i].g)m[i].g=m[k].g;else [m[i],m[k]]=[m[k],m[i]];}
+    else if(d.gm){const [gi,dir]=d.gm.split(',').map(Number),gs=grpOf(m),k=gi+dir;if(k<0||k>=gs.length)return;const o=gs.map(g=>g.idx.map(i=>m[i]));[o[gi],o[k]]=[o[k],o[gi]];m=o.flat();}
+    else if(d.add!=null){const g=grpOf(m)[+d.add];if(!g)return;m.splice(g.idx[g.idx.length-1]+1,0,{g:g.name,name:'New line',qty:1,unit:0});save(j,m);const f=document.querySelector(`#inv-body [data-fk="d${g.idx[g.idx.length-1]+1}"]`);if(f){f.focus();f.select();}return;}
+    else if(d.addh!=null){let n=1,name='New heading';const names=new Set(m.map(r=>r.g));while(names.has(name))name='New heading '+(++n);m.push({g:name,name:'New line',qty:1,unit:0});save(j,m);const hs=document.querySelectorAll('#inv-body .fb19-gh');const f=hs[hs.length-1];if(f){f.focus();f.select();}return;}
+    save(j,m);
+  });
 })();
 </script>
 </body>
