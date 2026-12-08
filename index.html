@@ -37409,10 +37409,30 @@ body.printing .fb19-pt{display:inline!important;}
   window.fb19Preview=function(){const b=$('inv-body'),m=document.querySelector('#inv-modal .inv-modal');if(!b)return;const on=!b.classList.contains('fb19-preview');b.classList.toggle('fb19-preview',on);if(on)m.classList.remove('fb19-side-on');else fb19Side(localStorage.getItem('cc_inv_side')!=='0');const p=$('fb19-prevw');if(p){p.classList.toggle('fb19-on',on);p.setAttribute('aria-pressed',String(on));p.lastChild.textContent=on?' Edit':' Preview';}};
   window.fb19Pay=function(){const j=invJob();if(!j)return;let f=$('c2-pay-amt');if(!(f&&f.offsetParent)&&j.invStatus&&j.invStatus!=='draft'){if(showOf(j).paysum===false)fb19Show('paysum',true);renderInvoice(j);f=$('c2-pay-amt');}if(f&&f.offsetParent){f.scrollIntoView({block:'center'});f.focus();return;}
     if(!j.invStatus||j.invStatus==='draft'){toast('Mark the invoice as Sent first, then record the payment','warn');return;}toast('This invoice is paid in full','success');};
+  // History sits beside the invoice, never on the paper (Dec 2026)
+  let SIDE_TAB='disp';
+  function histSide(j){
+    const n=String(j.invNum||'');
+    const re=new RegExp('#'+n.replace(/[^\w-]/g,'')+'(?![\\w-])');
+    const rows=!n?[]:(j.activity||[]).filter(a=>a&&/^invoice|^inv_|payment/i.test(String(a.action||''))&&re.test(String(a.detail||''))).slice(0,40);
+    if(!rows.length)return'<p class="fb23-none">Nothing has happened to this invoice yet. Sending it, payments and changes will show here.</p>';
+    const who=k=>(typeof people!=='undefined'&&people[k]&&people[k].name)||'';
+    const dt=ts=>{const d=new Date(ts||0);return isNaN(d)?'':d.toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'2-digit'});};
+    return`<ol class="fb23-hist">${rows.map(a=>`<li><b>${E(dt(a.ts))}</b><span>${a.detail}${who(a.personKey)?` by <strong>${E(who(a.personKey))}</strong>`:''}</span></li>`).join('')}</ol>`;
+  }
+  // open the side panel on a tab; the same toolbar button again closes it
+  window.fb23Tab=function(t,stay){const m=document.querySelector('#inv-modal .inv-modal');if(!m)return;const open=m.classList.contains('fb19-side-on');
+    if(!stay&&open&&SIDE_TAB===t){fb19Side(false);marks();return;}
+    SIDE_TAB=t==='hist'?'hist':'disp';const j=invJob(),side=m.querySelector('.fb19-side');if(j&&side)side.innerHTML=sideHTML(j);
+    if(!open)fb19Side(true);marks();};
+  function marks(){const m=document.querySelector('#inv-modal .inv-modal'),open=!!(m&&m.classList.contains('fb19-side-on'));
+    [['fb19-disp','disp'],['fb23-hist','hist']].forEach(([id,t])=>{const b=$(id);if(b){const v=open&&SIDE_TAB===t;b.classList.toggle('fb19-on',v);b.setAttribute('aria-pressed',String(v));}});}
   function sideHTML(j){
     const s=showOf(j),cur=j.invCurrency||'NZD',CURS=['NZD','AUD','USD','GBP','EUR','CAD','SGD'];
     const term=(j.invTerms||{})[String(j.invNum)]||(j.invDueManual?'custom':'20th');
-    return`<h3>Display</h3>
+    const tabs=`<div class="fb23-tabs" role="group" aria-label="Side panel">${[['disp','Display','ti-adjustments-horizontal'],['hist','History','ti-history']].map(([k,l,i])=>`<button type="button" class="fb23-tab${SIDE_TAB===k?' on':''}" aria-pressed="${SIDE_TAB===k}" onclick="fb23Tab('${k}',true)"><i class="ti ${i}" aria-hidden="true"></i>${l}</button>`).join('')}</div>`;
+    if(SIDE_TAB==='hist')return tabs+`<h3>History</h3>`+histSide(j);
+    return tabs+`<h3>Display</h3>
       <div class="f"><label for="fb19-cur">Currency</label><select id="fb19-cur" onchange="fb9SetCur(this.value)">${CURS.map(c=>`<option${c===cur?' selected':''}>${c}</option>`).join('')}</select></div>
       <div class="f"><label for="fb19-gst">GST</label><select id="fb19-gst" onchange="fb9SetGst(this.value)"><option value="15"${j.invNoGst?'':' selected'}>15%</option><option value="none"${j.invNoGst?' selected':''}>No GST</option></select></div>
       <div class="f"><label for="fb19-term">Payment terms</label><select id="fb19-term" onchange="fb19Terms(this.value)"><option value="20th"${term==='20th'?' selected':''}>20th of next month</option><option value="7"${term==='7'?' selected':''}>7 days</option><option value="14"${term==='14'?' selected':''}>14 days</option><option value="30"${term==='30'?' selected':''}>30 days</option>${term==='custom'?'<option value="custom" selected>Custom date</option>':''}</select></div>
@@ -37458,9 +37478,10 @@ body.printing .fb19-pt{display:inline!important;}
     const bar=modal.querySelector('.inv-top');
     if(bar&&!$('fb19-disp')){
       const x=bar.querySelector('.inv-x');
-      x.insertAdjacentHTML('beforebegin','<button type="button" class="inv-act" id="fb20-undo" onclick="fb20InvUndo()" title="Undo the last change to this invoice" disabled><i class="ti ti-arrow-back-up" style="font-size:13px;" aria-hidden="true"></i> Undo</button><button type="button" class="inv-act" id="fb19-pay" onclick="fb19Pay()" title="Record a payment against this invoice"><i class="ti ti-cash" style="font-size:13px;" aria-hidden="true"></i> Record payment</button><button type="button" class="inv-act" id="fb19-prevw" aria-pressed="false" onclick="fb19Preview()" title="See the invoice as the client will"><i class="ti ti-eye" style="font-size:13px;" aria-hidden="true"></i> Preview</button><button type="button" class="inv-act" id="fb19-disp" aria-pressed="false" onclick="fb19Side()" title="Show or hide the display options"><i class="ti ti-adjustments-horizontal" style="font-size:13px;" aria-hidden="true"></i> Display</button>');
+      x.insertAdjacentHTML('beforebegin','<button type="button" class="inv-act" id="fb20-undo" onclick="fb20InvUndo()" title="Undo the last change to this invoice" disabled><i class="ti ti-arrow-back-up" style="font-size:13px;" aria-hidden="true"></i> Undo</button><button type="button" class="inv-act" id="fb19-pay" onclick="fb19Pay()" title="Record a payment against this invoice"><i class="ti ti-cash" style="font-size:13px;" aria-hidden="true"></i> Record payment</button><button type="button" class="inv-act" id="fb19-prevw" aria-pressed="false" onclick="fb19Preview()" title="See the invoice as the client will"><i class="ti ti-eye" style="font-size:13px;" aria-hidden="true"></i> Preview</button><button type="button" class="inv-act" id="fb19-disp" aria-pressed="false" onclick="fb23Tab(\'disp\')" title="Show or hide the display options"><i class="ti ti-adjustments-horizontal" style="font-size:13px;" aria-hidden="true"></i> Display</button><button type="button" class="inv-act" id="fb23-hist" aria-pressed="false" onclick="fb23Tab(\'hist\')" title="Show or hide what has happened to this invoice"><i class="ti ti-history" style="font-size:13px;" aria-hidden="true"></i> History</button>');
     }
     if(!b.classList.contains('fb19-preview')){let on=true;try{on=localStorage.getItem('cc_inv_side')!=='0';}catch(e){}fb19Side(on&&edit);}
+    marks();
     const pv=$('fb19-pay');if(pv)pv.hidden=!edit&&j.invStatus!=='paid';
     undoBtn();
   }
@@ -37912,6 +37933,19 @@ body.printing .fb19-pt{display:inline!important;}
 /* phase grabber */
 /* invoice page (Dec 2026): tick lines to merge or move, drag to reorder, columns for qty and rate, no history */
 #inv-body .fb9-hist,#inv-body .fb18-hist{display:none!important;}
+/* invoice side panel: Display and History tabs */
+.fb23-tabs{display:flex;gap:4px;padding:4px;margin:0 0 20px;background:var(--off);border-radius:var(--r-pill,999px);}
+.fb23-tab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;border:none;background:none;border-radius:var(--r-pill,999px);font:600 12.5px/1 var(--font);color:var(--muted);cursor:pointer;}
+.fb23-tab:hover{color:var(--ink);}
+.fb23-tab.on{background:var(--white);color:var(--ink);box-shadow:var(--e-1,0 1px 2px rgba(0,0,0,.08));}
+.fb23-tab:focus-visible{outline:2px solid var(--ring,var(--ink));outline-offset:2px;}
+.fb23-tab i{font-size:14px;}
+.fb23-hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
+.fb23-hist li{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:var(--off);border-radius:var(--r-ctl,10px);font-size:12.5px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere;}
+.fb23-hist li b{font-weight:700;font-variant-numeric:tabular-nums;}
+.fb23-hist li strong{font-weight:600;}
+.fb23-none{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted);}
+body.dark .fb23-tab.on{background:#2a2a2e;}
 .fb22-h{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:-10px;}
 .fb22-cb{width:14px;height:14px;margin:0;accent-color:var(--ink);cursor:pointer;}
 .fb22-grip{display:inline-flex;align-items:center;justify-content:center;width:20px;height:24px;border-radius:6px;color:var(--border-strong,var(--border));cursor:grab;flex:none;}
