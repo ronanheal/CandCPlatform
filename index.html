@@ -37313,6 +37313,7 @@ body.printing .fb19-pt{display:inline!important;}
     renderInvoice(j);try{renderStats(j);}catch(e){}toast('Undone','success');
   };
   function save(j,m,adj){
+    SEL.clear();
     const before=snap(j);
     if(adj){j.invAdj={...(j.invAdj||{}),[String(j.invNum)]:adj};keep(j,['invAdj']);}
     const a=adjOf(j);
@@ -37354,22 +37355,22 @@ body.printing .fb19-pt{display:inline!important;}
   function linesHTML(j,edit){
     const m=model(j),gs=grpOf(m);
     const th=`<div class="fb20-th"><span class="d">Description</span>${edit?'<span class="fb20-codes no-print"><span>Account</span><span>GST</span></span>':''}<span class="q"><span class="fb19-qq">Qty</span><span class="fb19-qx"> </span><span class="fb19-qr">Rate</span></span><span class="a">Amount</span>${edit?'<span class="x no-print"></span>':''}</div>`;
-    return th+gs.map((g,gi)=>{
+    return th+(edit?barHTML(gs):'')+gs.map((g,gi)=>{
       const sub=R(g.idx.reduce((a,i)=>a+_c2Totals([m[i]],null).rows[0].amount,0));
       const head=edit
-        ?`<div class="inv-sec-h"><input class="fb19-in fb19-gh" data-fk="g${gi}" data-gh="${gi}" value="${E(g.name)}" placeholder="Heading" aria-label="Heading"><span class="fb19-mv no-print"><button type="button" class="fb19-ib" data-gm="${gi},-1"${gi===0?' disabled':''} title="Move group up" aria-label="Move group up"><i class="ti ti-chevron-up" aria-hidden="true"></i></button><button type="button" class="fb19-ib" data-gm="${gi},1"${gi===gs.length-1?' disabled':''} title="Move group down" aria-label="Move group down"><i class="ti ti-chevron-down" aria-hidden="true"></i></button></span><span class="fb20-hs">${M(sub)}</span></div>`
+        ?`<div class="inv-sec-h"><span class="fb22-grip no-print" draggable="true" data-dg="${gi}" data-fk="h${gi}" role="button" tabindex="0" title="Drag to move this heading and its lines. Alt and the arrow keys also move it" aria-label="Move heading ${E(g.name)}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></span><input class="fb19-in fb19-gh" data-fk="g${gi}" data-gh="${gi}" value="${E(g.name)}" placeholder="Heading" aria-label="Heading"><span class="fb20-hs">${M(sub)}</span></div>`
         :(g.name?`<div class="inv-sec-h"><span class="fb19-gh">${E(g.name)}</span><span class="fb20-hs">${M(sub)}</span></div>`:'');
       const rows=g.idx.map(i=>{const r=m[i],amt=_c2Totals([r],null).rows[0].amount;
         const qt=`<span class="fb19-pt"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span>`;
         if(!edit)return`<div class="inv-line${amt<0?' c2-inv-line-neg':''}"><span class="inv-ln">${E(r.name)}</span><span class="fb19-q"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span><span class="inv-lv">${M(amt)}</span></div>`;
         return`<div class="inv-line${amt<0?' c2-inv-line-neg':''}" data-li="${i}">
-          <span class="fb19-mv no-print"><button type="button" class="fb19-ib" data-mv="${i},-1"${i===0?' disabled':''} title="Move up" aria-label="Move line up"><i class="ti ti-chevron-up" aria-hidden="true"></i></button><button type="button" class="fb19-ib" data-mv="${i},1"${i===m.length-1?' disabled':''} title="Move down" aria-label="Move line down"><i class="ti ti-chevron-down" aria-hidden="true"></i></button></span>
+          <span class="fb22-h no-print"><input type="checkbox" class="fb22-cb" data-sel="${i}" aria-label="Tick ${E(r.name)} to merge or move it"><span class="fb22-grip" draggable="true" data-dl="${i}" data-fk="l${i}" role="button" tabindex="0" title="Drag to move. Alt and the arrow keys also move it" aria-label="Move ${E(r.name)}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></span></span>
           <span class="inv-ln"><input class="fb19-in fb19-d" data-fk="d${i}" data-ed="${i},name" value="${E(r.name)}" placeholder="Description" aria-label="Description"></span>
           ${codeCells(j,r,i)}
           <span class="fb19-q">${qt}<span class="fb19-pe"><span class="fb19-qq"><input class="fb19-in" data-fk="q${i}" data-ed="${i},qty" inputmode="decimal" value="${E(String(Math.round(r.qty*10000)/10000))}" aria-label="Quantity" title="${r.mins!=null?E(qtyTxt(r)):'Quantity'}"></span><span class="fb19-qx"> × </span><span class="fb19-qr"><input class="fb19-in u" data-fk="u${i}" data-ed="${i},unit" inputmode="decimal" value="${E(r.unit.toFixed(2))}" aria-label="Unit price"></span></span></span>
           <span class="inv-lv">${M(amt)}</span>
           <button type="button" class="fb19-ib del no-print" data-del="${i}" title="Remove line" aria-label="Remove line"><i class="ti ti-x" aria-hidden="true"></i></button></div>`;}).join('');
-      return`<div class="inv-sec fb19-sec">${head}${rows}${edit?`<button type="button" class="fb19-add no-print" data-add="${gi}"><i class="ti ti-plus" aria-hidden="true"></i>Add line</button>`:''}</div>`;
+      return`<div class="inv-sec fb19-sec" data-gi="${gi}">${head}${rows}${edit?`<button type="button" class="fb19-add no-print" data-add="${gi}"><i class="ti ti-plus" aria-hidden="true"></i>Add line</button>`:''}</div>`;
     }).join('')+(edit?`<div class="fb19-addh no-print"><button type="button" class="fb19-btn" data-addh="1"><i class="ti ti-plus" aria-hidden="true"></i>Add heading</button></div>`:'');
   }
   function totalsHTML(j,edit){
@@ -37379,7 +37380,7 @@ body.printing .fb19-pt{display:inline!important;}
     const row=(k,label,pct,val,show)=>`<div class="fb20-tr${show?'':' fb19-pe'}"><span class="l">${label}</span>${edit?`<span class="p fb19-pe"><input class="fb19-in" data-adj="${k}" inputmode="decimal" value="${pct||''}" placeholder="0" aria-label="${label} percent"> %</span>`:''}<span class="p fb19-pt">${pct||0}%</span><span class="v">${val}</span></div>`;
     return`<div class="fb20-tots">
       <div class="fb20-tr"><span class="l">Subtotal</span><span class="v">${M(base)}</span></div>
-      ${edit||ip?row('inst','Instalment',ip,ip?M(instAmt):'—',!!ip):''}
+      ${edit||ip?row('inst','Installment',ip,ip?M(instAmt):'—',!!ip):''}
       ${edit||disc?row('disc','Discount',a.disc||0,disc?'−'+M(disc):'—',!!disc):''}
       <div class="fb20-tr"><span class="l">${j.invNoGst?'GST (not charged)':'15% GST on income'}</span><span class="v">${M(t.gst)}</span></div>
       <div class="fb20-tr tot"><span class="l">Total (${E(cur)})</span><span class="v">${M(t.inc)}</span></div></div>`;
@@ -37444,6 +37445,10 @@ body.printing .fb19-pt{display:inline!important;}
     if(!b.querySelector('.fb19-intro')){const ttl=b.querySelector('.inv-job-title');if(ttl){const v=(j.invIntro||{})[String(j.invNum)]||'';ttl.insertAdjacentHTML('afterend',`<div class="fb19-intro"><textarea aria-label="Introduction" placeholder="Introduction: a line or two for the client above the items" onchange="fb19Intro(this.value)"${edit?'':' readonly'}>${E(v)}</textarea></div>`);}}
     // previous invoices
     if(!b.querySelector('.fb19-prev')){const h=prevHTML(j);if(h){const tots=b.querySelectorAll('.inv-tot,.fb20-tots');const last=tots[tots.length-1];if(last)last.insertAdjacentHTML('afterend',h);}}
+    // payment details and terms close the page (they come from Settings → Company)
+    {const paper=b.querySelector('.fb20-paper');if(paper){const ft=paper.querySelector('.fb13-inv-foot');
+      if(ft)paper.appendChild(ft);
+      else if(edit&&!paper.querySelector('.fb22-nofoot'))paper.insertAdjacentHTML('beforeend','<div class="fb22-nofoot no-print">Bank account details and terms print here once they are set. <button type="button" class="fb19-link" onclick="fb22CoSettings()">Add them in Settings → Company</button></div>');}}
     applyShow(j);
     // side panel and toolbar
     let side=modal.querySelector('.fb19-side');
@@ -37498,6 +37503,84 @@ body.printing .fb19-pt{display:inline!important;}
     wrapFn('closeTodoModal',f=>function(){const r=f.apply(this,arguments);if(SCH)setTimeout(schBack,0);return r;});
   }
 
+  // ───────── Lines: tick to merge or move, drag to reorder or into another heading (Dec 2026) ─────────
+  const SEL=new Set();
+  function barHTML(gs){
+    return`<div class="fb22-bar no-print" id="fb22-bar" hidden><span id="fb22-n"></span><button type="button" class="fb19-btn" data-merge="1">Merge into one line</button><label>Move to <select class="fb19-in" data-moveto="1" aria-label="Move the ticked lines to a heading"><option value="">Choose a heading</option>${gs.map((g,i)=>`<option value="${i}">${E(g.name||'No heading')}</option>`).join('')}<option value="new">New heading</option></select></label><button type="button" class="fb19-btn" data-selclr="1">Clear</button></div>`;
+  }
+  function selBar(){
+    const b=$('fb22-bar');if(!b)return;const n=SEL.size;b.hidden=!n;
+    const s=$('fb22-n');if(s)s.textContent=`${n} line${n!==1?'s':''} ticked`;
+    const mb=b.querySelector('[data-merge]');if(mb)mb.disabled=n<2;
+    document.querySelectorAll('#inv-body .inv-line[data-li]').forEach(r=>r.classList.toggle('fb22-on',SEL.has(+r.dataset.li)));
+  }
+  window.fb22CoSettings=function(){try{closeInvoice();}catch(e){}try{navTo('settings');switchSettTab('company');}catch(e){}};
+  const newHead=m=>{let n=1,name='New heading';const names=new Set(m.map(r=>r.g));while(names.has(name))name='New heading '+(++n);return name;};
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.closest||!t.closest('#inv-body'))return;
+    if(t.dataset.sel!=null){if(t.checked)SEL.add(+t.dataset.sel);else SEL.delete(+t.dataset.sel);selBar();return;}
+    if(t.dataset.moveto!=null&&t.value!==''){
+      const j=invJob();if(!j||!fixed(j)||!SEL.size)return;const m=model(j),gs=grpOf(m);
+      let name;if(t.value==='new')name=newHead(m);else{const g=gs[+t.value];if(!g)return;name=g.name;}
+      const pick=[...SEL].sort((a,b)=>a-b).map(i=>m[i]).filter(Boolean),rest=m.filter(r=>!pick.includes(r));
+      let at=-1;rest.forEach((r,i)=>{if(r.g===name)at=i;});
+      pick.forEach(r=>r.g=name);rest.splice(at<0?rest.length:at+1,0,...pick);
+      const n=pick.length;setTimeout(()=>{save(j,rest);toast(`${n} line${n!==1?'s':''} moved to “${name||'No heading'}”`,'success');},0);
+    }
+  });
+  document.addEventListener('click',e=>{
+    const t=e.target.closest&&e.target.closest('#inv-body [data-merge],#inv-body [data-selclr]');if(!t||t.disabled)return;
+    if(t.dataset.selclr){SEL.clear();document.querySelectorAll('#inv-body .fb22-cb').forEach(c=>c.checked=false);selBar();return;}
+    const j=invJob();if(!j||!fixed(j))return;const m=model(j),idx=[...SEL].filter(i=>m[i]).sort((a,b)=>a-b);
+    if(idx.length<2){toast('Tick two or more lines to merge','warn');return;}
+    const first=m[idx[0]],amt=r=>_c2Totals([r],null).rows[0].amount,sum=R(idx.reduce((a,i)=>a+amt(m[i]),0));
+    // hours at one rate stay hours; anything else becomes one line for the combined amount
+    if(idx.every(i=>m[i].mins!=null&&Math.abs(m[i].unit-first.unit)<0.005)){first.mins=idx.reduce((a,i)=>a+m[i].mins,0);first.qty=Math.round(idx.reduce((a,i)=>a+m[i].qty,0)*10000)/10000;}
+    else{delete first.mins;first.qty=1;first.unit=sum;}
+    idx.slice(1).reverse().forEach(i=>m.splice(i,1));
+    const n=idx.length,nm=first.name;save(j,m);toast(`${n} lines merged into “${nm}”`,'success');
+  });
+  let DR=null;
+  const dMarks=()=>document.querySelectorAll('#inv-body .fb22-t,#inv-body .fb22-b,#inv-body .fb22-in').forEach(x=>x.classList.remove('fb22-t','fb22-b','fb22-in'));
+  const dClear=()=>{dMarks();document.querySelectorAll('#inv-body .fb22-drag').forEach(x=>x.classList.remove('fb22-drag'));};
+  function dTarget(e){
+    const sec=e.target.closest&&e.target.closest('#inv-body .fb19-sec');if(!sec)return null;
+    const half=el=>{const r=el.getBoundingClientRect();return e.clientY<r.top+r.height/2;};
+    if(DR.t==='g')return{el:sec,gi:+sec.dataset.gi,before:half(sec)};
+    const line=e.target.closest('.inv-line[data-li]');if(line)return{el:line,li:+line.dataset.li,before:half(line)};
+    const h=e.target.closest('.inv-sec-h');if(h)return{el:h,gi:+sec.dataset.gi,into:'start'};
+    return{el:sec.querySelector('.fb19-add')||sec,gi:+sec.dataset.gi,into:'end'};
+  }
+  document.addEventListener('dragstart',e=>{
+    const g=e.target.closest&&e.target.closest('#inv-body .fb22-grip');if(!g)return;
+    DR=g.dataset.dl!=null?{t:'l',i:+g.dataset.dl}:{t:'g',gi:+g.dataset.dg};
+    const host=g.closest(DR.t==='l'?'.inv-line':'.fb19-sec');if(host)host.classList.add('fb22-drag');
+    e.dataTransfer.effectAllowed='move';
+    try{e.dataTransfer.setData('text/plain','invoice line');e.dataTransfer.setDragImage(DR.t==='l'?host:host.querySelector('.inv-sec-h'),16,16);}catch(x){}
+  });
+  document.addEventListener('dragover',e=>{if(!DR)return;const d=dTarget(e);if(!d)return;e.preventDefault();dMarks();d.el.classList.add(d.into?'fb22-in':d.before?'fb22-t':'fb22-b');});
+  function dropOn(j,dr,d){
+    let m=model(j);const gs=grpOf(m);
+    if(dr.t==='g'){if(d.gi===dr.gi)return null;const o=gs.map(g=>g.idx.map(i=>m[i])),mv=o[dr.gi],tg=o[d.gi];if(!mv||!tg)return null;const rest=o.filter(x=>x!==mv);rest.splice(rest.indexOf(tg)+(d.before?0:1),0,mv);return rest.flat();}
+    const row=m[dr.i];if(!row)return null;
+    if(d.li!=null){if(d.li===dr.i)return null;const tgt=m[d.li];if(!tgt)return null;m.splice(dr.i,1);row.g=tgt.g;m.splice(m.indexOf(tgt)+(d.before?0:1),0,row);return m;}
+    const g=gs[d.gi];if(!g)return null;const mem=g.idx.map(i=>m[i]).filter(r=>r!==row);
+    if(!mem.length)return null; // it is already the only line under that heading
+    m.splice(dr.i,1);row.g=g.name;
+    if(d.into==='start')m.splice(m.indexOf(mem[0]),0,row);else m.splice(m.indexOf(mem[mem.length-1])+1,0,row);
+    return m;
+  }
+  window.fb22Drop=(dr,d)=>{const j=invJob();if(!j||!fixed(j))return false;const m=dropOn(j,dr,d);if(!m)return false;save(j,m);return true;};
+  document.addEventListener('drop',e=>{if(!DR)return;const d=dTarget(e),dr=DR;DR=null;dClear();if(!d)return;e.preventDefault();window.fb22Drop(dr,d);});
+  document.addEventListener('dragend',()=>{DR=null;dClear();});
+  document.addEventListener('keydown',e=>{
+    const g=e.target.closest&&e.target.closest('#inv-body .fb22-grip');if(!g||!e.altKey||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
+    const j=invJob();if(!j||!fixed(j))return;let m=model(j);const dir=e.key==='ArrowUp'?-1:1;let fk;
+    if(g.dataset.dl!=null){const i=+g.dataset.dl,k=i+dir;if(k<0||k>=m.length)return;
+      if(m[k].g!==m[i].g){m[i].g=m[k].g;fk='l'+i;}else{[m[i],m[k]]=[m[k],m[i]];fk='l'+k;}}
+    else{const gi=+g.dataset.dg,gs=grpOf(m),k=gi+dir;if(k<0||k>=gs.length)return;const o=gs.map(x=>x.idx.map(i=>m[i]));[o[gi],o[k]]=[o[k],o[gi]];m=o.flat();fk='h'+k;}
+    save(j,m);const f=document.querySelector(`#inv-body [data-fk="${fk}"]`);if(f)try{f.focus();}catch(x){}
+  });
   // edits to the lines
   const num=v=>{const n=parseFloat(String(v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
   document.addEventListener('change',e=>{
@@ -37827,6 +37910,35 @@ body.printing .fb19-pt{display:inline!important;}
 .fb21-sub{font-size:12px;font-weight:700;margin:16px 0 8px;}
 @media (max-width:700px){.fb21-acc{grid-template-columns:72px 1fr 32px;}.fb21-acc select{grid-column:span 1;}}
 /* phase grabber */
+/* invoice page (Dec 2026): tick lines to merge or move, drag to reorder, columns for qty and rate, no history */
+#inv-body .fb9-hist,#inv-body .fb18-hist{display:none!important;}
+.fb22-h{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:-10px;}
+.fb22-cb{width:14px;height:14px;margin:0;accent-color:var(--ink);cursor:pointer;}
+.fb22-grip{display:inline-flex;align-items:center;justify-content:center;width:20px;height:24px;border-radius:6px;color:var(--border-strong,var(--border));cursor:grab;flex:none;}
+.fb22-grip:hover{color:var(--ink);background:var(--white);}
+.fb22-grip:focus-visible{outline:2px solid var(--ink);outline-offset:1px;color:var(--ink);}
+.inv-sec-h>.fb22-grip{margin-left:-10px;}
+.inv-line.fb22-on{background:var(--off);}
+#inv-body .fb22-drag{opacity:.45;}
+#inv-body .fb22-t{box-shadow:0 -2px 0 0 var(--ink);}
+#inv-body .fb22-b{box-shadow:0 2px 0 0 var(--ink);}
+#inv-body .fb22-in{box-shadow:inset 0 0 0 2px var(--ink);}
+.fb22-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:8px 14px;background:var(--white);border-bottom:1px solid var(--border);font-size:12.5px;}
+.fb22-bar[hidden]{display:none;}
+.fb22-bar label{display:inline-flex;align-items:center;gap:8px;color:var(--muted);}
+.fb22-bar select.fb19-in{width:auto;height:32px;border:1px solid var(--border);border-radius:var(--r-ctl,10px);padding:0 8px;background:var(--white);}
+.fb22-bar .fb19-btn:disabled{opacity:.45;cursor:default;}
+#fb22-n{font-weight:600;margin-right:auto;}
+.fb22-nofoot{margin-top:28px;padding:12px 14px;border:1px dashed var(--border);border-radius:var(--r-ctl,10px);font-size:12.5px;line-height:1.5;color:var(--muted);}
+.fb20-paper .fb13-inv-foot{margin-top:28px;}
+/* quantity and rate sit in their own columns under their headings */
+.fb20-paper .fb19-qx{display:none!important;}
+.fb20-paper .fb19-qq{display:inline-block;width:64px;text-align:right;}
+.fb20-paper .fb19-qr{display:inline-block;width:92px;text-align:right;}
+.fb20-paper .fb19-q,.fb20-th .q{width:auto;display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;flex:none;}
+.fb20-paper .fb19-pe{display:inline-flex;align-items:center;gap:8px;}
+.fb19-preview .fb20-paper .fb19-pt,body.printing .fb20-paper .fb19-pt{display:inline-flex!important;gap:8px;}
+@media print{.fb20-paper .fb19-pt{display:inline-flex!important;gap:8px;}}
 .fb21-grip{display:inline-flex;align-items:center;justify-content:center;width:20px;height:24px;margin:0 2px 0 -6px;color:var(--border-strong,var(--border));cursor:grab;border-radius:6px;flex:none;}
 .fb21-grip:hover{color:var(--ink);background:var(--off);}
 .fb21-grip:active{cursor:grabbing;}
