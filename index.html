@@ -35823,6 +35823,9 @@ body.dark .fb17-disp-pop{background:#1c1c1f;}
 .fb17-fx .sp{flex:1;}
 .fb17-fxnote{margin:10px 0 0;font-size:11.5px;color:var(--muted);}
 .fb17-ed-hint{margin:8px 0 0;font-size:11.5px;color:var(--muted);}
+.fb17-rc-h{margin:14px 0 6px;font-size:13px;font-weight:600;}
+.fb17-rc-t th{font-size:11px;font-weight:500;color:var(--muted);text-align:left;padding:0 0 4px 2px;}
+.fb17-rc-t td+td{padding-left:8px;}
 .fb17-def{display:inline-flex;align-items:center;gap:4px;}
 .fb17-def.d input{width:190px;}
 #fb17-bar{position:fixed;z-index:60;display:none;gap:2px;padding:3px;background:var(--white,#fff);border:1px solid var(--border);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.10);}
@@ -35971,7 +35974,7 @@ body.dark #fb17-bar{background:#1c1c1f;}
     try{j=jobOf.apply(this,arguments);n=j?(j.expenses||[]).length:0;type=($('exp-modal')?.querySelector('#'+typeId)||$(typeId))?.value||'';mk=parseFloat(($('exp-modal')?.querySelector('#'+markupId)||$(markupId))?.value)||0;}catch(e){}
     const r=f.apply(this,arguments);
     try{
-      const d=defOf(type);if(!j||!d||(j.expenses||[]).length!==n+1)return r;
+      const g=defOf(type)||{},cp=cardExp(j,type),d=(g.sell||g.desc||cp)?{sell:cp&&cp.sell>0?cp.sell:g.sell,desc:g.desc}:null;if(!j||!d||(j.expenses||[]).length!==n+1)return r;
       const e=j.expenses[j.expenses.length-1];let ch=false;
       if(d.sell>0&&!mk){e.sellUnit=d.sell;e.sell=d.sell;e.total=Math.round(d.sell*(e.qty||1)*100)/100;ch=true;}
       if(d.desc&&!e.notes){e.notes=d.desc;ch=true;}
@@ -35981,6 +35984,45 @@ body.dark #fb17-bar{background:#1c1c1f;}
   };
   wrapFn('saveExpenseInline',f=>afterAdd(f,()=>jobs.find(x=>x.id===activeJobId),'ei-desc','ei-markup'));
   wrapFn('saveExpense',f=>afterAdd(f,jid=>jobs.find(x=>x.id===(jid||activeJobId)),'exp-desc','exp-markup'));
+
+  // ── 5b · Rate cards carry expense prices too, so a card can price a whole job in its currency ──
+  // card.expenses: {[expense type]:{cost,sell}} in the card's currency. A job on that card uses them
+  // when an expense of that type is added; types the card leaves blank use the workspace rates.
+  function cardExp(j,type){try{const c=j&&j.rateCard&&_c2Card(j.rateCard);if(!c||!c.expenses)return null;const k=Object.keys(c.expenses).find(x=>norm(x)===norm(type));return k?c.expenses[k]:null;}catch(e){return null;}}
+  wrapFn('_expRate',f=>function(name){
+    try{const cp=cardExp(jobs.find(x=>x.id===activeJobId),name);if(cp&&cp.cost>0)return cp.cost;}catch(e){}
+    return f.apply(this,arguments);
+  });
+  wrapFn('openC2RateCard',f=>function(id){
+    const r=f.apply(this,arguments);
+    try{
+      const m=$('c2-rc-modal'),tbl=m&&m.querySelector('.c2-rc-table');if(!tbl||m.querySelector('.fb17-rc-exp'))return r;
+      const c=(id&&_c2Card(id))||{},ex=c.expenses||{},types=[...new Set([...EXPENSE_ITEMS,...Object.keys(ex)])];
+      const cur=E(c.currency||'NZD');
+      tbl.insertAdjacentHTML('beforebegin','<div class="fb17-rc-h">Tasks</div>');
+      tbl.insertAdjacentHTML('afterend',`<div class="fb17-rc-h fb17-rc-exp">Expenses</div>
+        <div class="c2-hint" style="margin-bottom:8px;">Set a cost and a sell price for an expense type on this card. Adding that expense to a job on this card fills them in. Blank uses the rates in Settings → Job items.</div>
+        <table class="c2-rc-table fb17-rc-t"><thead><tr><th></th><th>Cost</th><th>Sell</th></tr></thead><tbody>${types.map(t=>{const v=ex[t]||{};return`<tr><td>${E(t)}</td><td><input class="form-inp fb17-rc-c" data-type="${E(t)}" type="number" min="0" step="0.01" placeholder="${cur}" aria-label="Cost of ${E(t)} on this card" value="${v.cost>0?v.cost:''}"></td><td><input class="form-inp fb17-rc-s" data-type="${E(t)}" type="number" min="0" step="0.01" placeholder="${cur}" aria-label="Sell price of ${E(t)} on this card" value="${v.sell>0?v.sell:''}"></td></tr>`;}).join('')}</tbody></table>`);
+      const sel=$('c2-rc-cur');if(sel)sel.addEventListener('change',()=>m.querySelectorAll('.fb17-rc-t input').forEach(i=>i.placeholder=sel.value));
+    }catch(e){console.warn('fb17 rate card',e);}
+    return r;
+  });
+  wrapFn('saveC2RateCard',f=>function(id){
+    const ex={},name=norm($('c2-rc-name')?.value),had=!!$('c2-rc-modal');
+    const n2=v=>Math.round((parseFloat(v)||0)*100)/100;
+    document.querySelectorAll('#c2-rc-modal .fb17-rc-c').forEach(i=>{const v=n2(i.value);if(v>0)(ex[i.dataset.type]=ex[i.dataset.type]||{}).cost=v;});
+    document.querySelectorAll('#c2-rc-modal .fb17-rc-s').forEach(i=>{const v=n2(i.value);if(v>0)(ex[i.dataset.type]=ex[i.dataset.type]||{}).sell=v;});
+    const r=f.apply(this,arguments);
+    try{
+      if(had&&!$('c2-rc-modal')){ // saved
+        const list=_c2Cards(),c=id?list.find(x=>x.id===id):list.find(x=>norm(x.name)===name);
+        if(c){if(Object.keys(ex).length)c.expenses=ex;else delete c.expenses;_c2SaveCards(list);}
+        if(typeof _settActiveTab!=='undefined'&&_settActiveTab==='ratecards')renderSettings();
+      }
+    }catch(e){console.warn('fb17 rate card save',e);}
+    return r;
+  });
+  wrapFn('_c2CardMeta',f=>function(c){const r=f.apply(this,arguments);const n=Object.keys((c&&c.expenses)||{}).length;return n?`${r} · ${n} expense price${n!==1?'s':''} set`:r;});
 
   // ── 6 · Search: actions only when asked for with ">" ──
   wrapFn('runGlobalSearch',f=>function(q){
