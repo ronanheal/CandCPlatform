@@ -278,9 +278,10 @@ kept, so an unchanged file comes back `304`, which doesn't count against the hou
 
 The old keys are only needed by the site and the sync, which already have them. Steps:
 
-1. **Make the new keys into the Keychain** (nothing is shown on screen):
+1. **Make the new keys into the Keychain** (nothing is shown on screen; if a `Rosella …` item
+   already exists from an earlier change, rename or delete it first):
    ```bash
-   for n in DATA_KEY STORE_KEY SESSION_SECRET; do security add-generic-password -U -a rosella -s "Rosella $n.new" -w "$(openssl rand -hex 32)"; done
+   for n in DATA_KEY STORE_KEY SESSION_SECRET; do security add-generic-password -a rosella -s "Rosella $n" -w "$(openssl rand -hex 32)"; done
    ```
 2. **Add them next to the old ones**, as `DATA_KEY_NEXT` and `STORE_KEY_NEXT` (Vercel, Production,
    sensitive) and `DATA_KEY_NEXT` (GitHub secret), plus a one-off `REKEY_TOKEN` (Vercel only,
@@ -289,8 +290,8 @@ The old keys are only needed by the site and the sync, which already have them. 
 3. **Move the files.** The sync moves every data file on its next publish. The state store is moved
    by `POST /api/rekey` with header `x-rekey-token` (try `{"dryRun":true}` first). It reports each
    file as `moved`, `already` or `unreadable`, and never writes a file it can't read back.
-4. **Verify** with the NEW keys: `DATA_KEY=… STORE_KEY=… node scripts/verify_keys.mjs` (or rename
-   the Keychain items to `Rosella DATA_KEY` / `Rosella STORE_KEY` first). Every file must open.
+4. **Verify** with the new keys: `node scripts/verify_keys.mjs` reads them from the Keychain.
+   Every file must open.
 5. **Swap:** set `DATA_KEY` and `STORE_KEY` to the new values (Vercel and GitHub), set the new
    `SESSION_SECRET` (everyone signs in again once), remove `DATA_KEY_NEXT`, `STORE_KEY_NEXT` and
    `REKEY_TOKEN`, redeploy. Previous versions of files in the branches' history stay on the old
