@@ -299,6 +299,13 @@ The old keys are only needed by the site and the sync, which already have them. 
 
 `api/rekey.js` stays in the code but does nothing (404) without `REKEY_TOKEN`.
 
+**Done on 2026-12-10:** `DATA_KEY` and `STORE_KEY` were changed this way. The current values are the
+Keychain items `Rosella DATA_KEY` and `Rosella STORE_KEY` on the owner's Mac; every encrypted file
+was checked to open with them. The keys made on 2026-11-13 were never saved anywhere and are gone,
+so earlier versions of files in the branches' history can no longer be opened. Swapping a Vercel
+variable means deleting it and adding it again (Vercel can't rename one or show its value), so the
+fallback during a swap is Vercel's instant rollback to the deployment from before the swap.
+
 ## Day to day
 
 - **Add someone:** Settings → Team → Access → Add a person: their email, which Streamtime person
