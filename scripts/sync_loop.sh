@@ -29,6 +29,7 @@ CRYPT="python3 scripts/data_crypt.py"
 ENCRYPT=0
 if [ -n "${DATA_KEY:-}" ]; then
   echo "::add-mask::$DATA_KEY"  # GitHub hides it in the log (the line itself is consumed)
+  if [ -n "${DATA_KEY_NEXT:-}" ]; then echo "::add-mask::$DATA_KEY_NEXT"; echo "key change in progress: writing with DATA_KEY_NEXT"; fi
   if $CRYPT check-key; then ENCRYPT=1; else echo "::error::DATA_KEY is set but invalid (needs 64 hex chars)"; exit 1; fi
 fi
 PLAINTEXT=1

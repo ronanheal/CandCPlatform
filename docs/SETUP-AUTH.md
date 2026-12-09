@@ -251,6 +251,53 @@ These stay plaintext on purpose and are proxied as-is: `platform_config.json`,
 "Publish config" button and by `generate-meta.yml`, and hold team names and settings rather
 than client financials. `vercel.json` also stays.
 
+## Where the keys are kept (read this first)
+
+Vercel's sensitive variables and GitHub Actions secrets are **write-only**: the site and the sync
+can use them, but nobody can read them back. So every key must also be saved somewhere a person
+can open **before** it goes into Vercel or GitHub. On the owner's Mac that is the Keychain, as
+generic passwords named `Rosella DATA_KEY`, `Rosella STORE_KEY`, `Rosella SESSION_SECRET` and
+`Rosella GITHUB_STATE_TOKEN` (Passwords app, or Keychain Access). Check a saved pair opens every
+encrypted file with:
+
+```bash
+node scripts/verify_keys.mjs   # keys from the Keychain (or DATA_KEY / STORE_KEY in the environment)
+```
+
+It prints counts only, never a key or any data, and exits 0 only when every file opens.
+
+## The repo is private
+
+The synced data used to be read from the public raw URL. With the repo private, `/api/data` reads
+`<name>.json.enc` from the `streamtime-data` branch through the GitHub contents API, with
+`GITHUB_STATE_TOKEN` (which needs Contents: read on this repo, all branches). Each answer's ETag is
+kept, so an unchanged file comes back `304`, which doesn't count against the hourly API quota.
+`DATA_BASE_URL` (tests) or a missing token keeps the old raw-URL path.
+
+## Changing the keys
+
+The old keys are only needed by the site and the sync, which already have them. Steps:
+
+1. **Make the new keys into the Keychain** (nothing is shown on screen):
+   ```bash
+   for n in DATA_KEY STORE_KEY SESSION_SECRET; do security add-generic-password -U -a rosella -s "Rosella $n.new" -w "$(openssl rand -hex 32)"; done
+   ```
+2. **Add them next to the old ones**, as `DATA_KEY_NEXT` and `STORE_KEY_NEXT` (Vercel, Production,
+   sensitive) and `DATA_KEY_NEXT` (GitHub secret), plus a one-off `REKEY_TOKEN` (Vercel only,
+   `openssl rand -hex 32`), then redeploy. From then on the site and the sync write with the NEXT
+   key and read with either (`lib/crypt.js`, `scripts/data_crypt.py`).
+3. **Move the files.** The sync moves every data file on its next publish. The state store is moved
+   by `POST /api/rekey` with header `x-rekey-token` (try `{"dryRun":true}` first). It reports each
+   file as `moved`, `already` or `unreadable`, and never writes a file it can't read back.
+4. **Verify** with the NEW keys: `DATA_KEY=… STORE_KEY=… node scripts/verify_keys.mjs` (or rename
+   the Keychain items to `Rosella DATA_KEY` / `Rosella STORE_KEY` first). Every file must open.
+5. **Swap:** set `DATA_KEY` and `STORE_KEY` to the new values (Vercel and GitHub), set the new
+   `SESSION_SECRET` (everyone signs in again once), remove `DATA_KEY_NEXT`, `STORE_KEY_NEXT` and
+   `REKEY_TOKEN`, redeploy. Previous versions of files in the branches' history stay on the old
+   keys; nothing reads them.
+
+`api/rekey.js` stays in the code but does nothing (404) without `REKEY_TOKEN`.
+
 ## Day to day
 
 - **Add someone:** Settings → Team → Access → Add a person: their email, which Streamtime person
