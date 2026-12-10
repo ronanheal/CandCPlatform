@@ -38260,10 +38260,11 @@ body.dark .fb24-hint{background:#f2f2f2;color:#111;}body.dark .fb24-hint kbd{bac
     document.body.appendChild(h);
     const place=()=>{if(!inp.isConnected){h.remove();return;}const r=inp.getBoundingClientRect();h.style.left=Math.max(8,r.left)+'px';h.style.top=(r.bottom+8)+'px';};
     place();requestAnimationFrame(place);
-    const off=()=>{h.remove();window.removeEventListener('scroll',place,true);};
+    // Chrome sends no blur when a focused field is removed (Esc re-renders), so also watch for that
+    const tick=setInterval(()=>{if(!inp.isConnected)off();},120);
+    const off=()=>{clearInterval(tick);h.remove();window.removeEventListener('scroll',place,true);};
     window.addEventListener('scroll',place,true);
     inp.addEventListener('blur',off,{once:true});
-    setTimeout(()=>{if(!inp.isConnected)off();},15000);
   }
   window.fb24Hint=hint;
   // Grow a text field with its text, so a long name never hides behind a short box
