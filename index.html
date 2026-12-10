@@ -38209,5 +38209,228 @@ body.dark .fb23-tab.on{background:#2a2a2e;}
   });
 })();
 </script>
+<style id="fb24-style">
+/* ── Click-to-edit, one look everywhere: phase titles, item name/hours/rate, milestones, job name (Dec 2026) ── */
+.fb24-ren{display:inline-flex;align-items:center;gap:6px;cursor:text;border-radius:var(--r-ctl,10px);padding:3px 8px;margin:-3px -8px;transition:background .12s;outline:none;}
+.fb24-ren .fb24-pen{font-size:13px;color:var(--muted);opacity:0;transition:opacity .12s;}
+.fb24-ren:hover{background:var(--surface-2,var(--off));}
+.fb24-ren:hover .fb24-pen,.fb24-ren:focus-visible .fb24-pen{opacity:1;}
+.fb24-ren:focus-visible{box-shadow:0 0 0 2px var(--ring,var(--ink));}
+.fb24-wrap{position:relative;display:inline-flex;flex-direction:column;vertical-align:middle;max-width:100%;}
+:is(html,#fb24#fb24) .fb24-inl,:is(html,#fb24#fb24) .item-edit-inp{font:inherit;color:var(--ink);background:var(--white);border:1px solid var(--border-strong,var(--ink));border-radius:var(--r-ctl,10px);padding:4px 9px;margin:-5px -10px;box-shadow:0 0 0 3px var(--ring,rgba(0,0,0,.08));outline:none;min-width:0;box-sizing:content-box;}
+:is(html,#fb24#fb24) .item-edit-inp{font-size:12.5px;}
+:is(html,#fb24#fb24) .fb24-inl.fb24-title{font-family:var(--display);font-weight:750;letter-spacing:-.02em;width:100%;box-sizing:border-box;margin:-5px 0;}
+.fb24-hint{position:fixed;z-index:2000;display:flex;align-items:center;gap:6px;white-space:nowrap;padding:5px 9px;border-radius:var(--r-pill,999px);background:var(--ink);color:var(--white);font:500 11px/1 var(--font);letter-spacing:0;text-transform:none;box-shadow:var(--e-2,0 4px 12px rgba(0,0,0,.15));pointer-events:none;}
+.fb24-hint kbd{font:600 10px/1 var(--font);padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.16);}
+body.dark .fb24-hint{background:#f2f2f2;color:#111;}body.dark .fb24-hint kbd{background:rgba(0,0,0,.1);}
+/* Edit phase / Edit item screens (task-window style) */
+.fb24-m .tm-bd{padding-bottom:16px!important;}
+.fb24-sum{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px;}
+.fb24-sum span{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:var(--r-pill,999px);background:var(--surface-2,var(--off));font-size:11.5px;color:var(--ink-2,var(--muted));font-variant-numeric:tabular-nums;}
+.fb24-sum i{font-size:12px;}
+.fb24-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.fb24-two input{width:100%;box-sizing:border-box;}
+.fb24-tg{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;cursor:pointer;font-size:13px;color:var(--ink);}
+.fb24-tg small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;}
+.fb24-err{margin:8px 0 0;font-size:12px;color:var(--red);min-height:0;}
+.fb24-m textarea.tm-field-sel{min-height:64px;resize:vertical;line-height:1.45;}
+.fb24-m .ux-prop-l{display:flex!important;align-items:center;gap:8px;margin:0!important;}
+.fb24-m .ux-prop-l i{font-size:15px;flex:none;}
+.fb24-m .fb24-rate{display:flex;align-items:center;gap:6px;}
+.fb24-m .fb24-rate span{color:var(--muted);font-size:13px;}
+</style>
+<script id="fb24-script">
+(function(){
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const $=id=>document.getElementById(id);
+  const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const C=k=>{try{return can(k);}catch(e){return true;}};
+  const job=()=>(typeof jobs!=='undefined'&&jobs.find(x=>x.id===activeJobId))||null;
+  const ro=()=>{const j=job();return (j&&(j.status==='archived'||j.status==='complete'))||!C('editJobPlan');};
+  const log=(a,d)=>{try{logActivity(activeJobId,MY_PERSON,a,d);}catch(e){}};
+  const undo=(msg,fn)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn,'success');else toast(msg,'success');};
+  const refreshPlan=()=>{renderPhases();saveData();try{const j=job();if(j)renderStats(j);}catch(e){}};
+
+  // ── the hint chip under any click-to-edit field ──
+  function hint(inp){
+    if(!inp||inp._fb24h)return;inp._fb24h=1;
+    // Floats beside the field (fixed, in body) so the field itself is never moved or blurred
+    const h=document.createElement('div');h.className='fb24-hint';h.setAttribute('aria-hidden','true');
+    h.innerHTML='<kbd>Enter</kbd> save <kbd>Esc</kbd> cancel';
+    document.body.appendChild(h);
+    const place=()=>{if(!inp.isConnected){h.remove();return;}const r=inp.getBoundingClientRect();h.style.left=Math.max(8,r.left)+'px';h.style.top=(r.bottom+8)+'px';};
+    place();requestAnimationFrame(place);
+    const off=()=>{h.remove();window.removeEventListener('scroll',place,true);};
+    window.addEventListener('scroll',place,true);
+    inp.addEventListener('blur',off,{once:true});
+    setTimeout(()=>{if(!inp.isConnected)off();},15000);
+  }
+  window.fb24Hint=hint;
+  // Grow a text field with its text, so a long name never hides behind a short box
+  function grow(inp,min){const f=()=>{inp.style.width=Math.max(min||8,Math.min(60,(inp.value||'').length+2))+'ch';};inp.addEventListener('input',f);f();}
+
+  // ── 1 · Phase titles: click to rename ──
+  function renamePhase(span,ph){
+    if(!ph||ro())return;
+    const old=ph.name||'';
+    const inp=document.createElement('input');inp.type='text';inp.className='fb24-inl';inp.value=old;inp.maxLength=120;inp.setAttribute('aria-label','Phase name');
+    ['click','mousedown','dblclick'].forEach(ev=>inp.addEventListener(ev,e=>e.stopPropagation()));
+    span.replaceWith(inp);grow(inp,14);hint(inp);inp.focus();inp.select();
+    let done=false;
+    const finish=save=>{
+      if(done)return;done=true;
+      const v=inp.value.trim();
+      if(save&&v&&v!==old){
+        ph.name=v;log('phase_rename',`Renamed phase <strong>${E(old)}</strong> to <strong>${E(v)}</strong>`);
+        refreshPlan();
+        undo('Phase renamed',()=>{const p=phases.find(x=>x.id===ph.id);if(p){p.name=old;refreshPlan();}});
+      }else renderPhases();
+    };
+    inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();finish(true);}else if(e.key==='Escape'){e.preventDefault();finish(false);}});
+    inp.addEventListener('blur',()=>finish(true));
+  }
+  window.fb24RenamePhase=function(id){const el=$('pw_'+id);const s=el&&el.querySelector('.ph-n');const ph=phases.find(p=>p.id===id);if(s&&ph)renamePhase(s,ph);};
+  function decorate(){
+    if(ro())return;
+    (phases||[]).forEach(ph=>{
+      const el=$('pw_'+ph.id);const s=el&&el.querySelector('.phase-head .ph-n');
+      if(!s||s.classList.contains('fb24-ren'))return;
+      s.classList.add('fb24-ren');s.tabIndex=0;s.setAttribute('role','button');s.title='Click to rename';
+      s.setAttribute('aria-label',`Rename phase ${ph.name||''}`);
+      s.insertAdjacentHTML('beforeend','<i class="ti ti-pencil fb24-pen" aria-hidden="true"></i>');
+      s.addEventListener('click',e=>{e.stopPropagation();renamePhase(s,ph);});
+      s.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();renamePhase(s,ph);}});
+    });
+  }
+  wrapFn('renderPhases',f=>function(){const r=f.apply(this,arguments);try{decorate();}catch(e){console.warn('fb24 phases',e);}return r;});
+
+  // ── 2 · The other click-to-edit fields get the same look and hint ──
+  const styleActive=(cls)=>{const a=document.activeElement;if(a&&a.tagName==='INPUT'){if(cls){a.style.cssText='';a.className=cls;}if(a.type!=='date')grow(a,6);hint(a);}};
+  wrapFn('inlineEditItem',f=>function(e,itemId,phId,field){const r=f.apply(this,arguments);try{styleActive();}catch(err){}return r;});
+  wrapFn('inlineEditMilestone',f=>function(){const r=f.apply(this,arguments);try{styleActive('fb24-inl');}catch(err){}return r;});
+  wrapFn('editJobNameField',f=>function(){const r=f.apply(this,arguments);try{const a=$('d-title-text');if(a&&a.tagName==='INPUT'){a.style.cssText='';a.className='fb24-inl fb24-title';a.setAttribute('aria-label','Job name');hint(a);}}catch(err){}return r;});
+
+  // ── 3 · Edit phase screen ──
+  const MOD='fb24-modal';
+  const close=()=>$(MOD)?.remove();
+  const open=(title,body,save)=>{
+    close();
+    const m=document.createElement('div');m.className='modal-bg on';m.id=MOD;
+    m.innerHTML=`<div class="tm-modal ux-tm fb24-m" role="dialog" aria-modal="true" aria-label="${E(title)}">
+      <div class="tm-hd"><div class="tm-hd-title">${E(title)}</div><button type="button" class="tm-x" aria-label="Close" title="Close (Esc)" onclick="document.getElementById('${MOD}').remove()"><i class="ti ti-x"></i></button></div>
+      <div class="tm-bd">${body}<p class="fb24-err" id="fb24-err" role="alert"></p></div>
+      <div class="tm-ft"><button type="button" class="tm-btn-cancel" onclick="document.getElementById('${MOD}').remove()">Cancel</button><button type="button" class="tm-btn-save" onclick="${save}">Save changes</button></div></div>`;
+    m.addEventListener('click',e=>{if(e.target===m)close();});
+    m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close();}else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();m.querySelector('.tm-btn-save').click();}});
+    document.body.appendChild(m);
+    setTimeout(()=>{const t=m.querySelector('.tm-title-inp');if(t){t.focus();t.select&&t.select();}},40);
+  };
+  const err=msg=>{const p=$('fb24-err');if(p)p.textContent=msg||'';};
+  const prop=(icon,label,id,ctl)=>`<div class="ux-prop"><div class="tm-lbl ux-prop-l"><i class="ti ${icon}" aria-hidden="true"></i><label for="${id}">${label}</label></div>${ctl}</div>`;
+
+  window.fb24EditPhase=function(id){
+    const ph=phases.find(p=>p.id===id);if(!ph)return;
+    if(ro()){toast('This job plan is read-only','info');return;}
+    let sum=`<span><i class="ti ti-list-details" aria-hidden="true"></i>${ph.items.length} item${ph.items.length===1?'':'s'}</span><span><i class="ti ti-clock" aria-hidden="true"></i>${E(pHrs(ph))} planned</span>`;
+    try{if(_showMoney())sum+=`<span title="Used sell / planned sell"><i class="ti ti-coin" aria-hidden="true"></i>${E(pSell(ph).replace(' / ',' used of '))} planned</span>`;}catch(e){}
+    open('Edit phase',`
+      <textarea class="tm-title-inp" id="fb24-name" rows="1" maxlength="120" placeholder="Phase name" aria-label="Phase name">${E(ph.name||'')}</textarea>
+      <div class="fb24-sum">${sum}</div>
+      <div class="ux-props">
+        ${prop('ti-circle-check','Status','fb24-st',`<select class="tm-field-sel" id="fb24-st"><option value="open"${ph.status!=='complete'?' selected':''}>Open</option><option value="complete"${ph.status==='complete'?' selected':''}>Complete</option></select>`)}
+        ${prop('ti-calendar','Dates','fb24-start',`<div class="fb24-two"><input type="date" class="tm-field-sel" id="fb24-start" aria-label="Start date" value="${E(ph.startDate||'')}"><input type="date" class="tm-field-sel" id="fb24-due" aria-label="Due date" value="${E(ph.dueDate||'')}"></div>`)}
+        ${prop('ti-player-pause','Paused','fb24-pause',`<label class="fb24-tg"><span>Pause this phase<small>Stops time being logged against its items</small></span><span class="fb19-sw"><input type="checkbox" id="fb24-pause"${ph.paused?' checked':''}><span></span></span></label>`)}
+      </div>`,`fb24SavePhase('${E(id)}')`);
+  };
+  window.fb24SavePhase=function(id){
+    const ph=phases.find(p=>p.id===id);if(!ph){close();return;}
+    const name=($('fb24-name').value||'').replace(/\s+/g,' ').trim();
+    const start=$('fb24-start').value||null,due=$('fb24-due').value||null;
+    if(!name){err('Give the phase a name');$('fb24-name').focus();return;}
+    if(start&&due&&due<start){err('The due date is before the start date');$('fb24-due').focus();return;}
+    const snap={name:ph.name,status:ph.status,startDate:ph.startDate||null,dueDate:ph.dueDate||null,paused:!!ph.paused};
+    const next={name,status:$('fb24-st').value==='complete'?'complete':'open',startDate:start,dueDate:due,paused:$('fb24-pause').checked};
+    const changed=Object.keys(next).filter(k=>String(next[k]??'')!==String(snap[k]??''));
+    close();
+    if(!changed.length)return;
+    Object.assign(ph,next);
+    const what={name:'name',status:'status',startDate:'start date',dueDate:'due date',paused:'paused'};
+    log('phase_edit',changed.includes('name')&&changed.length===1?`Renamed phase <strong>${E(snap.name)}</strong> to <strong>${E(name)}</strong>`:`Edited phase <strong>${E(name)}</strong>: ${changed.map(k=>what[k]).join(', ')}`);
+    refreshPlan();
+    undo('Phase updated',()=>{const p=phases.find(x=>x.id===id);if(p){Object.assign(p,snap);refreshPlan();}});
+  };
+
+  // ── 4 · Edit item screen ──
+  const ITEM_ST=[['open','Not started'],['inprogress','In progress'],['paused','Paused'],['complete','Complete']];
+  const rateNum=r=>{const n=parseFloat(String(r||'').replace(/[^0-9.]/g,''));return isNaN(n)?'':n;};
+  window.fb24EditItem=function(phId,itemId){
+    const ph=phases.find(p=>p.id===phId),it=ph&&ph.items.find(i=>i.id===itemId);if(!it)return;
+    if(ro()){toast('This job plan is read-only','info');return;}
+    const stOk=C('jobStatus');
+    open('Edit item',`
+      <textarea class="tm-title-inp" id="fb24-name" rows="1" maxlength="160" placeholder="Item name" aria-label="Item name">${E(it.name||'')}</textarea>
+      <div class="fb24-sum"><span><i class="ti ti-layout-list" aria-hidden="true"></i>${E(ph.name||'Phase')}</span></div>
+      <div class="ux-props">
+        ${prop('ti-circle-dot','Status','fb24-st',`<select class="tm-field-sel" id="fb24-st"${stOk?'':' disabled title="Changing status needs the Job status permission"'}>${ITEM_ST.map(([v,l])=>`<option value="${v}"${(it.status||'open')===v?' selected':''}>${l}</option>`).join('')}</select>`)}
+        ${prop('ti-clock','Planned','fb24-hrs',`<input type="text" class="tm-field-sel" id="fb24-hrs" value="${E(it.hours&&it.hours!=='—'?it.hours:'')}" placeholder="e.g. 4h or 1h 30m" autocomplete="off">`)}
+        ${_showMoneySafe()?prop('ti-coin','Rate','fb24-rate',`<div class="fb24-rate"><span>$</span><input type="number" min="0" step="1" class="tm-field-sel" id="fb24-rate" value="${E(rateNum(it.rate))}" placeholder="per hour"><span>/h</span></div>`):''}
+        ${prop('ti-notes','Notes','fb24-note',`<textarea class="tm-field-sel" id="fb24-note" maxlength="1000" placeholder="Additional information for the team">${E(it.note||'')}</textarea>`)}
+      </div>`,`fb24SaveItem('${E(phId)}','${E(itemId)}')`);
+  };
+  function _showMoneySafe(){try{return _showMoney();}catch(e){return false;}}
+  window.fb24SaveItem=function(phId,itemId){
+    const ph=phases.find(p=>p.id===phId),it=ph&&ph.items.find(i=>i.id===itemId);if(!it){close();return;}
+    const name=($('fb24-name').value||'').replace(/\s+/g,' ').trim();
+    if(!name){err('Give the item a name');$('fb24-name').focus();return;}
+    const hrsIn=($('fb24-hrs').value||'').trim();
+    const h=hrsIn?parseHrsInput(hrsIn):0;
+    if(hrsIn&&!(h>=0&&isFinite(h))){err('Enter the hours like 4h or 1h 30m');$('fb24-hrs').focus();return;}
+    const rEl=$('fb24-rate');let rate=it.rate;
+    if(rEl){const rv=rEl.value.trim();if(rv!==''&&!(+rv>=0)){err('Enter the rate as a number');rEl.focus();return;}rate=rv===''?it.rate:'$'+Math.round(+rv);}
+    const snap=JSON.parse(JSON.stringify(it));
+    const next={name,hours:hrsIn||it.hours,rate,note:($('fb24-note').value||'').trim()};
+    if(!$('fb24-st').disabled)next.status=$('fb24-st').value;
+    const changed=Object.keys(next).filter(k=>String(next[k]??'')!==String(snap[k]??''));
+    close();
+    if(!changed.length)return;
+    Object.assign(it,next);
+    if(changed.includes('hours')||changed.includes('rate')){
+      const hh=parseHrsInput(it.hours)||0;const r=parseInt(String(it.rate||'').replace(/[$,]/g,''))||_defCostRate();
+      it.total='$'+(hh*r).toLocaleString();
+    }
+    const what={name:'name',hours:'planned hours',rate:'rate',note:'notes',status:'status'};
+    log('item_edit',changed.length===1&&changed[0]==='name'?`Renamed <strong>${E(snap.name)}</strong> to <strong>${E(name)}</strong>`:`Edited <strong>${E(name)}</strong>: ${changed.map(k=>what[k]).join(', ')}`);
+    refreshPlan();
+    undo('Item updated',()=>{const p=phases.find(x=>x.id===phId);const i=p&&p.items.find(x=>x.id===itemId);if(i){Object.keys(i).forEach(k=>delete i[k]);Object.assign(i,snap);refreshPlan();}});
+  };
+
+  // ── 5 · Menus: "Rename phase" renames in place; new "Edit phase…" and "Edit item…" ──
+  function menus(){
+    const pc=$('pctx');
+    if(pc&&!pc.querySelector('[data-fb24]')){
+      const ren=[...pc.querySelectorAll('.pctx-r')].find(r=>/pctxDo\('rename'\)/.test(r.getAttribute('onclick')||''));
+      if(ren)ren.insertAdjacentHTML('afterend','<div class="pctx-r" data-fb24 onclick="pctxDo(\'fb24edit\')"><i class="ti ti-adjustments-horizontal"></i> Edit phase…</div>');
+    }
+    const cx=$('ctx');
+    if(cx&&!cx.querySelector('[data-fb24]'))cx.insertAdjacentHTML('afterbegin','<div class="ctx-r" data-fb24 onclick="ctxDo(\'fb24edit\')"><i class="ti ti-pencil"></i> Edit item…</div><div class="ctx-sep" data-fb24></div>');
+  }
+  menus();
+  wrapFn('pctxDo',f=>function(a){
+    if(a==='rename'||a==='fb24edit'){const id=pctxTarget;$('pctx')?.classList.remove('on');if(!id)return;if(a==='rename')fb24RenamePhase(id);else fb24EditPhase(id);return;}
+    return f.apply(this,arguments);
+  });
+  wrapFn('ctxDo',f=>function(a){
+    if(a==='fb24edit'){const t=ctxTarget;$('ctx')?.classList.remove('on');if(t)fb24EditItem(t.phId,t.itemId);return;}
+    return f.apply(this,arguments);
+  });
+  // Double-click a phase header (not its title) to open the full edit screen
+  document.addEventListener('dblclick',e=>{
+    const h=e.target.closest&&e.target.closest('#phases-wrap .phase-head');
+    if(!h||e.target.closest('.fb24-ren,.fb24-inl,.ph-mb,button,input,select'))return;
+    const id=(h.closest('.phase')||{}).id;if(!id||ro())return;
+    e.preventDefault();fb24EditPhase(id.replace(/^pw_/,''));
+  });
+})();
+</script>
 </body>
 </html>
