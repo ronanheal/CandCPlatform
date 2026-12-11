@@ -8139,7 +8139,7 @@ function renderJobs(){
       const billDot=j.billable===false?'<span style="width:6px;height:6px;border-radius:50%;background:#CBD5E1;display:inline-block;margin-right:5px;" title="Non-billable"></span>':'<span style="width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;" title="Billable"></span>';
       const labels=(j.labels||[]).slice(0,3).map(l=>{const c=labelColor(l);return`<span class="job-label-pip" style="background:${c}18;color:${c};border:1px solid ${c}44;">${esc(l)}${window.fb16LblX?fb16LblX(j.id,l):''}</span>`;}).join('');
       const notePrev=j.notes?`<div class="job-notes-preview" title="${esc(j.notes)}">${linkify(j.notes)}</div>`:'';
-      const pausedBadge=j.paused?`<span class="paused-badge" style="margin-left:6px;"><i class="ti ti-pause" style="font-size:10px;"></i> Paused</span>`:'';
+      const pausedBadge=j.paused&&jWf!=='quote'&&jWf!=='completed'&&jWf!=='invoiced'?'':j.paused?`<span class="paused-badge" style="margin-left:6px;"><i class="ti ti-pause" style="font-size:10px;"></i> Paused</span>`:''; // a paused live job says so in the Status column (fb25b)
       const jPhases=j.id===activeJobId?phases:[];
       const totalItems=jPhases.reduce((s,p)=>s+p.items.length,0);
       const doneItems=jPhases.reduce((s,p)=>s+p.items.filter(i=>i.status==='complete').length,0);
@@ -8170,7 +8170,7 @@ function renderJobs(){
           </div>
         </td>
         <td class="cj-labels"><div class="job-labels-cell">${labels||'<span style="font-size:12px;color:var(--muted);">—</span>'}<button type="button" class="fb4-lbl-add" title="Add or remove labels" aria-label="Edit labels for job ${esc(j.id)}" onclick="fb4JobLabels('${esc(j.id)}',this,event)"><i class="ti ti-tag" aria-hidden="true"></i></button></div>${progHTML}</td>
-        <td class="cj-status">${wfCls==='wf-live'?`<span class="wf-quiet"><i></i>Live</span>`:`<span class="wf-badge ${wfCls}">${wfLabel}</span>`}${j.po?`<div style="font-size:10px;color:var(--muted);margin-top:3px;">${/^po\b/i.test(String(j.po).trim())?'':'PO '}${esc(j.po)}</div>`:''}</td>`;
+        <td class="cj-status">${wfCls==='wf-live'?(j.paused?`<span class="wf-quiet fb25b-paused"><i></i>Paused</span>`:`<span class="wf-quiet"><i></i>Live</span>`):`<span class="wf-badge ${wfCls}">${wfLabel}</span>`}${j.po?`<div style="font-size:10px;color:var(--muted);margin-top:3px;">${/^po\b/i.test(String(j.po).trim())?'':'PO '}${esc(j.po)}</div>`:''}</td>`;
       frag.appendChild(tr);
       _jobsRenderedCount=i+1;
     }
@@ -8283,11 +8283,11 @@ function _needAdmin(what,perm){
   toast(`You don’t have permission to ${what}. Ask someone who manages permissions.`,'warn');
   return false;
 }
-function toggleAdmin(key){
+function toggleAdmin(key,_ok){
   const p=people[key];if(!p)return;
   if(!_isAdmin()){toast('Only admins can change who is an admin','warn');return;}
-  if(p.admin&&key===MY_PERSON&&Object.values(people).filter(x=>x.admin&&!x._archived).length===1&&Object.values(people).length>1){
-    if(!confirm('You are the only admin. Removing yourself turns admin-only actions back on for everyone. Continue?'))return;
+  if(!_ok&&p.admin&&key===MY_PERSON&&Object.values(people).filter(x=>x.admin&&!x._archived).length===1&&Object.values(people).length>1){
+    ccConfirm('<strong>You’re the only admin</strong>Removing yourself turns admin-only actions back on for everyone, until someone is made an admin again.',()=>{toggleAdmin(key,true);try{if(document.getElementById('tm-panel')?.classList.contains('open'))openTeamMember(key);}catch(e){}},'Remove my admin',true);return;
   }
   p.admin=!p.admin;savePeople();renderSettings();_applyAdminUi();
   toast(`${p.name} ${p.admin?'is now an admin':'is no longer an admin'} — publish the team config to share this`,'success');
@@ -8328,7 +8328,8 @@ function bulkDeleteJobs(){
 }
 function bulkLabelJobs(){
   const ids=getSelectedJobIds();if(!ids.length)return;
-  const lbl=(prompt('Label to add to the selected jobs:')||'').trim();
+  if(!arguments[0]){fb25bPrompt({title:`Add a label to ${ids.length} job${ids.length!==1?'s':''}`,label:'Label',placeholder:'Choose or type a new label',list:globalLabels.map(l=>l.name),max:40,ok:'Add label',empty:'Choose or type a label',hint:'A new name creates the label.',onOk:v=>bulkLabelJobs(v)});return;}
+  const lbl=String(arguments[0]).trim();
   if(!lbl)return;
   addGlobalLabel(lbl);
   ids.forEach(id=>{const j=jobs.find(x=>x.id===id);if(j&&!(j.labels||[]).includes(lbl))dbUpdateJob(id,{labels:[...(j.labels||[]),lbl]});});
@@ -10213,7 +10214,6 @@ function pctxDo(a){
     window['_undoPhaseDelete']=(id,idx)=>{if(_undone)return;_undone=true;phases.splice(idx,0,_phSnap);logActivity(activeJobId,MY_PERSON,'phase_restore',`Restored phase <strong>${esc(_phSnap.name||'Phase')}</strong>`);renderPhases();saveData();toast('Phase restored','success');};
   }
   else if(a==='additem')showAddItemForm(pctxTarget);
-  else if(a==='rename'){const ph=phases.find(p=>p.id===pctxTarget);const n=prompt('Rename phase:',ph.name);if(n?.trim()&&n.trim()!==ph.name){const _o=ph.name;ph.name=n.trim();logActivity(activeJobId,MY_PERSON,'phase_rename',`Renamed phase <strong>${esc(_o)}</strong> to <strong>${esc(ph.name)}</strong>`);renderPhases();saveData();}}
   else if(a==='complete'){const ph=phases.find(p=>p.id===pctxTarget);ph.status=ph.status==='complete'?'open':'complete';renderPhases();saveData();}
   else if(a==='pause'){const ph=phases.find(p=>p.id===pctxTarget);ph.paused=!ph.paused;renderPhases();saveData();toast(ph.paused?'Phase paused — time logging disabled':'Phase resumed','info');}
 }
@@ -10282,7 +10282,7 @@ function _calcExpSell(){
 }
 function saveExpense(jid){
   const _jid=jid||activeJobId;
-  if(!_jid){alert('Job not found.');return;}
+  if(!_jid){fb25bAlert('Job not found','This expense isn’t attached to a job any more. Close this window, open the job and add the expense there.');return;}
   const modal=document.getElementById('exp-modal');
   const desc=(modal?.querySelector('#exp-desc')||document.getElementById('exp-desc'))?.value.trim();
   const cost=parseFloat((modal?.querySelector('#exp-cost')||document.getElementById('exp-cost'))?.value.replace(/[$,]/g,''))||0;
@@ -11944,7 +11944,7 @@ function deletePerson(key){
   if(key===MY_PERSON){toast('You can\'t remove yourself','warn');return;}
   if(!_needAdmin('remove team members','team'))return;
   if(Object.keys(people).length<=1){toast('At least one team member is required','warn');return;}
-  if(!confirm(`Remove ${p.name} from the team? Their scheduled tasks will be kept but hidden.`))return;
+  if(!arguments[1]){ccConfirm(`<strong>Remove ${esc(p.name)} from the team?</strong>Their scheduled tasks are kept but hidden.`,()=>deletePerson(key,true),'Remove',true);return;}
   // Streamtime users are recreated from the users sync if their entry is deleted, so they
   // came back within 5 minutes (bug audit M11). Archive them instead — restorable in Team.
   if(p._stId||String(key).startsWith('st_')){
@@ -12075,8 +12075,8 @@ function startTimerFromTask(){
   saveTodo();
   _tdStartTimerAfterSave=false;
 }
-function _startTaskTimer(task,personKey,offset,dayNum){
-  if(_getTimer()&&!confirm('A timer is already running. Replace it? (Its time won\'t be logged.)'))return;
+function _startTaskTimer(task,personKey,offset,dayNum,_ok){
+  if(_getTimer()&&!_ok){ccConfirm('<strong>Replace the running timer?</strong>A timer is already running. Its time won’t be logged.',()=>_startTaskTimer(task,personKey,offset,dayNum,true),'Replace timer',true);return;}
   _setTimer({start:Date.now(),jobId:_taskJobId(task)||'',itemKey:task.itemId||'',itemName:task.item||'',note:task.title||'',taskId:task.id,person:personKey,offset,day:dayNum});
   toast(`Timer started — ${esc(task.title||'task')}`,'success');
 }
@@ -12092,9 +12092,9 @@ function _ltRefreshViews(jobId){
 let _timerTick=null;
 function _getTimer(){try{return JSON.parse(localStorage.getItem('cc_timer')||'null');}catch(e){return null;}}
 function _setTimer(t){try{t?localStorage.setItem('cc_timer',JSON.stringify(t)):localStorage.removeItem('cc_timer');}catch(e){}_renderTimer();}
-function startTimer(jobId,itemKey,note){
+function startTimer(jobId,itemKey,note,_ok){
   const j=jobs.find(x=>x.id===jobId);if(!j){toast('Choose a job to time','warn');return;}
-  if(_getTimer()&&!confirm('A timer is already running. Replace it? (Its time won\'t be logged.)'))return;
+  if(_getTimer()&&!_ok){ccConfirm('<strong>Replace the running timer?</strong>A timer is already running. Its time won’t be logged.',()=>startTimer(jobId,itemKey,note,true),'Replace timer',true);return;}
   _setTimer({start:Date.now(),jobId,itemKey:itemKey||'',note:note||'',person:MY_PERSON});
   toast(`Timer started on ${j.id} ${esc(j.name)}`,'success');
 }
@@ -12122,9 +12122,9 @@ function stopTimer(){
   _ltRefreshViews(_taskJobId(task));
   toast(`${formatHrs(mins/60)} ${logged?'logged':'recorded'} — ${esc(task.title||'task')} marked done`,'success');
 }
-function discardTimer(){
+function discardTimer(_ok){
   if(!_getTimer())return;
-  if(!confirm('Discard this timer? The time won\'t be logged.'))return;
+  if(!_ok){ccConfirm('<strong>Discard this timer?</strong>The time won’t be logged.',()=>discardTimer(true),'Discard timer',true);return;}
   _setTimer(null);toast('Timer discarded');
 }
 function _fmtElapsed(ms){const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0');}
@@ -12835,8 +12835,9 @@ function _clearFilters(mode){
   const gb=document.getElementById(_filterGbId(mode));if(gb)gb.value='none';
   _filterRender(mode);
 }
-function saveFilterPreset(mode){
-  const name=prompt('Name this filter preset:');if(!name)return;
+function saveFilterPreset(mode,name){
+  if(!name){fb25bPrompt({title:'Save these filters',label:'Name',placeholder:'e.g. My live jobs',max:60,ok:'Save',hint:'Saved filters appear under Filters.',
+    validate:v=>_filterPresets(mode).some(p=>p.name.toLowerCase()===v.toLowerCase())?`You already have filters called “${v}”`:'',onOk:v=>saveFilterPreset(mode,v)});return;}
   const preset={id:uid('p'),name,filters:JSON.parse(JSON.stringify(_filterArr(mode))),groupBy:_filterGroupBy(mode)};
   const presets=_filterPresets(mode);presets.push(preset);
   const key=mode==='qt'?'cc_qt_presets':mode==='inv'?'cc_inv_presets':'cc_jobs_presets';
@@ -30640,7 +30641,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     if(await copyText(url)){
       toast(`Link to ${what} copied. Anyone with access opens this same list`,'success',3200);
       if(btn){const i=btn.querySelector('i');btn.classList.add('is-done');const was=i&&i.className;if(i)i.className='ti ti-check';setTimeout(()=>{btn.classList.remove('is-done');if(i)i.className=was;},1400);}
-    }else{try{window.prompt('Your browser blocked the clipboard. Copy this link:',url);}catch(e){toast('Couldn’t copy the link. Your browser blocked the clipboard','warn');}}
+    }else{try{fb25bCopyDialog('Copy link',url,'link');}catch(e){toast('Couldn’t copy the link. Your browser blocked the clipboard','warn');}}
   }
 
   // ── Popups (floating on <body>: the toolbar's button styles would squash them) ──────────
@@ -38431,6 +38432,710 @@ body.dark .fb24-hint{background:#f2f2f2;color:#111;}body.dark .fb24-hint kbd{bac
     const id=(h.closest('.phase')||{}).id;if(!id||ro())return;
     e.preventDefault();fb24EditPhase(id.replace(/^pw_/,''));
   });
+})();
+</script>
+<style id="fb25b-style">
+/* ── fb25b · Designed dialogs and edit screens in place of browser pop-ups, raw text and always-open fields (Dec 2026) ── */
+.fb25b-m{width:480px!important;}
+.fb25b-m.fb25b-sm{width:420px!important;}
+.fb25b-m .tm-bd{padding:16px 24px 18px!important;}
+.fb25b-msg{font:400 13.5px/1.55 var(--font);color:var(--ink-2,var(--ink));margin:0;}
+.fb25b-msg strong{color:var(--ink);font-weight:600;}
+.fb25b-m .tm-ft{display:flex;align-items:center;gap:8px;padding:12px 24px 18px!important;border-top:1px solid var(--faint);}
+.fb25b-m .tm-ft .tm-btn-cancel{margin-right:auto;}
+:is(html,#fb25b#fb25b) .fb25b-danger{background:var(--red)!important;border-color:var(--red)!important;color:#fff!important;}
+body.dark :is(html,#fb25b#fb25b) .fb25b-danger{color:#fff!important;}
+.fb25b-fld{display:flex;flex-direction:column;gap:6px;}
+.fb25b-fld>label{font:500 12px/1.2 var(--font);color:var(--muted);}
+.fb25b-fld input.tm-field-sel{width:100%;box-sizing:border-box;}
+.fb25b-hint{font-size:11.5px;color:var(--muted);line-height:1.45;margin:6px 0 0;}
+.fb25b-copy{display:flex;gap:8px;}
+.fb25b-copy input{flex:1;min-width:0;font-family:var(--mono,ui-monospace,monospace)!important;font-size:12px!important;}
+/* Job settings */
+.fb25b-js .ux-prop{align-items:center;}
+.fb25b-js .ux-prop.fb25b-hl{border-radius:var(--r-ctl,10px);box-shadow:0 0 0 2px var(--ring-c,color-mix(in srgb,var(--ink) 30%,transparent));animation:fb25bHl 1.4s ease forwards;}
+@keyframes fb25bHl{to{box-shadow:0 0 0 2px transparent;}}
+.fb25b-ro-v{font-size:13px;color:var(--ink);min-height:32px;display:flex;align-items:center;}
+.fb25b-ro-v.q{color:var(--muted);}
+.fb25b-lbls{display:flex;flex-wrap:wrap;gap:6px;}
+.fb25b-lt{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:var(--r-pill,999px);border:1px solid var(--border);background:var(--white);color:var(--ink-2,var(--ink));font:500 12px/1 var(--font);cursor:pointer;}
+.fb25b-lt input{position:absolute;opacity:0;pointer-events:none;}
+.fb25b-lt .d{width:8px;height:8px;border-radius:50%;flex:none;}
+.fb25b-lt:has(input:checked){border-color:var(--ink);background:var(--surface-2,var(--off));color:var(--ink);}
+.fb25b-lt:has(input:checked)::after{content:"\2713";font-size:11px;}
+.fb25b-lt:has(input:focus-visible){box-shadow:var(--ring);}
+.fb25b-lt:has(input:disabled){opacity:.55;cursor:not-allowed;}
+/* Job header: details open Job settings */
+.fb25b-hed{cursor:pointer;border-radius:6px;padding:1px 4px;margin:-1px -4px;transition:background .12s;}
+.fb25b-hed:hover{background:var(--surface-2,var(--off));color:var(--ink);}
+.fb25b-hed:focus-visible{outline:none;box-shadow:var(--ring);}
+.fb25b-po-add{color:var(--muted);}
+#d-members-row .fb25b-more{background:var(--surface-2,var(--off))!important;color:var(--ink-2,var(--ink))!important;border:1px solid var(--border)!important;font:600 10.5px/1 var(--font)!important;cursor:pointer;width:auto!important;min-width:28px;padding:0 6px;box-sizing:border-box;position:relative;z-index:1;margin-left:2px!important;}
+#d-members-row .fb25b-more:focus-visible{outline:none;box-shadow:var(--ring);}
+/* Team list */
+.fb25b-team{display:flex;flex-direction:column;gap:2px;max-height:52vh;overflow:auto;margin:0 -8px;}
+.fb25b-team button{display:flex;align-items:center;gap:10px;padding:7px 8px;border:0;border-radius:8px;background:none;text-align:left;font:500 13px/1.2 var(--font);color:var(--ink);cursor:pointer;}
+.fb25b-team button:hover,.fb25b-team button:focus-visible{background:var(--surface-2,var(--off));outline:none;}
+.fb25b-team small{display:block;font-weight:400;font-size:11.5px;color:var(--muted);margin-top:2px;}
+.fb25b-av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 10px/1 var(--font);flex:none;}
+/* Edit label */
+.fb25b-sw{display:flex;flex-wrap:wrap;gap:8px;}
+.fb25b-sw label{position:relative;width:24px;height:24px;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);}
+.fb25b-sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;}
+.fb25b-sw label:has(input:checked){box-shadow:0 0 0 2px var(--white),0 0 0 4px var(--ink);}
+.fb25b-sw label:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:3px;}
+.fb25b-jl{display:flex;flex-direction:column;gap:1px;max-height:180px;overflow:auto;margin-top:2px;}
+.fb25b-jl button{display:flex;gap:8px;align-items:baseline;border:0;background:none;padding:5px 6px;border-radius:6px;text-align:left;font:400 12.5px/1.3 var(--font);color:var(--ink);cursor:pointer;}
+.fb25b-jl button:hover{background:var(--surface-2,var(--off));}
+.fb25b-jl b{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;flex:none;}
+.fb25b-lbl-ed{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;}
+.fb25b-lbl-ed:hover{text-decoration:underline;text-underline-offset:2px;}
+.fb25b-lbl-ed:focus-visible{outline:none;box-shadow:var(--ring);border-radius:4px;}
+/* Client details: text first, click to edit, saved on blur or Enter */
+.fb25b-cv{display:flex;align-items:center;gap:6px;width:100%;min-height:28px;padding:3px 8px;margin:0 -8px;border:0;border-radius:8px;background:none;text-align:left;font:400 13px/1.4 var(--font);color:var(--ink);cursor:text;white-space:pre-line;box-sizing:content-box;}
+.fb25b-cv:hover{background:var(--surface-2,var(--off));}
+.fb25b-cv:focus-visible{outline:none;box-shadow:var(--ring);}
+.fb25b-cv.q{color:var(--muted);}
+.fb25b-cv .ti-pencil{margin-left:auto;font-size:13px;color:var(--muted);opacity:0;transition:opacity .12s;}
+.fb25b-cv:hover .ti-pencil,.fb25b-cv:focus-visible .ti-pencil{opacity:1;}
+.fb25b-saved{display:inline-flex;align-items:center;gap:4px;margin-left:6px;font:500 11px/1 var(--font);color:var(--ok);opacity:0;transition:opacity .2s;}
+.fb25b-saved.on{opacity:1;}
+.fb25b-ct-t{font:500 13px/1.3 var(--font);color:var(--ink);}
+.fb25b-ct-t small{display:block;font-weight:400;font-size:11.5px;color:var(--muted);}
+.fb25b-ct-row{cursor:pointer;}
+.fb25b-ct-row:hover td{background:var(--surface-2,var(--off));}
+.fb25b-ct-q{color:var(--muted);}
+/* Empty states (Access, Check-ins, board cards) */
+.fb25b-empty{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 18px 16px;border:1px dashed var(--border);border-radius:12px;background:var(--surface-2,var(--off));}
+.fb25b-empty .ic{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--white);color:var(--muted);font-size:16px;border:1px solid var(--border);}
+.fb25b-empty b{font:600 13.5px/1.3 var(--font);color:var(--ink);}
+.fb25b-empty p{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted);max-width:52ch;}
+.fb25b-empty .acts{display:flex;gap:6px;margin-top:6px;}
+.fb25b-empty details{font-size:11.5px;color:var(--muted);}
+.fb25b-empty summary{cursor:pointer;}
+.bv-card.fb25b-miss{padding:10px 12px!important;}
+.bv-card-job.fb25b-miss{display:block!important;white-space:normal!important;margin:0 0 8px;}
+.fb25b-miss .fb25b-mt{display:flex;align-items:center;gap:8px;font:600 12.5px/1.3 var(--font);color:var(--ink);}
+.fb25b-miss .fb25b-mt i{color:var(--muted);font-size:15px;}
+.fb25b-miss p{margin:4px 0 8px;font-size:11.5px;line-height:1.45;color:var(--muted);}
+.fb25b-miss .acts{display:flex;gap:6px;}
+.fb25b-miss .acts .d-action{height:26px!important;min-height:26px!important;padding:0 10px!important;font-size:11.5px!important;}
+/* Time page: the Filters chip pattern */
+.fb25b-hid{display:none!important;}
+.fb25b-tf{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.fb25b-tf .fchip{display:inline-flex;align-items:center;}
+.fb25b-ck{color:var(--muted);font-size:12px;margin-right:2px;}
+.fb25b-tf .fb4-mv{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0 2px;font:500 12px/1 var(--font);color:var(--ink);cursor:pointer;max-width:220px;}
+.fb25b-tf .fb4-mv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb25b-tf .fb4-mv i{font-size:12px;color:var(--muted);}
+.fb25b-pop .fb25b-opt{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border:0;border-radius:8px;background:none;text-align:left;font:500 12.5px/1.2 var(--font);color:var(--ink);cursor:pointer;}
+.fb25b-pop .fb25b-opt:hover,.fb25b-pop .fb25b-opt:focus-visible,.fb25b-pop .fb25b-opt.kb{background:var(--surface-2,var(--off));outline:none;}
+.fb25b-pop .fb25b-opt span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb25b-pop .fb25b-opt .ti-check{visibility:hidden;font-size:14px;}
+.fb25b-pop .fb25b-opt.on{font-weight:600;}
+.fb25b-pop .fb25b-opt.on .ti-check{visibility:visible;}
+.fb25b-pop .fb25b-opt>i:first-child{color:var(--muted);font-size:14px;}
+.fb25b-pop .fb25b-more-n{padding:6px 8px;font-size:11.5px;color:var(--muted);}
+/* Activity: one chip per view */
+#dtab-activity .fb25b-actdup{display:none!important;}
+</style>
+<script id="fb25b-script">
+(function(){
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const $=id=>document.getElementById(id);
+  const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const C=k=>{try{return can(k);}catch(e){return true;}};
+  const job=()=>(typeof jobs!=='undefined'&&jobs.find(x=>x.id===activeJobId))||null;
+  const undo=(msg,fn,type)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn,type||'success');else toast(msg,type||'success');};
+  const nf=n=>{try{return Number(n).toLocaleString('en-NZ');}catch(e){return String(n);}};
+  const FOCUSABLE='input:not([type=hidden]):not([disabled]):not([readonly]),select:not([disabled]),textarea:not([disabled]):not([readonly]),button:not([disabled]),[href],[tabindex]:not([tabindex="-1"])';
+  const visible=el=>!!el&&el.getClientRects().length>0;
+  let seq=0;
+
+  // ══ 1 · One dialog in the edit-screen style ═══════════════════════════════════════════════
+  // dlg({title, body(html), ok, cancel, danger, onOk(m)→false keeps it open, onClose, id, focus:'cancel'|'ok'|selector, alert, cls})
+  function dlg(o){
+    const id=o.id||'fb25b-dlg';
+    $(id)?.remove();
+    const n=++seq,tid='fb25b-t'+n,did='fb25b-d'+n;
+    const back=document.activeElement&&document.activeElement!==document.body?document.activeElement:null;
+    const m=document.createElement('div');m.className='modal-bg on fb25b-bg';m.id=id;
+    m.innerHTML=`<div class="tm-modal ux-tm fb24-m fb25b-m ${o.cls||''}" role="${o.danger||o.alert?'alertdialog':'dialog'}" aria-modal="true" aria-labelledby="${tid}" aria-describedby="${did}">
+      <div class="tm-hd"><div class="tm-hd-title" id="${tid}">${E(o.title||'')}</div><button type="button" class="tm-x" data-x aria-label="Close" title="Close (Esc)"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+      <div class="tm-bd" id="${did}">${o.body||''}<p class="fb24-err fb25b-err" role="alert"></p></div>
+      <div class="tm-ft">${o.alert?'':`<button type="button" class="tm-btn-cancel modal-cancel" data-cancel>${E(o.cancel||'Cancel')}</button>`}${o.extra||''}<button type="button" class="tm-btn-save modal-save${o.danger?' fb25b-danger danger':''}" data-ok>${E(o.ok||'Save')}</button></div></div>`;
+    let closed=false,moved=false;
+    const close=(how)=>{
+      if(closed)return;closed=true;m.remove();
+      try{o.onClose&&o.onClose(how);}catch(e){console.warn('fb25b close',e);}
+      if(back&&back.isConnected&&visible(back))try{back.focus({preventScroll:true});}catch(e){}
+    };
+    const ok=()=>{if(closed)return;let r;try{r=o.onOk?o.onOk(m):undefined;}catch(e){console.warn('fb25b ok',e);}if(r===false)return;close('ok');};
+    m.addEventListener('click',e=>{
+      if(e.target===m){close('cancel');return;}
+      if(e.target.closest('[data-x],[data-cancel]')){close('cancel');return;}
+      if(e.target.closest('[data-ok]'))ok();
+    });
+    m.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close('cancel');return;}
+      if(e.key==='Tab'){
+        moved=true;
+        const f=[...m.querySelectorAll(FOCUSABLE)].filter(visible);if(!f.length)return;
+        const a=f[0],z=f[f.length-1];
+        if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}
+        else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}
+        return;
+      }
+      if(e.key==='Enter'){
+        const t=e.target;if(e.defaultPrevented||e.isComposing)return;
+        if(t.tagName==='TEXTAREA'&&!(e.metaKey||e.ctrlKey))return;
+        if(t.tagName==='SELECT'||t.closest('.fb4-pop,.combo-dd,[role=listbox]'))return;
+        // A button the person moved to with Tab does its own thing; otherwise Enter confirms
+        if(t.tagName==='BUTTON'&&moved&&!t.hasAttribute('data-ok'))return;
+        if(t.matches&&t.matches('[data-x]'))return;
+        e.preventDefault();e.stopPropagation();ok();
+      }
+    });
+    document.body.appendChild(m);
+    const pick=()=>{
+      if(o.focus==='cancel')return m.querySelector('[data-cancel]')||m.querySelector('[data-ok]');
+      if(o.focus==='ok')return m.querySelector('[data-ok]');
+      if(o.focus)return m.querySelector(o.focus);
+      return [...m.querySelectorAll('.tm-bd input:not([type=hidden]):not([disabled]):not([readonly]),.tm-bd textarea:not([disabled]),.tm-bd select:not([disabled])')].find(visible)||m.querySelector('[data-ok]');
+    };
+    requestAnimationFrame(()=>{const f=pick();if(f){f.focus();if(o.select!==false&&f.select&&(f.tagName==='INPUT'||f.tagName==='TEXTAREA'))try{f.select();}catch(e){}}});
+    const api={el:m,close,err:msg=>{const p=m.querySelector('.fb25b-err');if(p)p.textContent=msg||'';}};
+    m._fb25b=api;return api;
+  }
+  window.fb25bDialog=dlg;
+  const errIn=(m,msg,focusEl)=>{const p=m.querySelector('.fb25b-err');if(p)p.textContent=msg||'';if(focusEl)focusEl.focus();return false;};
+  const fld=(id,label,ctl,hint)=>`<div class="fb25b-fld"><label for="${id}">${E(label)}</label>${ctl}${hint?`<p class="fb25b-hint">${hint}</p>`:''}</div>`;
+  const prop=(icon,label,id,ctl,key)=>`<div class="ux-prop"${key?` data-k="${key}"`:''}><div class="tm-lbl ux-prop-l"><i class="ti ${icon}" aria-hidden="true"></i><label for="${id}">${E(label)}</label></div>${ctl}</div>`;
+
+  // Ask for one line of text (replaces prompt())
+  window.fb25bPrompt=function(o){
+    const list=o.list&&o.list.length?`<datalist id="fb25b-dl">${o.list.map(v=>`<option value="${E(v)}">`).join('')}</datalist>`:'';
+    return dlg({id:'fb25b-prompt',title:o.title,ok:o.ok||'Save',cls:'fb25b-sm',
+      body:`${o.text?`<p class="fb25b-msg" style="margin-bottom:12px;">${o.text}</p>`:''}${fld('fb25b-pv',o.label||'Name',`<input type="text" class="tm-field-sel" id="fb25b-pv" value="${E(o.value||'')}" placeholder="${E(o.placeholder||'')}" maxlength="${o.max||80}" autocomplete="off"${list?' list="fb25b-dl"':''}>${list}`,o.hint)}`,
+      onOk:m=>{const inp=m.querySelector('#fb25b-pv');const v=inp.value.replace(/\s+/g,' ').trim();
+        if(!v)return errIn(m,o.empty||'Type a name first',inp);
+        const bad=o.validate&&o.validate(v);if(bad)return errIn(m,bad,inp);
+        o.onOk(v);}});
+  };
+  // A message with one button (replaces alert())
+  window.fb25bAlert=function(title,html,ok){return dlg({id:'fb25b-alert',title,alert:true,cls:'fb25b-sm',ok:ok||'OK',focus:'ok',body:`<p class="fb25b-msg">${html}</p>`});};
+  // Copy fallback (replaces prompt(text, url))
+  window.fb25bCopyDialog=function(title,text,what){
+    const d=dlg({id:'fb25b-copy',title:title||'Copy link',alert:true,ok:'Done',cls:'fb25b-sm',
+      body:`<p class="fb25b-msg" style="margin-bottom:12px;">Your browser blocked the clipboard, so copy the ${E(what||'link')} from here.</p><div class="fb25b-copy"><input type="text" class="tm-field-sel" id="fb25b-cv" readonly value="${E(text)}" aria-label="${E(what||'Link')}"><button type="button" class="d-action" id="fb25b-cb"><i class="ti ti-copy" aria-hidden="true"></i> Copy</button></div><p class="fb25b-hint">Or press ${/Mac/.test(navigator.platform)?'⌘':'Ctrl'}+C now: it’s selected.</p>`,
+      focus:'#fb25b-cv'});
+    d.el.querySelector('#fb25b-cb').addEventListener('click',async()=>{
+      const inp=d.el.querySelector('#fb25b-cv');inp.focus();inp.select();let ok=false;
+      try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);ok=true;}}catch(e){}
+      if(!ok)try{ok=document.execCommand('copy');}catch(e){}
+      if(ok){toast('Copied','success',1800);d.close('ok');}else d.err('Still blocked. Select the text and copy it with the keyboard.');
+    });
+    return d;
+  };
+
+  // ══ 2 · ccConfirm: title, close, focus on the safe button, Esc / Enter, focus returned ════════
+  // Same signature, so its callers keep working; an optional 5th argument {title} names it.
+  function splitTitle(msg,yes,danger){
+    let s=String(msg||'');
+    const m=s.match(/^\s*<strong[^>]*>([\s\S]*?)<\/strong>\s*/i);
+    if(m&&m[1].length<90&&!/<(?!\/?(em|b|i)\b)/i.test(m[1]))return{title:m[1].replace(/<[^>]+>/g,''),body:s.slice(m[0].length)};
+    // A short question first ("Remove the label X? 3 jobs use it.") becomes the title
+    const q=s.indexOf('?');
+    if(q>0&&q<100&&!/<(?!\/?(strong|b|em)\b)/i.test(s.slice(0,q))){
+      const t=s.slice(0,q+1).replace(/<[^>]+>/g,'').trim(),rest=s.slice(q+1).trim();
+      return{title:t,body:rest};
+    }
+    return{title:danger?'Are you sure?':(yes&&yes!=='Confirm'?yes:'Please confirm'),body:s};
+  }
+  window.ccConfirm=ccConfirm=function(msg,onYes,yesLabel,danger,opts){
+    yesLabel=yesLabel||'Confirm';opts=opts||{};
+    const sp=splitTitle(msg,yesLabel,danger);
+    const title=opts.title||sp.title;
+    return dlg({id:'cc-confirm-modal',title,ok:yesLabel,danger:!!danger,focus:'cancel',cls:'fb25b-sm fb25b-confirm',
+      body:sp.body?`<div class="fb25b-msg">${sp.body}</div>`:'',
+      onOk:()=>{setTimeout(()=>{try{onYes&&onYes();}catch(e){console.error('ccConfirm',e);}},0);}});
+  };
+
+  // ══ 3 · Job settings, one window for all job details ══════════════════════════════════════
+  const WF=[['quote','Quote'],['live','Live job'],['completed','Completed'],['invoiced','Invoiced']];
+  const ST=[['inplay','In play'],['paused','Paused'],['complete','Complete']];
+  const stOf=j=>j.status==='complete'?'complete':j.paused?'paused':'inplay';
+  function clientContactNames(j){
+    const out=new Set();
+    try{(window._jpJobContacts?window._jpJobContacts(j):[]).forEach(x=>x.name&&out.add(x.name));}catch(e){}
+    try{
+      const c=(clientsData||[]).find(x=>x.name===j.company);
+      if(c){(c.localContacts||[]).forEach(x=>x.name&&out.add(x.name));if(c.contact)out.add(c.contact);
+        (typeof stContacts!=='undefined'?stContacts:[]).filter(ct=>ct.companyId===c._stId||ct.company?.name===c.name).forEach(ct=>{const nm=[ct.firstName,ct.lastName].filter(Boolean).join(' ')||ct.name;if(nm)out.add(nm);});}
+    }catch(e){}
+    return[...out].slice(0,200);
+  }
+  const showMoney=()=>{try{return _showMoney();}catch(e){return false;}};
+  window.fb25bJobSettings=function(focusKey){
+    const j=job();if(!j)return;
+    if(!C('editJobDetails')){try{toast('Job details are view only for you. Ask someone who manages permissions to make changes.','info');}catch(e){}return;}
+    const stOk=C('jobStatus'),lblOk=C('jobLabels');
+    const cards=(typeof _c2Cards==='function'&&showMoney())?_c2Cards():[];
+    const labels=[...new Set([...(globalLabels||[]).map(l=>l.name),...(j.labels||[])])];
+    const contacts=clientContactNames(j);
+    const sum=`<span><i class="ti ti-hash" aria-hidden="true"></i>Job ${E(j.id)}</span>${j.company?`<span><i class="ti ti-building" aria-hidden="true"></i>${E(j.company)}</span>`:''}${j._streamtime?'<span title="Edits here are kept in Rosella; Streamtime is not changed"><i class="ti ti-refresh" aria-hidden="true"></i>From Streamtime</span>':''}`;
+    const body=`
+      <textarea class="tm-title-inp" id="jsett-name" rows="1" maxlength="160" placeholder="Job name" aria-label="Job name">${E(j.name||'')}</textarea>
+      <div class="fb24-sum">${sum}</div>
+      <div class="ux-props fb25b-js">
+        ${prop('ti-hash','Job number','fb25b-js-num',`<div class="fb25b-ro-v" id="fb25b-js-num" title="Job numbers are set when the job is created">${E(j.id)}</div>`,'number')}
+        ${prop('ti-building','Company','jsett-company',`<input class="tm-field-sel" id="jsett-company" value="${E(j.company||'')}" placeholder="Client company" autocomplete="off">`,'company')}
+        ${prop('ti-user','Contact','jsett-contact',`<input class="tm-field-sel" id="jsett-contact" value="${E(j.contact||'')}" placeholder="Primary contact" autocomplete="off" list="fb25b-js-cts"><datalist id="fb25b-js-cts">${contacts.map(n=>`<option value="${E(n)}">`).join('')}</datalist>`,'contact')}
+        ${prop('ti-user-star','Lead','jsett-lead',`<select class="tm-field-sel" id="jsett-lead"><option value="">No lead</option>${(()=>{try{return activePeopleOptions(j.lead,true);}catch(e){return'';}})()}</select>`,'lead')}
+        ${prop('ti-receipt','PO No.','jsett-po',`<input class="tm-field-sel" id="jsett-po" value="${E(j.po||'')}" placeholder="Client’s purchase order number" maxlength="60" autocomplete="off">`,'po')}
+        ${prop('ti-coin','Billable','jsett-billable',`<label class="fb24-tg"><span>Billable job<small>Tracks sell value against the planned budget</small></span><span class="fb19-sw"><input type="checkbox" id="jsett-billable"${j.billable!==false?' checked':''}><span></span></span></label>`,'billable')}
+        ${prop('ti-circle-dot','Status','fb25b-js-st',`<select class="tm-field-sel" id="fb25b-js-st"${stOk?'':' disabled title="Changing status needs the Job status permission"'}>${ST.map(([v,l])=>`<option value="${v}"${stOf(j)===v?' selected':''}>${l}</option>`).join('')}</select><input type="checkbox" id="jsett-paused" hidden${j.paused?' checked':''}>`,'status')}
+        ${prop('ti-route','Stage','jsett-wf',`<select class="tm-field-sel" id="jsett-wf">${WF.map(([v,l])=>`<option value="${v}"${(j.workflowStatus||'live')===v?' selected':''}>${l}</option>`).join('')}</select>`,'stage')}
+        ${prop('ti-calendar','Dates','fb25b-js-start',`<div class="fb24-two"><input type="date" class="tm-field-sel" id="fb25b-js-start" aria-label="Start date" value="${E(j.startDate||'')}"><input type="date" class="tm-field-sel" id="fb25b-js-due" aria-label="Due date" value="${E(j.dueDate||'')}"></div>`,'dates')}
+        ${prop('ti-tag','Labels','fb25b-js-l0',labels.length?`<div class="fb25b-lbls" role="group" aria-label="Labels">${labels.map((l,i)=>`<label class="fb25b-lt"><input type="checkbox" id="fb25b-js-l${i}" value="${E(l)}"${(j.labels||[]).includes(l)?' checked':''}${lblOk?'':' disabled'}><span class="d" style="background:${E(labelColor(l))}"></span>${E(l)}</label>`).join('')}</div>`:`<div class="fb25b-ro-v q" id="fb25b-js-l0">No labels yet. Add them in Settings → Labels.</div>`,'labels')}
+        ${cards.length||j.rateCard?prop('ti-cards','Rate card','jsett-ratecard',`<select class="tm-field-sel" id="jsett-ratecard"><option value="">None, items keep their own rates</option>${cards.map(c=>`<option value="${E(c.id)}"${j.rateCard===c.id?' selected':''}>${E(c.name)}</option>`).join('')}</select>`,'ratecard'):''}
+      </div>`;
+    const d=dlg({id:'job-sett-modal',title:'Job settings',ok:'Save changes',body,cls:'fb25b-jsm',
+      focus:({company:'#jsett-company',contact:'#jsett-contact',po:'#jsett-po',billable:'#jsett-billable',status:'#fb25b-js-st',stage:'#jsett-wf',dates:'#fb25b-js-start',labels:'#fb25b-js-l0',lead:'#jsett-lead',ratecard:'#jsett-ratecard'})[focusKey]||'#jsett-name',
+      select:focusKey!=='number',onOk:m=>save(m)});
+    const m=d.el;
+    // The company field gets the usual client autocomplete
+    try{attachCombo(m.querySelector('#jsett-company'),clientNameOptions);}catch(e){}
+    const ta=m.querySelector('#jsett-name');const fit=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';};ta.addEventListener('input',fit);requestAnimationFrame(fit);
+    ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();m.querySelector('[data-ok]').click();}});
+    if(focusKey){const row=m.querySelector(`.ux-prop[data-k="${focusKey}"]`);if(row){row.classList.add('fb25b-hl');requestAnimationFrame(()=>row.scrollIntoView({block:'nearest'}));}}
+    return d;
+  };
+  function save(m){
+    const j=job();if(!j)return;
+    const v=id=>m.querySelector('#'+id);
+    const name=(v('jsett-name').value||'').replace(/\s+/g,' ').trim();
+    if(!name)return errIn(m,'Give the job a name',v('jsett-name'));
+    const start=v('fb25b-js-start').value||null,due=v('fb25b-js-due').value||null;
+    if(start&&due&&due<start)return errIn(m,'The due date is before the start date',v('fb25b-js-due'));
+    const stSel=v('fb25b-js-st'),newSt=stSel.disabled?stOf(j):stSel.value;
+    v('jsett-paused').checked=newSt==='paused';
+    const lbIn=[...m.querySelectorAll('.fb25b-lbls input')];
+    const newLabels=lbIn.length&&!lbIn[0].disabled?lbIn.filter(x=>x.checked).map(x=>x.value):(j.labels||[]).slice();
+    const KEYS=['name','company','contact','billable','workflowStatus','lead','po','rateCard','startDate','dueDate','labels','status','paused','contacts'];
+    const snap={};KEYS.forEach(k=>snap[k]=j[k]===undefined?undefined:JSON.parse(JSON.stringify(j[k])));
+    const nextCore={name,company:v('jsett-company').value.trim(),contact:v('jsett-contact').value.trim(),billable:v('jsett-billable').checked,
+      workflowStatus:v('jsett-wf').value,lead:v('jsett-lead').value||null,po:v('jsett-po').value.replace(/\s+/g,' ').trim(),rateCard:v('jsett-ratecard')?(v('jsett-ratecard').value||null):(j.rateCard||null)};
+    const same=(a,b)=>String(a??'')===String(b??'');
+    const coreChanged=Object.keys(nextCore).some(k=>k==='billable'?(nextCore.billable!==(j.billable!==false)):!same(nextCore[k],j[k]));
+    const datesChanged=!same(start,j.startDate||null)||!same(due,j.dueDate||null);
+    const labelsChanged=JSON.stringify(newLabels)!==JSON.stringify(j.labels||[]);
+    const stChanged=newSt!==stOf(j);
+    if(!coreChanged&&!datesChanged&&!labelsChanged&&!stChanged)return; // nothing to do: just close
+    const id=j.id;
+    // The existing save path (contacts, PO, rate card, activity log all hang off it). It closes
+    // #job-sett-modal and re-opens the job; its own toast is replaced by one with Undo.
+    if(coreChanged){
+      const t=window.toast;try{window.toast=function(msg){if(/Job settings saved/.test(String(msg)))return;return t.apply(this,arguments);};toast=window.toast;saveJobSettings();}
+      catch(e){console.error('fb25b job settings',e);}finally{window.toast=t;toast=t;}
+    }
+    const cur=jobs.find(x=>x.id===id);
+    // labels first: dbUpdateJob below replaces the job object
+    if(labelsChanged&&cur){cur.labels=[...newLabels];if(activeJobId===id)activeLabels=[...newLabels];_keepJobEdits(cur,['labels']);
+      try{logActivity(id,MY_PERSON,'labels','Changed labels to <strong>'+(newLabels.length?newLabels.map(E).join(', '):'none')+'</strong>');}catch(e){}}
+    const patch={};
+    if(datesChanged){patch.startDate=start;patch.dueDate=due;}
+    if(stChanged){Object.assign(patch,newSt==='paused'?{status:'inplay',paused:true}:newSt==='complete'?{status:'complete',paused:false}:{status:'inplay',paused:false});}
+    if(Object.keys(patch).length){
+      dbUpdateJob(id,patch).then(()=>{
+        const nj=jobs.find(x=>x.id===id);if(nj&&stChanged)nj._manualPaused=!!patch.paused;
+        try{if(datesChanged)logActivity(id,MY_PERSON,'edit',`Set dates to <strong>${start?fmtDate(start):'—'} → ${due?fmtDate(due):'—'}</strong>`);}catch(e){}
+        try{if(stChanged)logActivity(id,MY_PERSON,'status_change',`Job status set to <strong>${ST.find(x=>x[0]===newSt)[1]}</strong>`);}catch(e){}
+        if(activeJobId===id)openJobDetail(id);
+      });
+    }
+    if(!coreChanged&&!Object.keys(patch).length&&activeJobId===id)openJobDetail(id);
+    m.remove();
+    undo('Job settings saved',()=>{
+      const r=jobs.find(x=>x.id===id);if(!r)return;
+      const keys=KEYS.filter(k=>JSON.stringify(r[k])!==JSON.stringify(snap[k]));
+      keys.forEach(k=>{if(snap[k]===undefined)delete r[k];else r[k]=snap[k];});
+      r._native=r._native||{};keys.forEach(k=>{r._native[k]=snap[k];});
+      try{saveData();}catch(e){}
+      if(activeJobId===id)openJobDetail(id);
+    });
+  }
+  // Every way in to job settings now opens this window
+  window.openJobSettingsModal=openJobSettingsModal=function(focusKey){return fb25bJobSettings(typeof focusKey==='string'?focusKey:undefined);};
+  // Key info card rows go to their field
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('.fb7-kv .fb7-link[onclick*="settings"]');if(!b)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const k=(b.closest('.v')?.previousElementSibling?.textContent||'').trim().toLowerCase();
+    fb25bJobSettings(/contact/.test(k)?'contact':/po/.test(k)?'po':undefined);
+  },true);
+
+  // ══ 4 · Job header: details click to edit; fewer avatars; one row; no clashing chips ══════
+  const HED=[['.dt-co','company','Company'],['.dt-bill','billable','Billable'],['.dt-po','po','PO number']];
+  function header(){
+    const j=job();const ml=$('d-meta-line');if(!j||!ml)return;
+    const ed=C('editJobDetails')&&j.status!=='archived';
+    HED.forEach(([sel,k,lab])=>{
+      const el=ml.querySelector(sel);if(!el)return;
+      if(!ed){el.classList.remove('fb25b-hed');el.removeAttribute('role');el.removeAttribute('tabindex');return;}
+      el.classList.add('fb25b-hed');el.dataset.fb25b=k;el.setAttribute('role','button');el.tabIndex=0;
+      el.title=`Edit ${lab.toLowerCase()} in Job settings`;
+    });
+    const po=ml.querySelector('.dt-po:not(.fb25b-po-add)');if(po&&/^PO\s+PO\b/i.test(po.textContent))po.textContent=po.textContent.replace(/^PO\s+/i,'');
+    if(ed&&!j.po&&!ml.querySelector('.dt-po')){
+      ml.insertAdjacentHTML('beforeend','<span class="dt-po fb25b-hed fb25b-po-add" data-fb25b="po" role="button" tabindex="0" title="Add a PO number">Add PO</span>');
+    }
+    // Avatars: five, then "+N" that opens the team list
+    const row=$('d-members-row');
+    if(row){
+      row.querySelector('.fb25b-more')?.remove();
+      const avs=[...row.querySelectorAll('.d-av')].filter(a=>!/openAddMemberPicker/.test(a.getAttribute('onclick')||''));
+      avs.forEach(a=>a.style.display='');
+      if(avs.length>6){
+        avs.slice(5).forEach(a=>a.style.display='none');
+        const b=document.createElement('button');b.type='button';b.className='d-av fb25b-more';b.textContent='+'+(avs.length-5);
+        b.title=`${avs.length} people on this job`;b.setAttribute('aria-label',`Show all ${avs.length} people on this job`);
+        b.onclick=e=>{e.stopPropagation();fb25bTeamList();};
+        avs[4].after(b);
+      }
+    }
+  }
+  document.addEventListener('click',e=>{const h=e.target.closest&&e.target.closest('#d-meta-line .fb25b-hed');if(h){e.stopPropagation();fb25bJobSettings(h.dataset.fb25b);}});
+  document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('#d-meta-line .fb25b-hed')){e.preventDefault();fb25bJobSettings(e.target.dataset.fb25b);}});
+  window.fb25bTeamList=function(){
+    const j=job();if(!j)return;
+    const ks=(j.members||[]).filter(k=>people[k]);
+    const canEd=C('editJobPlan')&&j.status!=='archived';
+    const d=dlg({id:'fb25b-team',title:`Team on this job · ${ks.length}`,alert:!canEd,ok:canEd?'Edit team':'Done',cls:'fb25b-sm',focus:'.fb25b-team button',
+      body:`<div class="fb25b-team" role="list">${ks.map(k=>{const p=people[k];return`<button type="button" role="listitem" data-k="${E(k)}"><span class="fb25b-av" style="background:${E(p.color)}">${E(p.initials)}</span><span>${E(p.name)}<small>${E(p.role||'')}</small></span></button>`;}).join('')}</div>`,
+      onOk:()=>{if(canEd)setTimeout(()=>openAddMemberPicker(j.id),0);}});
+    d.el.querySelector('.fb25b-team').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;d.close('pick');openPersonTodo(b.dataset.k);});
+  };
+  // "No label" only when there is no "+ Add label" beside it
+  function labelsTidy(){
+    const row=$('labels-row');if(!row)return;
+    const add=row.querySelector('.label-add-btn');
+    const addShown=add&&getComputedStyle(add).display!=='none';
+    if(addShown)row.querySelectorAll('.jb3-nolabel').forEach(x=>x.remove());
+  }
+  wrapFn('renderLabels',f=>function(){const r=f.apply(this,arguments);try{labelsTidy();}catch(e){}return r;});
+  wrapFn('openJobDetail',f=>function(){const r=f.apply(this,arguments);try{header();labelsTidy();}catch(e){console.warn('fb25b header',e);}return r;});
+  wrapFn('toggleJobMember',f=>function(){const r=f.apply(this,arguments);try{header();}catch(e){}return r;});
+  try{if(window._jpRenderJobContacts){const _rc=window._jpRenderJobContacts;window._jpRenderJobContacts=function(){const r=_rc.apply(this,arguments);try{header();}catch(e){}return r;};}}catch(e){}
+
+  // Activity: "Notes & time" repeated Notes + Time, and the heading repeated the All count
+  wrapFn('renderActivityTab',f=>function(){
+    const r=f.apply(this,arguments);
+    try{
+      const el=$('dtab-activity');if(!el)return r;
+      const fl=el.querySelector('.jp-act-filters');if(!fl)return r;
+      const head=fl.parentElement.firstElementChild;if(head&&/^Activity\s*\(\d+\)$/.test(head.textContent.trim()))head.classList.add('fb25b-actdup');
+      const nt=[...fl.querySelectorAll('button')].find(b=>/'nt'/.test(b.getAttribute('onclick')||''));
+      if(nt){nt.classList.add('fb25b-actdup');
+        const all=[...fl.querySelectorAll('button')].find(b=>/'all'/.test(b.getAttribute('onclick')||''));
+        if(all)fl.prepend(all);
+        if(nt.classList.contains('on')&&all&&!el._fb25bNt){el._fb25bNt=1;setTimeout(()=>window._jpActFilter('all'),0);}
+      }
+    }catch(e){}
+    return r;
+  });
+
+  // ══ 5 · Labels: an "Edit label…" screen ═══════════════════════════════════════════════════
+  window.fb25bEditLabel=function(name){
+    const l=(globalLabels||[]).find(x=>x.name===name);if(!l)return;
+    const ok=C('masterSettings');
+    const used=(jobs||[]).filter(j=>(j.labels||[]).includes(l.name));
+    const cols=[...new Set([...LABEL_COLORS,l.color])];
+    const list=used.slice(0,40).map(j=>`<button type="button" data-j="${E(j.id)}"><b>${E(j.id)}</b><span>${E(j.name||'')}</span></button>`).join('')+(used.length>40?`<div class="fb25b-hint">and ${nf(used.length-40)} more</div>`:'');
+    const d=dlg({id:'fb25b-label',title:ok?'Edit label':'Label',alert:!ok,ok:ok?'Save changes':'Done',
+      body:`${ok?`<textarea class="tm-title-inp" id="fb25b-ln" rows="1" maxlength="40" placeholder="Label name" aria-label="Label name">${E(l.name)}</textarea>`:`<div class="tm-title-inp" style="pointer-events:none">${E(l.name)}</div>`}
+        <div class="fb24-sum"><span><i class="ti ti-briefcase" aria-hidden="true"></i>${used.length?`${nf(used.length)} job${used.length!==1?'s':''}`:'Not on any job'}</span></div>
+        <div class="ux-props">
+          ${prop('ti-palette','Colour','fb25b-lc0',`<div class="fb25b-sw" role="radiogroup" aria-label="Colour">${cols.map((c,i)=>`<label style="background:${E(c)}" title="${E(c)}"><input type="radio" name="fb25b-lc" id="fb25b-lc${i}" value="${E(c)}"${c===l.color?' checked':''}${ok?'':' disabled'} aria-label="Colour ${i+1}"></label>`).join('')}</div>`)}
+          ${prop('ti-list','Jobs','fb25b-lj',used.length?`<div class="fb25b-jl" id="fb25b-lj">${list}</div>`:'<div class="fb25b-ro-v q" id="fb25b-lj">No jobs use this label yet.</div>')}
+        </div>`,
+      onOk:m=>{
+        if(!ok)return;
+        const nm=(m.querySelector('#fb25b-ln').value||'').replace(/\s+/g,' ').trim();
+        const col=(m.querySelector('input[name=fb25b-lc]:checked')||{}).value||l.color;
+        if(!nm)return errIn(m,'Give the label a name',m.querySelector('#fb25b-ln'));
+        if(nm.toLowerCase()!==l.name.toLowerCase()&&globalLabels.some(x=>x!==l&&x.name.toLowerCase()===nm.toLowerCase()))return errIn(m,`There’s already a label called “${nm}”`,m.querySelector('#fb25b-ln'));
+        if(nm===l.name&&col===l.color)return;
+        const old={name:l.name,color:l.color};
+        applyLabel(old.name,nm,col);
+        undo(nm!==old.name?`Label renamed to “${E(nm)}”`:'Label colour changed',()=>applyLabel(nm,old.name,old.color));
+      }});
+    d.el.querySelector('#fb25b-lj')?.addEventListener('click',e=>{const b=e.target.closest('button[data-j]');if(!b)return;d.close('pick');try{openJobDetail(b.dataset.j);}catch(err){}});
+    const ta=d.el.querySelector('#fb25b-ln');if(ta)ta.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();d.el.querySelector('[data-ok]').click();}});
+  };
+  function applyLabel(from,to,color){
+    const l=globalLabels.find(x=>x.name===from);if(!l)return;
+    l.name=to;l.color=color;saveGlobalLabels();
+    if(from!==to){
+      let n=0;
+      (jobs||[]).forEach(j=>{if((j.labels||[]).includes(from)){j.labels=j.labels.map(x=>x===from?to:x);j._native=j._native||{};j._native.labels=[...j.labels];n++;}});
+      if(typeof activeLabels!=='undefined'&&activeLabels.includes(from))activeLabels=activeLabels.map(x=>x===from?to:x);
+      if(n)try{saveData();}catch(e){}
+    }
+    try{if(!$('view-settings')?.classList.contains('hidden'))renderSettings();}catch(e){}
+    try{if(activeJobId&&!$('view-detail')?.classList.contains('hidden'))renderLabels();}catch(e){}
+  }
+  function settingsLabels(){
+    if((typeof _settActiveTab!=='undefined'?_settActiveTab:'')!=='labels')return;
+    document.querySelectorAll('#settings-scroll .sett-chip').forEach(ch=>{
+      if(ch.querySelector('.fb25b-lbl-ed'))return;
+      const tn=[...ch.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(!tn)return;
+      const nm=tn.textContent.trim();if(!globalLabels.some(l=>l.name===nm))return;
+      const b=document.createElement('button');b.type='button';b.className='fb25b-lbl-ed';b.textContent=nm;b.title='Edit label';b.setAttribute('aria-label',`Edit label ${nm}`);
+      b.onclick=e=>{e.stopPropagation();fb25bEditLabel(nm);};
+      tn.replaceWith(b);
+    });
+    const sub=document.querySelector('#settings-scroll .sett-tab-sub');
+    if(sub&&/cycle colours/.test(sub.textContent))sub.textContent='Labels are used across all jobs. Click a label to rename it or change its colour.';
+  }
+  wrapFn('renderSettings',f=>function(){const r=f.apply(this,arguments);try{settingsLabels();}catch(e){console.warn('fb25b labels',e);}return r;});
+  // A label chip on a job: right-click for "Edit label…"
+  document.addEventListener('contextmenu',e=>{
+    const ch=e.target.closest&&e.target.closest('#labels-row .label-chip,.job-label-pip');if(!ch)return;
+    const nm=(ch.querySelector('button[data-l]')?.dataset.l)||[...ch.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+    if(!globalLabels.some(l=>l.name===nm))return;
+    e.preventDefault();
+    document.getElementById('fb25b-lctx')?.remove();
+    const m=document.createElement('div');m.id='fb25b-lctx';m.className='task-ctx-menu';m.setAttribute('role','menu');
+    m.style.cssText=`top:${e.clientY+4}px;left:${Math.min(e.clientX,innerWidth-200)}px;`;
+    m.innerHTML=`<div class="tcm-item" role="menuitem" tabindex="0"><i class="ti ti-pencil tcm-icon"></i> Edit label…</div>`;
+    m.firstElementChild.onclick=()=>{m.remove();fb25bEditLabel(nm);};
+    m.firstElementChild.onkeydown=ev=>{if(ev.key==='Enter'){m.remove();fb25bEditLabel(nm);}else if(ev.key==='Escape')m.remove();};
+    document.body.appendChild(m);m.firstElementChild.focus();
+    setTimeout(()=>document.addEventListener('click',()=>m.remove(),{once:true}),0);
+  });
+
+  // ══ 6 · Clients: text first, click to edit, save once on blur / Enter; "Edit contact…" ════════
+  function savedChip(host){
+    let s=host.querySelector('.fb25b-saved');
+    if(!s){s=document.createElement('span');s.className='fb25b-saved';s.setAttribute('role','status');s.innerHTML='<i class="ti ti-check" aria-hidden="true"></i>Saved';host.appendChild(s);}
+    s.classList.add('on');clearTimeout(s._t);s._t=setTimeout(()=>s.classList.remove('on'),1600);
+  }
+  function infoStrip(cid){
+    const strip=$('cd-info-strip');if(!strip)return;
+    const ed=C('contacts');
+    strip.querySelectorAll('input[oninput*="updateClientField"],textarea[oninput*="updateClientField"]').forEach(inp=>{
+      const m=(inp.getAttribute('oninput')||'').match(/updateClientField\('([^']*)','([^']+)'/);if(!m)return;
+      const [,id,field]=m;inp.removeAttribute('oninput');
+      const multi=inp.tagName==='TEXTAREA';
+      const host=inp.closest('.fb2-in-wrap')||inp;
+      const lab=(host.parentElement?.querySelector('label,.micro-lbl,.cd-lbl,div')?.textContent||field).trim();
+      const view=document.createElement('button');view.type='button';view.className='fb25b-cv';view.dataset.f=field;
+      const paint=()=>{const v=inp.value.trim();view.classList.toggle('q',!v);view.innerHTML=`<span>${v?E(v):E(inp.placeholder?(ed?'Add '+field.replace(/^./,c=>c.toLowerCase()):'—'):'—')}</span>${ed?'<i class="ti ti-pencil" aria-hidden="true"></i>':''}`;view.setAttribute('aria-label',`${field}: ${v||'empty'}${ed?'. Edit':''}`);};
+      paint();
+      if(!ed){view.disabled=true;view.style.cursor='default';}
+      host.style.display='none';host.after(view);
+      let orig=inp.value;
+      const open=()=>{if(!ed)return;orig=inp.value;view.style.display='none';host.style.display='';inp.focus();try{inp.select();}catch(e){}if(window.fb24Hint&&!multi)window.fb24Hint(inp);};
+      const done=save=>{
+        if(host.style.display==='none')return;
+        const v=multi?inp.value.replace(/[ \t]+$/gm,'').trim():inp.value.trim();
+        if(save&&v!==orig.trim()){updateClientField(id,field,v);inp.value=v;paint();savedChip(view.parentElement);}
+        else{inp.value=orig;}
+        host.style.display='none';view.style.display='';paint();
+      };
+      view.addEventListener('click',open);
+      inp.addEventListener('keydown',e=>{
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(false);view.focus();}
+        else if(e.key==='Enter'&&(!multi||e.metaKey||e.ctrlKey)){e.preventDefault();done(true);view.focus();}
+      });
+      inp.addEventListener('blur',()=>setTimeout(()=>{if(!host.contains(document.activeElement))done(true);},0));
+    });
+  }
+  // Contacts table: rows read as text; a row opens "Edit contact…"
+  function contactsList(cid){
+    const sec=$('cd-contacts-sec');if(!sec)return;
+    const c=(clientsData||[]).find(x=>x.id===cid);if(!c)return;
+    const ed=C('contacts');
+    sec.querySelectorAll('tbody tr').forEach(tr=>{
+      if(tr.dataset.fb25b)return;
+      const ins=[...tr.querySelectorAll('input.fb2-ct-in')];if(!ins.length)return;
+      const on=ins[0].getAttribute('oninput')||'';
+      let ref=null;
+      let mm=on.match(/_fb2SetStContact\('([^']*)','([^']*)'/);if(mm)ref={kind:'st',cid:mm[1],ct:mm[2]};
+      mm=on.match(/updateLocalContact\('([^']*)',(\d+)/);if(mm)ref={kind:'loc',cid:mm[1],i:+mm[2]};
+      const val=k=>(ins.find(x=>x.getAttribute('aria-label')===k)||{}).value||'';
+      const cur={name:val('Name'),email:val('Email'),phone:val('Phone'),role:''};
+      if(ref&&ref.kind==='loc')cur.role=(c.localContacts[ref.i]||{}).role||'';
+      if(ref&&ref.kind==='st'){const ct=(typeof stContacts!=='undefined'?stContacts:[]).find(x=>String(x.id)===ref.ct);const e=(c.contactEdits||{})[ref.ct]||{};cur.role='role' in e?e.role:(ct&&(ct.jobTitle||ct.position))||'';}
+      tr.dataset.fb25b='1';
+      const tds=tr.children;
+      tds[0].innerHTML=`<div class="fb25b-ct-t">${cur.name?E(cur.name):'<span class="fb25b-ct-q">No name</span>'}${cur.role?`<small>${E(cur.role)}</small>`:''}</div>`;
+      const mail=tds[1].querySelector('.fb2-ct-mail');if(mail){const i=mail.querySelector('input');if(i){i.removeAttribute('oninput');i.readOnly=true;i.hidden=true;const s=document.createElement('span');s.className=cur.email?'':'fb25b-ct-q';s.textContent=cur.email||'No email';i.after(s);}}
+      tds[2].innerHTML=cur.phone?E(cur.phone):'<span class="fb25b-ct-q">—</span>';
+      if(ed&&ref){
+        tr.classList.add('fb25b-ct-row');tr.tabIndex=0;tr.setAttribute('aria-label',`Edit contact ${cur.name||cur.email||''}`);
+        const pen=document.createElement('button');pen.type='button';pen.className='fb2-ibtn';pen.title='Edit contact';pen.setAttribute('aria-label','Edit contact');pen.innerHTML='<i class="ti ti-pencil" aria-hidden="true"></i>';
+        tds[tds.length-1].prepend(pen);
+        const go=e=>{if(e.target.closest('[data-fb2-copy],button:not(.fb2-ibtn[title="Edit contact"])'))return;editContact(ref,cur);};
+        tr.addEventListener('click',go);
+        tr.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target===tr)editContact(ref,cur);});
+      }
+    });
+  }
+  function editContact(ref,cur,isNew){
+    const c=(clientsData||[]).find(x=>x.id===ref.cid);if(!c)return;
+    if(!C('contacts')){toast('Editing contacts needs the Contacts permission','info');return;}
+    const f=(id,label,icon,val,type,ph)=>prop(icon,label,id,`<input class="tm-field-sel" id="${id}" type="${type||'text'}" value="${E(val||'')}" placeholder="${E(ph||'')}" autocomplete="off">`);
+    dlg({id:'fb25b-contact',title:isNew?'Add contact':'Edit contact',ok:isNew?'Add contact':'Save changes',
+      body:`<textarea class="tm-title-inp" id="fb25b-cn" rows="1" maxlength="120" placeholder="Full name" aria-label="Name">${E(cur.name||'')}</textarea>
+        <div class="fb24-sum"><span><i class="ti ti-building" aria-hidden="true"></i>${E(c.name)}</span>${ref.kind==='st'?'<span title="Your edits are kept in Rosella and shown over the Streamtime details"><i class="ti ti-refresh" aria-hidden="true"></i>From Streamtime</span>':''}</div>
+        <div class="ux-props">${f('fb25b-cr','Role','ti-id-badge',cur.role,'text','e.g. Marketing manager')}${f('fb25b-ce','Email','ti-mail',cur.email,'email','name@company.com')}${f('fb25b-cp','Phone','ti-phone',cur.phone,'tel','+64 …')}</div>`,
+      onOk:m=>{
+        const g=id=>(m.querySelector('#'+id).value||'').replace(/\s+/g,' ').trim();
+        const next={name:g('fb25b-cn'),role:g('fb25b-cr'),email:g('fb25b-ce'),phone:g('fb25b-cp')};
+        if(!next.name&&!next.email)return errIn(m,'Add a name or an email',m.querySelector('#fb25b-cn'));
+        if(next.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email))return errIn(m,'That email doesn’t look right',m.querySelector('#fb25b-ce'));
+        const before=JSON.stringify({l:c.localContacts||null,e:c.contactEdits||null});
+        if(isNew){c.localContacts=c.localContacts||[];c.localContacts.push(next);}
+        else if(ref.kind==='loc'){if(!c.localContacts||!c.localContacts[ref.i])return;Object.assign(c.localContacts[ref.i],next);}
+        else{c.contactEdits=c.contactEdits||{};const e=c.contactEdits[ref.ct]=c.contactEdits[ref.ct]||{};Object.keys(next).forEach(k=>{if(next[k]!==(cur[k]||''))e[k]=next[k];});}
+        if(JSON.stringify({l:c.localContacts||null,e:c.contactEdits||null})===before)return;
+        saveClientsData();openClientDetail(c.id);
+        const b=JSON.parse(before);
+        undo(isNew?'Contact added':'Contact updated',()=>{const cc=clientsData.find(x=>x.id===ref.cid);if(!cc)return;if(b.l)cc.localContacts=b.l;else delete cc.localContacts;if(b.e)cc.contactEdits=b.e;else delete cc.contactEdits;saveClientsData();openClientDetail(cc.id);});
+      }});
+  }
+  window.fb25bEditContact=editContact;
+  wrapFn('openClientDetail',f=>function(id){const r=f.apply(this,arguments);try{infoStrip(id);contactsList(id);}catch(e){console.warn('fb25b client',e);}return r;});
+  // "Add contact" opens the screen instead of adding a blank row that saves every keystroke
+  window.addClientContact=addClientContact=function(id){
+    if(!C('contacts')){toast('Adding contacts needs the Contacts permission','info');return;}
+    editContact({kind:'loc',cid:id,i:-1},{name:'',role:'',email:'',phone:''},true);
+  };
+
+  // ══ 7 · Errors become designed empty states with a way forward ══════════════════════════════
+  const emptyHTML=(icon,title,text,acts,detail)=>`<div class="fb25b-empty" role="status"><span class="ic"><i class="ti ${icon}" aria-hidden="true"></i></span><b>${title}</b><p>${text}</p>${acts?`<div class="acts">${acts}</div>`:''}${detail?`<details><summary>Details</summary>${E(detail)}</details>`:''}</div>`;
+  wrapFn('_accRender',f=>function(){
+    const r=f.apply(this,arguments);
+    try{
+      if(typeof _accErr!=='undefined'&&_accErr){
+        const body=$('au-access-body');
+        if(body){body.innerHTML=emptyHTML('ti-cloud-off','Couldn’t load who has access','The access list didn’t come through. Nothing has changed: try again in a moment.',`<button type="button" class="d-action" id="fb25b-acc-retry"><i class="ti ti-refresh" aria-hidden="true"></i> Retry</button>`,_accErr);
+          $('fb25b-acc-retry').onclick=()=>{_accErr='';_acc=null;_accRender();_accLoad();};}
+      }
+    }catch(e){}
+    return r;
+  });
+  // Check-ins report: its error text is written straight into #rp-happy
+  new MutationObserver(()=>{
+    const el=$('rp-happy');if(!el)return;
+    const em=el.querySelector(':scope > .hp-empty');if(!em||el.children.length!==1)return;
+    const t=em.textContent.trim();
+    if(/^Loading|permission/i.test(t))return;
+    el.innerHTML=emptyHTML('ti-mood-empty','Couldn’t load check-ins','The team’s check-ins didn’t come through. Try again, or come back in a minute.',`<button type="button" class="d-action" id="fb25b-hp-retry"><i class="ti ti-refresh" aria-hidden="true"></i> Retry</button>`,t);
+    $('fb25b-hp-retry').onclick=()=>{try{renderReporting();}catch(e){}};
+  }).observe(document.body,{childList:true,subtree:true});
+  // Board cards whose job is gone
+  wrapFn('_r5JobHTML',f=>function(b,col,c){
+    try{
+      if(!_bvJob(c.jobRef)){
+        const A=_r5A(c.id),t=String(c.title||'').trim();
+        return _r5CardShell(b,col,c,'fb25b-miss',`<div class="fb25b-mt"><i class="ti ti-link-off" aria-hidden="true"></i><span>Job ${E(c.jobRef)} isn’t here</span><span class="bv-sp"></span>${_r5MenuBtn(c.id)}</div>
+          <p>${t?`“${E(t)}”. `:''}It may be archived, renumbered or still syncing.</p>
+          <div class="acts"><button type="button" class="d-action" onclick="event.stopPropagation();fb25bRetryBoard()"><i class="ti ti-refresh" aria-hidden="true"></i> Retry</button><button type="button" class="d-action" onclick="event.stopPropagation();bvDeleteCard(${A})"><i class="ti ti-trash" aria-hidden="true"></i> Remove card</button></div>`);
+      }
+    }catch(e){}
+    return f.apply(this,arguments);
+  });
+  // Other boards draw the job line inside the card: same message and actions there
+  wrapFn('_bvCardHTML',f=>function(b,col,c){
+    const h=f.apply(this,arguments);
+    try{
+      if(c&&c.jobRef&&!_bvJob(c.jobRef)&&h.includes('bv-card-job missing')){
+        const A=_bvA(c.id);
+        return h.replace(/<div class="bv-card-job missing">[\s\S]*?<\/div>/,`<div class="bv-card-job missing fb25b-miss"><div class="fb25b-mt"><i class="ti ti-link-off" aria-hidden="true"></i><span>Job ${E(c.jobRef)} isn’t here</span></div><p>It may be archived, renumbered or still syncing.</p><div class="acts"><button type="button" class="d-action" draggable="false" onclick="event.stopPropagation();fb25bRetryBoard()"><i class="ti ti-refresh" aria-hidden="true"></i> Retry</button><button type="button" class="d-action" draggable="false" onclick="event.stopPropagation();bvDeleteCard(${A})"><i class="ti ti-trash" aria-hidden="true"></i> Remove card</button></div></div>`);
+      }
+    }catch(e){}
+    return h;
+  });
+  window.fb25bRetryBoard=async function(){
+    toast('Checking for the job…','info',1600);
+    try{if(typeof window._stRefreshNow==='function')await window._stRefreshNow();}catch(e){}
+    try{_bvRenderBody();}catch(e){}
+  };
+
+  // ══ 8 · Windows put the cursor in their first field ═════════════════════════════════════════
+  const FIRST='input:not([type=hidden]):not([type=checkbox]):not([disabled]):not([readonly]),textarea:not([disabled]):not([readonly]),select:not([disabled])';
+  // First empty text field (a pre-filled job or person is already answered), else the first field
+  const focusFirst=(root)=>{if(!root||root.contains(document.activeElement))return;const all=[...root.querySelectorAll(FIRST)].filter(visible);
+    const f=all.find(x=>(x.tagName==='TEXTAREA'||(x.tagName==='INPUT'&&!/^(date|range|color|file)$/.test(x.type)))&&!x.value)||all[0];if(f)f.focus();};
+  const AUTO=['log-exp-modal','exp-modal','add-member-modal','new-client-modal'];
+  new MutationObserver(ms=>{ms.forEach(x=>x.addedNodes.forEach(n=>{if(n.nodeType===1&&AUTO.includes(n.id))setTimeout(()=>focusFirst(n),70);}));}).observe(document.body,{childList:true});
+  wrapFn('showAddExpenseInline',f=>function(){const r=f.apply(this,arguments);setTimeout(()=>{const w=$('exp-wrap')||document;const add=w.querySelector('#exp-desc,#exp-inline-desc,.exp-add-row input');if(add&&visible(add)&&!add.contains(document.activeElement))add.focus();},80);return r;});
+  wrapFn('openTeamMember',f=>function(){const r=f.apply(this,arguments);setTimeout(()=>{const p=$('tm-panel');if(p&&visible(p))focusFirst(p);},120);return r;});
+
+  // ══ 9 · Time page: the Filters chip pattern, numbers with separators ═══════════════════════
+  const TF=[['tf-person','Person','ti-user'],['tf-client','Client','ti-building'],['tf-job','Job','ti-briefcase'],['tf-range','Date','ti-calendar'],['tf-bill','Type','ti-coin']];
+  let tpop=null;
+  const tclose=()=>{if(tpop){tpop.remove();tpop=null;document.removeEventListener('mousedown',tout,true);}};
+  function tout(e){if(tpop&&!tpop.contains(e.target)&&!e.target.closest('.fb25b-tf'))tclose();}
+  function tmenu(anchor,title,items,cur,onPick){
+    tclose();
+    const p=document.createElement('div');p.className='fb4-pop fb25b-pop';p.setAttribute('role','dialog');p.setAttribute('aria-label',title);
+    const many=items.length>8;
+    p.innerHTML=`<div class="fb4-pop-hd">${E(title)}</div>${many?`<div class="fb4-pop-qw"><i class="ti ti-search" aria-hidden="true"></i><input class="fb4-pop-q" type="text" role="searchbox" placeholder="Search" aria-label="Search ${E(title.toLowerCase())}" autocomplete="off"></div>`:''}<div class="fb4-pop-list" role="listbox"></div>`;
+    document.body.appendChild(p);tpop=p;
+    const r=anchor.getBoundingClientRect(),w=260;p.style.width=w+'px';p.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';p.style.top=(r.bottom+6)+'px';p.style.maxHeight=Math.max(200,innerHeight-r.bottom-24)+'px';
+    const list=p.querySelector('.fb4-pop-list'),q=p.querySelector('.fb4-pop-q');
+    const draw=()=>{const qq=(q?q.value:'').trim().toLowerCase();const sh=items.filter(([v,l])=>!qq||l.toLowerCase().includes(qq));const cap=sh.slice(0,150);
+      list.innerHTML=cap.map(([v,l,ic])=>`<button type="button" role="option" class="fb25b-opt${v===cur?' on':''}" aria-selected="${v===cur}" data-v="${E(v)}">${ic?`<i class="ti ${ic}" aria-hidden="true"></i>`:''}<span>${E(l)}</span><i class="ti ti-check" aria-hidden="true"></i></button>`).join('')+(sh.length>cap.length?`<div class="fb25b-more-n">${nf(sh.length-cap.length)} more. Type to narrow the list.</div>`:'')+(sh.length?'':'<div class="fb25b-more-n">No matches</div>');};
+    draw();if(q)q.addEventListener('input',draw);
+    list.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;tclose();onPick(b.dataset.v);});
+    p.addEventListener('keydown',e=>{
+      const bs=[...list.querySelectorAll('button')];const i=bs.indexOf(document.activeElement);
+      if(e.key==='Escape'){e.stopPropagation();tclose();anchor.focus();}
+      else if(e.key==='ArrowDown'){e.preventDefault();(bs[i+1]||bs[0])?.focus();}
+      else if(e.key==='ArrowUp'){e.preventDefault();if(i<=0)(q||bs[bs.length-1])?.focus();else bs[i-1].focus();}
+      else if(e.key==='Enter'&&e.target===q){e.preventDefault();bs[0]?.click();}
+    });
+    setTimeout(()=>{document.addEventListener('mousedown',tout,true);(q||list.querySelector('.on')||list.querySelector('button'))?.focus();},0);
+  }
+  const opts=sel=>[...sel.options].map(o=>[o.value,o.textContent.trim()]);
+  const setSel=(sel,v)=>{sel.value=v;sel.dispatchEvent(new Event('change',{bubbles:true}));};
+  function timeBar(){
+    const s0=$('tf-person');if(!s0)return;
+    const bar=s0.parentElement;
+    let host=bar.querySelector('#fb25b-tf');
+    if(!host){host=document.createElement('span');host.id='fb25b-tf';host.className='fb25b-tf';host.setAttribute('role','group');host.setAttribute('aria-label','Time filters');
+      const anchor=bar.querySelector('.sf-qf-wrap');if(anchor)anchor.after(host);else bar.prepend(host);}
+    [...TF.map(x=>x[0]),'tf-group'].forEach(id=>$(id)?.classList.add('fb25b-hid'));
+    const act=TF.filter(([id])=>{const s=$(id);return s&&s.options.length&&s.value!==s.options[0].value;});
+    const chip=([id,label])=>{const s=$(id);const txt=s.options[s.selectedIndex]?.textContent.trim()||'';
+      return`<span class="fchip"><span class="fb25b-ck">${E(label)}</span><button type="button" class="fb4-mv" data-tf="${id}" aria-haspopup="dialog" title="${E(txt)}"><span>${E(txt)}</span><i class="ti ti-chevron-down" aria-hidden="true"></i></button><button type="button" class="fchip-x" data-tfx="${id}" aria-label="Remove ${E(label)} filter" title="Remove filter">×</button></span>`;};
+    const g=$('tf-group');const gtxt=g?(g.options[g.selectedIndex]?.textContent.trim()||''):'';
+    host.innerHTML=act.map(chip).join('')+(act.length<TF.length?(act.length?`<button type="button" class="us-fadd" data-tfadd title="Add a filter" aria-label="Add a filter"><i class="ti ti-plus" aria-hidden="true"></i></button>`:`<button type="button" class="d-action" data-tfadd aria-haspopup="dialog"><i class="ti ti-plus" style="font-size:11px;" aria-hidden="true"></i> Add filter</button>`):'')
+      +(g?`<button type="button" class="d-action" data-tfg aria-haspopup="dialog" title="Group the list"><i class="ti ti-layout-list" style="font-size:11px;" aria-hidden="true"></i> ${E(gtxt)}</button>`:'');
+  }
+  document.addEventListener('click',e=>{
+    const h=e.target.closest&&e.target.closest('#fb25b-tf');if(!h)return;
+    const v=e.target.closest('[data-tf]'),x=e.target.closest('[data-tfx]'),a=e.target.closest('[data-tfadd]'),g=e.target.closest('[data-tfg]');
+    if(x){const s=$(x.dataset.tfx);if(s)setSel(s,s.options[0].value);requestAnimationFrame(()=>$('fb25b-tf')?.querySelector('[data-tfadd]')?.focus());return;}
+    if(v){const s=$(v.dataset.tf);const d=TF.find(t=>t[0]===v.dataset.tf);if(s)tmenu(v,d[1],opts(s),s.value,val=>setSel(s,val));return;}
+    if(g){const s=$('tf-group');if(s)tmenu(g,'Group by',opts(s),s.value,val=>setSel(s,val));return;}
+    if(a){
+      const free=TF.filter(([id])=>{const s=$(id);return s&&s.value===s.options[0].value;});
+      tmenu(a,'Filter by',free.map(([id,l,ic])=>[id,l,ic]),null,id=>{const s=$(id);const d=TF.find(t=>t[0]===id);
+        tmenu(a,d[1],opts(s).slice(1),s.value,val=>setSel(s,val));});
+    }
+  });
+  function timeNumbers(){
+    const root=$('jt-time');if(!root)return;
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+    const re=/\b(\d{4,})(?=\s+(?:tasks?|jobs?|entries|entry|people|items?|hours?)\b)/g;
+    while((n=w.nextNode())){if(re.test(n.nodeValue)){re.lastIndex=0;n.nodeValue=n.nodeValue.replace(re,(m0,d)=>nf(+d));}re.lastIndex=0;}
+  }
+  wrapFn('renderTime',f=>function(){const r=f.apply(this,arguments);try{timeBar();timeNumbers();}catch(e){console.warn('fb25b time',e);}return r;});
 })();
 </script>
 </body>
