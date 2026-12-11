@@ -421,7 +421,8 @@ try:
     _links_age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(_links_prev["built_at"])).total_seconds() / 3600
 except Exception:
     pass
-if _links_age_h >= 20:
+# Also rebuild straight away once if the file predates the account codes below.
+if _links_age_h >= 20 or "accounts" not in _links_prev:
     _lines = search(14)
     _line_inv = {l.get("id"): l.get("invoiceId") for l in _lines if isinstance(l, dict)}
     _il, _el = (search(28), search(29)) if _line_inv else ([], [])
@@ -440,10 +441,55 @@ if _links_age_h >= 20:
                 else:
                     pairs.append([inv, round(amt, 2)])
             return out
+        # The Xero account each invoice line went to, counted per job item name, expense name and
+        # line name, so Settings can suggest an account for each item type and expense. Counts only,
+        # no amounts. Read from the same three views: no extra Streamtime requests.
+        _line_acc = {l.get("id"): (str(l.get("accountCode") or "").strip(), l.get("taxName") or "", l.get("name") or "")
+                     for l in _lines if isinstance(l, dict)}
+        _item_name = {}
+        for _j in job_map.values():
+            for _ph in (_j.get("phases") or []):
+                for _it in (_ph.get("items") or []):
+                    if isinstance(_it, dict) and _it.get("id") is not None:
+                        _item_name[_it["id"]] = _it.get("name") or ""
+            for _it in (_j.get("looseItems") or []):
+                if isinstance(_it, dict) and _it.get("id") is not None:
+                    _item_name[_it["id"]] = _it.get("name") or ""
+        _exp_name = {e.get("id"): e.get("itemName") or e.get("name") or "" for e in (expenses or []) if isinstance(e, dict)}
+        def _count(rows, key, names):
+            out = {}
+            for r in rows:
+                acc = _line_acc.get(r.get("invoiceLineItemId"))
+                nm = (names.get(r.get(key)) or "").strip()
+                if not acc or not acc[0] or not nm:
+                    continue
+                c = out.setdefault(nm, {})
+                c[acc[0]] = c.get(acc[0], 0) + 1
+            return out
+        _codes, _by_line = {}, {}
+        for code, tax, nm in _line_acc.values():
+            if not code:
+                continue
+            k = _codes.setdefault(code, {"n": 0, "tax": {}})
+            k["n"] += 1
+            if tax:
+                k["tax"][tax] = k["tax"].get(tax, 0) + 1
+            nm = nm.strip()
+            if nm:
+                c = _by_line.setdefault(nm, {})
+                c[code] = c.get(code, 0) + 1
+        _accounts = {
+            "codes": {c: {"n": v["n"], "tax": max(v["tax"], key=v["tax"].get) if v["tax"] else ""} for c, v in _codes.items()},
+            "items": _count(_il, "jobItemId", _item_name),
+            "expenses": _count(_el, "loggedExpenseId", _exp_name),
+            "lines": {n: c for n, c in _by_line.items() if sum(c.values()) >= 2},
+        }
         _links_path.write_text(json.dumps({
             "built_at": datetime.now(timezone.utc).isoformat(),
             "items": _join(_il, "jobItemId"), "expenses": _join(_el, "loggedExpenseId"),
+            "accounts": _accounts,
         }, separators=(",", ":")))
+        print(f"  invoice_links: accounts {len(_accounts['codes'])} codes, {len(_accounts['items'])} item names, {len(_accounts['expenses'])} expense names")
         print(f"  invoice_links: {len(_il)} item links, {len(_el)} expense links")
     else:
         print("  invoice_links: fetch incomplete, keeping the previous file")

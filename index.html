@@ -40271,8 +40271,56 @@ window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,l
     const b=card.querySelector('.sett-card-body');if(b)b.innerHTML=body();
   }
   window.fb26Paint=paint;
+  // ── Xero codes from Streamtime: the sync counts which account each invoice line went to, per job
+  // item name, expense name and line name (invoice_links.json → accounts; money permission only).
+  // An item type or expense with no account yet gets the one its invoice lines used most, once.
+  let ACC=null,accP=null,filledOnce=false;
+  function loadAcc(){
+    if(!fin())return Promise.resolve(null);
+    if(!accP)accP=fetch(`${ST_BASE}/invoice_links.json?v=${Date.now()}`).then(r=>r.ok?r.json():null).then(d=>ACC=(d&&d.accounts)||null).catch(()=>null);
+    return accP;
+  }
+  function bestOf(map,name){
+    if(!map)return null;const k=Object.keys(map).find(x=>norm(x)===norm(name));if(!k)return null;
+    const c=map[k];let code='',n=0,tot=0;Object.keys(c).forEach(x=>{tot+=c[x];if(c[x]>n){n=c[x];code=x;}});
+    return code?{code,n,tot}:null;
+  }
+  const suggest=(name,kind)=>ACC?(bestOf(ACC[kind],name)||bestOf(ACC.lines,name)):null;
+  window.fb26Suggest=suggest;
+  function addCodes(codes){
+    const l=accts().map(x=>({...x}));let ch=false;
+    codes.forEach(c=>{if(l.some(a=>String(a.code)===String(c)))return;const t=((ACC.codes||{})[c]||{}).tax;
+      l.push({code:c,name:'',kind:'rev',tax:TAXES.includes(t)?t:TAXES[0],st:true});ch=true;});
+    if(ch)put('cc_xero_accounts',l);
+  }
+  function fillFromSt(){
+    if(!ACC||!ed()||!fin())return 0;
+    const done=ls('cc_xero_st_filled',{items:[],exp:[]}),co0=cos()[0],used=new Set();let n=0;
+    const before={x:JSON.stringify(xmap()),e:JSON.stringify(ls('cc_exp_xero',{})),acc:JSON.stringify(ls('cc_xero_accounts',null)),ea:JSON.stringify(typeof EXPENSE_ACCOUNTS!=='undefined'?EXPENSE_ACCOUNTS:{}),done:JSON.stringify(done)};
+    const xm=xmap();
+    LINE_ITEMS.forEach(t=>{if(done.items.includes(norm(t)))return;const cur=((xOf(t).co||{})[co0]||{}).rev;done.items.push(norm(t));if(cur)return;
+      const sg=suggest(t,'items');if(!sg)return;const k=Object.keys(xm).find(x=>norm(x)===norm(t))||t;
+      xm[k]={...(xm[k]||{}),co:{...((xm[k]||{}).co||{}),[co0]:{rev:sg.code,st:sg.n}}};used.add(sg.code);n++;});
+    put(XK,xm);
+    const em=ls('cc_exp_xero',{})||{};
+    (typeof EXPENSE_ITEMS!=='undefined'?EXPENSE_ITEMS:[]).forEach(t=>{if(done.exp.includes(norm(t)))return;done.exp.push(norm(t));
+      const k=Object.keys(em).find(x=>norm(x)===norm(t))||t,cur=((em[k]||{}).co||{})[co0]?.rev||_expAccount(t);if(cur)return;
+      const sg=suggest(t,'expenses');if(!sg)return;
+      em[k]={...(em[k]||{}),co:{...((em[k]||{}).co||{}),[co0]:{...(((em[k]||{}).co||{})[co0]||{}),rev:sg.code,st:sg.n}}};try{setExpenseAccount(t,sg.code);}catch(e){}used.add(sg.code);n++;});
+    put('cc_exp_xero',em);
+    if(used.size)addCodes([...used]);
+    put('cc_xero_st_filled',done);
+    if(n)undo(`Filled ${n} Xero account${n===1?'':'s'} from Streamtime invoices`,()=>{
+      put(XK,JSON.parse(before.x));put('cc_exp_xero',JSON.parse(before.e));
+      const a=JSON.parse(before.acc);if(a==null)localStorage.removeItem('cc_xero_accounts');else put('cc_xero_accounts',a);
+      try{const ea=JSON.parse(before.ea);Object.keys(EXPENSE_ACCOUNTS).forEach(k=>delete EXPENSE_ACCOUNTS[k]);Object.assign(EXPENSE_ACCOUNTS,ea);localStorage.setItem('cc_expense_accounts',JSON.stringify(EXPENSE_ACCOUNTS));}catch(e){}
+      put('cc_xero_st_filled',JSON.parse(before.done));rerender();});
+    return n;
+  }
+  window.fb26FillFromSt=()=>{filledOnce=false;return loadAcc().then(()=>{const n=fillFromSt();if(n)rerender();return n;});};
   const _rs=window.renderSettings;
-  window.renderSettings=renderSettings=function(){const r=_rs.apply(this,arguments);try{if(((typeof _settActiveTab!=='undefined'&&_settActiveTab)||'')==='items')paint();}catch(e){console.warn('fb26',e);}return r;};
+  window.renderSettings=renderSettings=function(){const r=_rs.apply(this,arguments);try{if(((typeof _settActiveTab!=='undefined'&&_settActiveTab)||'')==='items'){paint();
+    if(!filledOnce&&fin()&&ed())loadAcc().then(()=>{if(filledOnce)return;filledOnce=true;if(fillFromSt())rerender();});}}catch(e){console.warn('fb26',e);}return r;};
 
   let XI=-1;
   window.fb26Tax=function(sel){const t=sel.parentElement.querySelector('.fb21-tax');if(t)t.textContent=sel.value?accTax(sel.value):'Uses the default sales account';};
@@ -40290,7 +40338,7 @@ window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,l
         ${cs.length?`<div class="fb20-g b">${cs.map(c=>`<div class="fb20-f"><label for="f26-rc-${E(c.id)}">${E(c.name||'Rate card')} <span>(${E(c.currency||'NZD')} per hour)</span></label><input id="f26-rc-${E(c.id)}" data-rc="${E(c.id)}" inputmode="decimal" value="${cardRate(c,t)||''}" placeholder="Standard"${dis}></div>`).join('')}</div>`:''}
         ${f?cos().map((c,ci)=>{const rev=((x.co||{})[c]||{}).rev||'';
           return`<div class="fb21-co"><h4>${E(c)}</h4><div class="fb20-g" style="grid-template-columns:1fr 1fr;margin-bottom:0;">
-            <div class="fb20-f"><label for="f26-rev-${ci}">Revenue account</label><select id="f26-rev-${ci}" onchange="fb26Tax(this)"${dis}>${accOpts(rev)}</select><div class="fb21-tax">${rev?E(accTax(rev)):'Uses the default sales account'}</div></div></div></div>`;}).join(''):''}
+            <div class="fb20-f"><label for="f26-rev-${ci}">Revenue account</label><select id="f26-rev-${ci}" onchange="fb26Tax(this)"${dis}>${accOpts(rev)}</select><div class="fb21-tax">${rev?E(accTax(rev)):'Uses the default sales account'}</div>${(()=>{const v=(x.co||{})[c]||{};if(v.st&&v.rev)return`<div class="fb21-tax">From ${v.st} Streamtime invoice line${v.st===1?'':'s'}</div>`;const sg=ci===0&&!rev&&suggest(t,'items');return sg?`<div class="fb21-tax">Streamtime invoices used ${E(sg.code)} (${sg.n} of ${sg.tot} lines)</div>`:'';})()}</div></div></div>`;}).join(''):''}
         ${f?`<p class="fb20-note"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Account choices are saved in this browser, ready for when Rosella connects to Xero. Nothing is sent to Xero. Add or change accounts under Expenses → Xero accounts.</span></p>`:''}
       </div>
       <div class="modal-ft">${e_?`<button type="button" class="fb20-del fb26-arch" onclick="fb26Archive()" title="Hide from job plan pickers. Items already on jobs keep it."><i class="ti ti-archive" aria-hidden="true"></i> Archive</button>`:'<span style="margin-right:auto"></span>'}
