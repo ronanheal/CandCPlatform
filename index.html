@@ -40204,5 +40204,136 @@ later();
 window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,learnItem,usualHours,fcOf,estimate,teamSuggest,missing,staleInfo,burnRows,phaseRows,quoteRows,staleRows,decorateDash};
 })();
 </script>
+<style id="fb26-style">
+/* fb26 (Dec 2026): Settings → Item types as the same table and Edit window as Expenses, with Xero accounts */
+#jp-lib-card .fb26-ord{display:inline-flex;gap:2px;margin-right:8px;vertical-align:middle;}
+#jp-lib-card .fb26-ord .fb2-ibtn{width:24px;height:24px;}
+#jp-lib-card .fb21-xt td:first-child{white-space:normal;}
+#jp-lib-card .fb21-xt td small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:2px;}
+#jp-lib-card .fb21-xt tbody tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;}
+#jp-lib-card .jp-lib-add{display:flex;gap:8px;margin-top:12px;}
+#jp-lib-card .jp-lib-add .form-inp:first-child{flex:1;}
+#jp-lib-card .jp-lib-add #jp-lib-new-rate{width:110px;}
+#fb26-xm .fb26-arch{margin-right:auto;}
+</style>
+<script id="fb26-script">
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const ls=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(e){return d;}};
+  const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+  const norm=s=>String(s||'').trim().toLowerCase();
+  const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
+  const can_=k=>{try{return can(k);}catch(e){return true;}};
+  const fin=()=>can_('viewFinancials'),ed=()=>can_('masterSettings');
+  const undo=(msg,fn)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn);else toast(msg,'info');};
+  const money=n=>'$'+Math.round(num(n)).toLocaleString('en-NZ');
+  // Same Xero lists as Expenses (Settings → Expenses → Xero accounts)
+  const TAXES=['15% GST on Income','15% GST on Expenses','No GST'];
+  const accts=()=>{const l=ls('cc_xero_accounts',null);return Array.isArray(l)&&l.length?l:[{code:'200',name:'Sales',kind:'rev',tax:TAXES[0]}];};
+  const cos=()=>{const l=ls('cc_xero_cos',null);return Array.isArray(l)&&l.length?l:['Content & Co NZ Limited','C&C Global Limited'];};
+  const accLabel=code=>{const a=accts().find(x=>String(x.code)===String(code));return a?`${a.code} - ${a.name||''}`.replace(/ - $/,''):String(code||'');};
+  const accTax=code=>{const a=accts().find(x=>String(x.code)===String(code));return a?(a.tax||''):'';};
+  const accOpts=cur=>{const l=accts().filter(a=>a.kind!=='exp'),all=l.length?l:accts();
+    return'<option value="">Default</option>'+all.map(a=>`<option value="${E(a.code)}"${String(a.code)===String(cur||'')?' selected':''}>${E(accLabel(a.code))}</option>`).join('')
+      +(cur&&!all.some(a=>String(a.code)===String(cur))?`<option value="${E(cur)}" selected>${E(cur)}</option>`:'');};
+  // Per item type: {desc, co:{company:{rev}}}
+  const XK='cc_item_xero';
+  const xmap=()=>{const o=ls(XK,{});return o&&typeof o==='object'?o:{};};
+  const xOf=t=>{const m=xmap(),k=Object.keys(m).find(x=>norm(x)===norm(t));return k?m[k]:{};};
+  const lib=()=>{const v=ls('cc_item_types',{})||{};return{rates:v.rates&&typeof v.rates==='object'?v.rates:{},archived:Array.isArray(v.archived)?v.archived:[]};};
+  const saveLib=l=>put('cc_item_types',l);
+  const saveTypes=()=>put('cc_line_items',LINE_ITEMS);
+  const cards=()=>{try{return _c2Cards();}catch(e){return[];}};
+  const cardRate=(c,t)=>{const k=Object.keys(c.rates||{}).find(x=>norm(x)===norm(t));return k?num(c.rates[k]):0;};
+  const rerender=()=>{try{const s=$('settings-scroll'),y=s&&s.scrollTop;renderSettings();const s2=$('settings-scroll');if(s2&&y!=null)s2.scrollTop=y;}catch(e){}};
+
+  function body(){
+    const f=fin(),l=lib(),cs=f?cards():[],co0=cos()[0],e_=ed();
+    const rows=LINE_ITEMS.map((t,i)=>{const x=xOf(t),rev=((x.co||{})[co0]||{}).rev,r=num(l.rates[t]);
+      return`<tr tabindex="0" role="button" aria-label="Edit ${E(t)}" onclick="if(!event.target.closest('button'))fb26Edit(${i})" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();fb26Edit(${i});}">
+        <td>${e_?`<span class="fb26-ord"><button type="button" class="fb2-ibtn" data-jp-lib="up" data-i="${i}" ${i===0?'disabled':''} title="Move up" aria-label="Move ${E(t)} up"><i class="ti ti-arrow-up" aria-hidden="true"></i></button><button type="button" class="fb2-ibtn" data-jp-lib="down" data-i="${i}" ${i===LINE_ITEMS.length-1?'disabled':''} title="Move down" aria-label="Move ${E(t)} down"><i class="ti ti-arrow-down" aria-hidden="true"></i></button></span>`:''}${E(t)}${x.desc?`<small>${E(x.desc)}</small>`:''}</td>
+        ${f?`<td class="n">${r>0?money(r)+'/h':'<span class="mu">Not set</span>'}</td>`:''}
+        ${cs.map(c=>{const v=cardRate(c,t);return`<td class="n">${v?(c.currency&&c.currency!=='NZD'?E(c.currency)+' ':'')+money(v)+'/h':'<span class="mu">Standard</span>'}</td>`;}).join('')}
+        ${f?`<td>${rev?E(accLabel(rev)):'<span class="mu">Default</span>'}</td>`:''}<td class="n"><i class="ti ti-chevron-right mu" aria-hidden="true"></i></td></tr>`;}).join('');
+    const arch=l.archived.map(t=>`<tr style="cursor:default"><td>${E(t)}</td>${f?`<td class="n">${num(l.rates[t])>0?money(l.rates[t])+'/h':'<span class="mu">—</span>'}</td>`:''}<td class="n">${e_?`<button type="button" class="d-action" data-jp-lib="restore" data-t="${E(t)}">Restore</button>`:''}</td></tr>`).join('');
+    const cols=2+(f?2:0)+cs.length;
+    return`<div class="fb5-exp-hint">The items you can add to a job plan, in picker order.${f?' Each has a default hourly rate, its own rate on any rate card (a client’s own rates still win), and the Xero account its sales go to.':''} Select an item type to edit it. Renaming doesn’t change items already on jobs.</div>
+      <div class="fb21-xt-wrap"><table class="fb21-xt"><thead><tr><th>Item type</th>${f?'<th class="n">Default rate</th>':''}${cs.map(c=>`<th class="n">${E(c.name||'Rate card')}</th>`).join('')}${f?'<th>Revenue account</th>':''}<th></th></tr></thead>
+      <tbody>${rows||`<tr><td colspan="${cols}" class="mu" style="cursor:default;font-weight:400;">No item types yet. Add the first one below.</td></tr>`}</tbody></table></div>
+      ${e_?`<div class="jp-lib-add"><input id="jp-lib-new" class="form-inp" placeholder="Add an item type, for example Motion design" aria-label="New item type" onkeydown="if(event.key==='Enter')_jpLibAdd()">${f?'<input id="jp-lib-new-rate" class="form-inp" type="number" min="0" step="1" placeholder="$/h" aria-label="Default rate" style="text-align:right;" onkeydown="if(event.key===\'Enter\')_jpLibAdd()">':''}<button type="button" class="d-action" onclick="_jpLibAdd()"><i class="ti ti-plus" style="font-size:11px" aria-hidden="true"></i> Add</button></div>`:''}
+      ${arch?`<details class="jp-lib-arch" style="margin-top:12px;"><summary>Archived (${l.archived.length})</summary><div class="fb21-xt-wrap" style="margin-top:8px;"><table class="fb21-xt"><tbody>${arch}</tbody></table></div></details>`:''}`;
+  }
+  function paint(){
+    const card=$('jp-lib-card');if(!card)return;
+    card.classList.add('fb21-exp');
+    const b=card.querySelector('.sett-card-body');if(b)b.innerHTML=body();
+  }
+  window.fb26Paint=paint;
+  const _rs=window.renderSettings;
+  window.renderSettings=renderSettings=function(){const r=_rs.apply(this,arguments);try{if(((typeof _settActiveTab!=='undefined'&&_settActiveTab)||'')==='items')paint();}catch(e){console.warn('fb26',e);}return r;};
+
+  let XI=-1;
+  window.fb26Tax=function(sel){const t=sel.parentElement.querySelector('.fb21-tax');if(t)t.textContent=sel.value?accTax(sel.value):'Uses the default sales account';};
+  window.fb26Edit=function(i){
+    const t=LINE_ITEMS[i];if(t==null)return;XI=i;
+    const f=fin(),e_=ed(),dis=e_?'':' disabled',x=xOf(t),l=lib(),cs=f?cards():[];
+    $('fb26-xm')?.remove();
+    const m=document.createElement('div');m.className='modal-bg on fb20-x';m.id='fb26-xm';
+    m.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fb26-t">
+      <div class="modal-hd"><span class="modal-hd-title" id="fb26-t">Edit item type</span><button class="modal-x" aria-label="Close" onclick="document.getElementById('fb26-xm').remove()"><i class="ti ti-x"></i></button></div>
+      <div class="modal-bd">
+        <div class="fb20-g a"><div class="fb20-f"><label for="f26-name">Item type name</label><input id="f26-name" value="${E(t)}" maxlength="80"${dis}></div>
+          ${f?`<div class="fb20-f"><label for="f26-rate">Default rate (NZD per hour)</label><input id="f26-rate" inputmode="decimal" value="${num(l.rates[t])>0?num(l.rates[t]):''}" placeholder="Not set"${dis}></div>`:''}</div>
+        <div class="fb20-f" style="margin-bottom:16px;"><label for="f26-desc">Description <span>(optional)</span></label><input id="f26-desc" value="${E(x.desc||'')}" maxlength="200" placeholder="What this item covers"${dis}></div>
+        ${cs.length?`<div class="fb20-g b">${cs.map(c=>`<div class="fb20-f"><label for="f26-rc-${E(c.id)}">${E(c.name||'Rate card')} <span>(${E(c.currency||'NZD')} per hour)</span></label><input id="f26-rc-${E(c.id)}" data-rc="${E(c.id)}" inputmode="decimal" value="${cardRate(c,t)||''}" placeholder="Standard"${dis}></div>`).join('')}</div>`:''}
+        ${f?cos().map((c,ci)=>{const rev=((x.co||{})[c]||{}).rev||'';
+          return`<div class="fb21-co"><h4>${E(c)}</h4><div class="fb20-g" style="grid-template-columns:1fr 1fr;margin-bottom:0;">
+            <div class="fb20-f"><label for="f26-rev-${ci}">Revenue account</label><select id="f26-rev-${ci}" onchange="fb26Tax(this)"${dis}>${accOpts(rev)}</select><div class="fb21-tax">${rev?E(accTax(rev)):'Uses the default sales account'}</div></div></div></div>`;}).join(''):''}
+        ${f?`<p class="fb20-note"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Account choices are saved in this browser, ready for when Rosella connects to Xero. Nothing is sent to Xero. Add or change accounts under Expenses → Xero accounts.</span></p>`:''}
+      </div>
+      <div class="modal-ft">${e_?`<button type="button" class="fb20-del fb26-arch" onclick="fb26Archive()" title="Hide from job plan pickers. Items already on jobs keep it."><i class="ti ti-archive" aria-hidden="true"></i> Archive</button>`:'<span style="margin-right:auto"></span>'}
+        <button class="modal-cancel" onclick="document.getElementById('fb26-xm').remove()">${e_?'Cancel':'Close'}</button>${e_?'<button class="modal-save" onclick="fb26Save()">Save</button>':''}</div></div>`;
+    document.body.appendChild(m);m.addEventListener('mousedown',e=>{if(e.target===m)m.remove();});
+    m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();m.remove();}else if(e.key==='Enter'&&e_&&e.target.tagName==='INPUT'){e.preventDefault();fb26Save();}});
+    setTimeout(()=>$('f26-name')?.focus(),30);
+  };
+  function moveKey(o,from,to){const k=Object.keys(o||{}).find(x=>norm(x)===norm(from));if(k&&k!==to){o[to]=o[k];delete o[k];}}
+  window.fb26Save=function(){
+    if(!ed())return;
+    const old=LINE_ITEMS[XI];if(old==null)return;
+    const name=($('f26-name').value||'').trim().slice(0,80);
+    if(!name){toast('Give the item type a name','warn');$('f26-name').focus();return;}
+    if(norm(name)!==norm(old)&&LINE_ITEMS.some(x=>norm(x)===norm(name))){toast('That item type already exists','warn');return;}
+    const snap={types:LINE_ITEMS.slice(),lib:JSON.stringify(lib()),x:JSON.stringify(xmap()),cards:JSON.stringify(cards()),clients:JSON.stringify((clientsData||[]).map(c=>c.rates||null))};
+    const l=lib(),xm=xmap(),cs=cards();
+    if(name!==old){
+      LINE_ITEMS[XI]=name;moveKey(l.rates,old,name);moveKey(xm,old,name);
+      cs.forEach(c=>moveKey(c.rates,old,name));
+      let cd=false;(clientsData||[]).forEach(c=>{if(c.rates&&old in c.rates){c.rates[name]=c.rates[old];delete c.rates[old];cd=true;}});if(cd)saveClientsData();
+    }
+    if(fin()){
+      const r=num($('f26-rate')?.value);if(r>0)l.rates[name]=Math.round(r);else delete l.rates[name];
+      document.querySelectorAll('#fb26-xm [data-rc]').forEach(inp=>{const c=cs.find(k=>String(k.id)===inp.dataset.rc);if(!c)return;c.rates={...(c.rates||{})};const v=num(inp.value);if(v>0)c.rates[name]=Math.round(v);else delete c.rates[name];});
+    }
+    const o={...(xm[name]||{})};o.desc=($('f26-desc').value||'').trim().slice(0,200);if(!o.desc)delete o.desc;
+    if(fin()){o.co={};cos().forEach((c,ci)=>{const rev=$('f26-rev-'+ci)?.value||'';if(rev)o.co[c]={rev};});if(!Object.keys(o.co).length)delete o.co;}
+    if(Object.keys(o).length)xm[name]=o;else delete xm[name];
+    saveTypes();saveLib(l);put(XK,xm);try{_c2SaveCards(cs);}catch(e){}
+    $('fb26-xm')?.remove();rerender();
+    undo('Item type saved',()=>{LINE_ITEMS.length=0;snap.types.forEach(t=>LINE_ITEMS.push(t));saveTypes();put('cc_item_types',JSON.parse(snap.lib));put(XK,JSON.parse(snap.x));
+      try{_c2SaveCards(JSON.parse(snap.cards));}catch(e){}
+      const cr=JSON.parse(snap.clients);(clientsData||[]).forEach((c,i)=>{if(cr[i]!==undefined){if(cr[i])c.rates=cr[i];else delete c.rates;}});saveClientsData();rerender();});
+  };
+  window.fb26Archive=function(){
+    if(!ed())return;
+    const t=LINE_ITEMS[XI];if(t==null)return;const i=XI;
+    LINE_ITEMS.splice(i,1);saveTypes();const l=lib();if(!l.archived.includes(t))l.archived.push(t);saveLib(l);
+    $('fb26-xm')?.remove();rerender();
+    undo(`Archived “${E(t)}”. It’s no longer offered on job plans`,()=>{const l2=lib();l2.archived=l2.archived.filter(x=>x!==t);saveLib(l2);if(!LINE_ITEMS.includes(t))LINE_ITEMS.splice(Math.min(i,LINE_ITEMS.length),0,t);saveTypes();rerender();});
+  };
+})();
+</script>
 </body>
 </html>
