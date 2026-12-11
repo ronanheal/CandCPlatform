@@ -30,6 +30,69 @@ file but gets overridden, it is called out as superseded.
 
 ---
 
+## 0. Current spec (Dec 2026, `fb25a` layer) — read this first
+
+The numbered sections below were written against v2.38.1 and many of their values have since been
+overridden by later layers. **Where this section and a later section disagree, this section wins.** It is
+what the app renders today (measured at 1440×900, light and dark). The rules live in one block,
+`<style id="fb25a-style">` + `<script id="fb25a-script">` just before `</body>`, using the selector
+prefix `:is(html,#z5#z5#z5#z5#z5)` so they beat the earlier layers. Use tokens only (`--white` card,
+`--off` window, `--surface-2` wells, `--ink`, `--muted`, `--faint`/`--border` hairlines, `--display`,
+`--font`, `--gutter`, `--ctl-h`, `--r-*`, `--e-*`) so dark mode follows for free.
+
+**Page geometry.** Gutter `--gutter` = 28px: on every page the page title (`.view-title`, Inter Tight
+30/700), the toolbar's first control and the first card share one left edge (x = 113 at 1440 wide with the
+sidebar). Title → 6px → one muted sub line → 18px → a 34px toolbar row → **16px** → first card or table.
+Sub-tab bars (`.jobs-subnav`, `.detail-tabs`) start 12px left of the gutter so the first tab's *text*
+sits on the title's edge. Settings has its own side nav; its content column uses the same 28px gutter.
+
+**Buttons are pills.** Every button is a 34px (`--ctl-h`) pill (`--r-pill`); 28px (`--ctl-h-sm`) in dense
+rows. One filled ink pill (`.d-action.primary`) per context; everything else is a quiet pill (outlined or
+ghost). The primary action sits top-right of the page's first bar (the Jobs tab bar, the To Do toolbar,
+the Boards header, a job tab's section header) and its label names what it makes on that sub-tab
+("New job", "Log time", "Add expense", "New quote", "Add client"). Sub-tabs with nothing to create
+(Jobs › Items, Invoices, Deadlines) show no primary.
+
+**Controls.** One height, `--ctl-h` 34px. Shape by role: toolbar controls (search, filter selects,
+filter chips) are pills; form fields (modals, Settings) are `--r-ctl` 10px boxes.
+
+**Cards.** `--white`, 1px hairline, `--r-card` 16px. **Padding 20px 24px** (KPI tiles, report cards,
+settings card head/body, dashboard hero, client cards, job-plan Key info / Progress, board tiles). A card
+whose content is a full-bleed table or list keeps 0 padding and puts 16px on the title and the first
+column instead. **Card title: 15px / 600 / Inter Tight, −0.01em** (`.att-title`, `.rv-t`,
+`.sett-card-hd`, `.fb7-h`, `.ph-n`, `.prog-card-hd`, `.bv-tile-name`, `.r5-wip-t`, `.tr-name`, `.fb11-ttl`,
+client card names, Milestones).
+
+**Section headings** (above a group of cards on a page or a job tab): **16px / 600 / Inter Tight,
+−0.015em**, ink, sentence case (`.section-label`, `.fb5-inv-ttl`, `.bv-sec-lbl`, the Activity heading).
+No 10–11px uppercase tracked labels as headings.
+
+**KPI tiles** (`.kpi`, `.ls-kpi`, `.rv-kpi`): one scale everywhere — padding 20px 24px, label
+12.5/500 muted, value **28px / 600 Inter Tight −0.025em**, tabular, context line 12px muted; tiles sit on a
+**12px** grid gap.
+
+**Tables** (`.jobs-table`, `.time-table`, `.inv-table`, `.rv-table`, `.prog-table`, `.fb11-t`,
+`.fb21-xt`, `.items-t`, expenses, `.qinv-head-row`): header row **41px** (12px + 16px line + 12px +
+1px hairline), 12.5/500 muted sentence case on `--white`; **first column 16px in** (header and body).
+
+**Modals** (every `.modal` / `.tm-modal` with a header — the Edit phase / Edit item screens are the
+reference): radius `--r-lg` 20, shadow `--e-4`. Header 22/24/14 padding + `--faint` hairline, 69px tall
+with the 32px round close button; title **18px / 700 Inter Tight −0.025em**, left-aligned, sentence case
+and specific ("Log time", not "Add a task", when the task window opens to log time). Body 20/24/16.
+Footer 14px 24px on the `--surface-2` well with a hairline, buttons right-aligned 34px pills (quiet
+destructive at the far left). The confirm box (`ccConfirm`) and the prompt/confirm replacements are a
+separate, header-less shell and are not covered by this spec.
+
+**To Do board.** Planned work stacks from the **top** of each day (proportional heights and resize are
+unchanged, see §5.11); the day bar sits on the done divider; done work below. Empty done zones show
+nothing per column — when nothing has been ticked off all week, one quiet chip under the bar says so.
+
+**Reporting tabs** are labelled (icon + word). When they don't fit beside the filters, the least-used
+(Team happiness, Overruns, Billables, WIP, Teams — in that order) move under a **More ▾** menu; the
+selected tab always stays visible.
+
+---
+
 ## 1. Principles
 
 1. **Warm paper, never clinical.** The identity is C&C beige. Surfaces are warm off-white (`--off #F4F2EC`)
@@ -46,8 +109,8 @@ file but gets overridden, it is called out as superseded.
 4. **Two typefaces, clear jobs.** *Inter Tight* (`--display`) for titles, headings and big numbers.
    *Inter* (`--font`) for everything else. Hierarchy comes from size, weight and tight tracking on display
    type, plus wide tracking on uppercase micro labels.
-5. **Pill = primary, rectangle = secondary.** One filled near-black pill per context for the main action.
-   Everything else is an outlined rectangle at `--r-ctl`.
+5. **Everything is a pill; one is filled.** One filled ink pill per context for the main action.
+   Every other button is a quiet pill (outlined or ghost). Form fields are 10px-radius boxes (see §0).
 6. **Motion is fast and subtle.** 120–280 ms, ease-out springs (`cubic-bezier(.16,1,.3,1)`), small
    distances (6–10 px rises, 2 px lifts, a 0.985 press). Motion should confirm what happened, never put on
    a show.
@@ -138,11 +201,11 @@ Task cards show status *only* through a 3px left border (194–196).
 
 | Token / value | Effective | Where | Use |
 |---|---|---|---|
-| `--r-ctl` | **9px** (1430; was 7px at 19) | Buttons (secondary), inputs, selects (1342–1346, 1328) | All controls |
+| `--r-ctl` | **10px** | Form inputs and selects (modals, Settings) | Form fields |
 | `--r-card` | **16px** (1430; was 12px at 19) | `.kpi`, `.team-card`, `.sett-card`, `.r-kpi`, `.pboard-lane` and others | Content cards |
-| `980px` (pill) | literal | 1470 | Primary buttons |
+| `--r-pill` 999px | token | every button, toolbar control, chip | All buttons (§0) |
 | 22px | literal | `.sidebar` 1508 | Sidebar pill |
-| 18px | literal | `.main` 1438, modals 1468, `.gs-panel` 1466 | Window and overlays |
+| 18px / `--r-lg` 20px | literal / token | `.main` 18; modals and drawers `--r-lg` 20 | Window and overlays |
 | 16px | literal | `.sched-strip` 1497, board columns 1513 | Dock, wells |
 | 12px | literal | board/client cards 1518–1520, `.colpick` 1490, attention cards 4173 | Small floating cards |
 | 10px | literal | menus `.ctx .ps-menu .cal-popup .vsp …` 1348, `.item-pick-dd` 1170, `.alert` 111 | Popovers / menus |
@@ -192,23 +255,24 @@ Display face = Inter Tight via `var(--display)`. Everything else is Inter.
 |---|---|---|---|---|---|
 | Hero number (Focus mode day) | `.focus-daynum` | 52px / 700 display | -.035em | `--red`, lh 1 | 1630 |
 | Dashboard greeting | `.dash-greeting` | **31px** / 650 display | **-.032em** | lh 1.15, mb 6px | 74, 1482 |
-| View title | `.view-title` (+ older twins `.detail-title`, `.sett-tab-hd`, `.boards-head`, `.report-head`) | 22px / 650 display | -.025em | lh 1.2 | 76, 249, 355, 447, 658, 1483 |
-| KPI number | `.kpi-val` | 28px / 650 display | -.025em | tabular-nums | 84, 1484 |
+| View title | `.view-title` (+ `.detail-title`, `.sett-tab-hd`, `.boards-head`) | **30px / 700** display | -.02em | x = gutter on every page (§0) | vf-style |
+| KPI number | `.kpi-val`, `.ls-kpi-v`, `.rv-kpi-v` | **28px / 600** display | -.025em | tabular-nums; one scale everywhere (§0) | fb25a |
 | Big stat numbers | `.r-big` 26/650, `.ts-val` 24/650, `.ps-val` 20/600, `.stat-val` 19/600 | display | -.02em to -.01em | tabular-nums | 422, 723, 532, 270 |
 | To Do day number | `.day-num` | 22px / 650 | -.02em | today = `.today-red` | 142, 1554 |
-| Modal title | `.modal-hd-title` | 16px / 600 display | -.02em | | 557, 1451 |
-| Card / empty-state title | `.es-title`, `.blc-name` (17px), `.cal-label` | 16px / 600 display | -.01em | | 1311, 457, 887 |
+| Modal title | `.modal-hd-title`, `.tm-hd-title` | **18px / 700** display | -.025em | header 69px (§0) | fb25a |
+| Card title | `.att-title`, `.rv-t`, `.sett-card-hd`, `.fb7-h`, `.ph-n`, `.prog-card-hd`, `.bv-tile-name`, … | **15px / 600** display | -.01em | sentence case (§0) | fb25a |
+| Empty-state title | `.es-title` | 16px / 600 display | -.01em | | 1311 |
 | Body | `body` | 13.5px / 400 | — | | 31 |
 | Row / item text | `.job-name`, `.tc-name`, `.i-name` | 14px / 400 | | | 231, 100, 298 |
 | Task card title | `.tc-title` | 13px / 400 | | lh 1.35 | 201 |
 | Sub-heading under a title | `.view-sub`, `.dash-date` | 12px / 400 muted | .06em | mt 3px | 77, 78 |
 | Caption / meta | `.kpi-sub`, `.job-co` (12px); `.tc-job`, `.todo-meta`, `.tc-meta` (11px) | 400 muted | | | 85, 232, 206, 121 |
-| **Section label** (uppercase micro + rule) | `.section-label` | 11px / 500 muted | .09em | uppercase, `::after` 1px hairline fills the row | 88, 94 |
-| Card label | `.kpi-label`, `.sett-card-hd` (600) | 11px / 500 | .08–.09em | uppercase muted | 83, 661 |
+| **Section heading** | `.section-label`, `.fb5-inv-ttl`, `.bv-sec-lbl` | **16px / 600** display, ink | -.015em | sentence case, no rule (§0) | fb25a |
+| KPI label | `.kpi-label`, `.ls-kpi-l`, `.rv-kpi-l` | 12.5px / 500 | 0 | sentence case, muted | fb25a |
 | Field / micro label | `.micro-lbl`, `.field label`, `.stat-label` | 10px | .08–.1em | uppercase muted | 90, 562, 269 |
-| Table header | `.jobs-table thead th` | 10px / 500 | .13em | uppercase muted, sticky | 225 |
+| Table header | every table `thead th` | **12.5px / 500** muted | 0 | sentence case; row 41px, first column 16px in (§0) | fb25a |
 | Day-name / smallest label | `.day-name`, `.tm-lbl`, `.ssd-name` | 9–10px | .09–.12em | uppercase muted | 141, 592, 1501 |
-| Tabs | `.jsn-tab`, `.d-tab`, `.r-subtab` | 11–12px | .06–.09em | uppercase; active = ink + 2px red underline | 972–974, 264–265, 390–392 |
+| Tabs | `.jsn-tab`, `.d-tab` (13–13.5px), `.r-subtab` (12.5px, segmented, icon + label) | 500, active 600 | 0 | sentence case; active = ink + 2px red underline (segmented: white chip) | fb25a |
 
 Rules of thumb:
 
@@ -276,8 +340,9 @@ There's no spacing token, but the values follow a loose 2/4px scale:
 **4 · 6 · 8 · 10 · 12 · 14 · 16 · 20 · 24 · 28 · 32**.
 
 - Between dashboard sections: `margin-top: 28px`. Section label to its content: 12–14px.
-- Card grids: `gap: 12px` (KPI row, 80) or 16px (team grid 95, boards 451).
-- Card padding: 20px 22px for KPIs, 18px for settings card bodies, 14px 16px for list rows and card heads.
+- Card grids: `gap: 12px` (every KPI row, incl. Reporting) or 16px (team grid, boards).
+- Card padding: **20px 24px** for every padded card (KPIs, report cards, settings cards, the dashboard
+  hero). Full-bleed table/list cards: 16px on the title and first column. Toolbar → first content: 16px.
 - Inline gaps in toolbars: 8–10px. Icon to label: 5–9px.
 
 ### 4.4 View header pattern
@@ -307,6 +372,10 @@ Every top-level view starts with a title and a one-line sub:
 ## 5. Components
 
 ### 5.1 Buttons
+
+> **Superseded by §0.** Today every button is a sentence-case pill (13px/500, 34px tall); `.d-action`,
+> `.filter-btn`, `.wbtn`, `.modal-cancel` are quiet pills, not rectangles, and labels are no longer
+> uppercase. The table below is kept for its class names and history.
 
 | Variant | Class | Spec (effective) | Lines |
 |---|---|---|---|
@@ -384,7 +453,8 @@ Dark-mode tints for each family are listed individually at 1597–1601. For a ne
 
 Canonical: **`.jobs-table`** (224–228).
 
-- Header `th`: white, sticky, 10px/500 uppercase .13em muted, padding 12px 18px, 1px bottom border.
+- Header `th`: white, 12.5px/500 muted sentence case, padding 12px (16px on the first column), 41px row,
+  1px bottom border. Body cells: first column 16px in. Same on every table (§0).
 - Rows: 1px `--faint` divider, pointer cursor, hover `#FAF8F3` (1646).
 - Cells: padding 14px 18px, vertical middle, tabular-nums.
 - Typical first cell: `.job-num` (11px muted) + `.job-name` (14px) + `.job-co` (12px muted).
@@ -399,11 +469,12 @@ Canonical: **`.jobs-table`** (224–228).
   It dims lightly and blurs heavily. Toggle with `.on`. Clicking the backdrop closes it.
 - **Panel `.modal`** (555, 1468): `--white`, radius **18px**, `--shadow-l`, width 600px (narrower ones set
   `max-width` inline: 380–560px).
-- **Light header `.modal-hd`** (1450–1453): white, padding 18px 24px 14px, 1px `--faint` bottom border,
-  `.modal-hd-title` 16px Inter Tight 600, `.modal-x` muted close icon. (The original dark ink header at
-  556 is superseded. Don't revive it.)
-- **Body `.modal-bd`**: padding 22px 24px. **Footer `.modal-ft`**: 14px 24px, top border, right-aligned,
-  gap 8. Secondary (`.modal-cancel`) first, then primary pill (`.modal-save` / `.modal-ok`).
+- **Header `.modal-hd` / `.tm-hd`**: white, padding 22px 24px 14px, 1px `--faint` bottom border, 69px
+  with the 32px round `.modal-x` / `.tm-x`; title 18px / 700 Inter Tight. One shell for every modal with a
+  header: task window, Log time, New job, New quote, Add expense, New client, Manage teams, Edit
+  phase / item / time (§0).
+- **Body**: padding 20px 24px 16px. **Footer**: 14px 24px on the `--surface-2` well, top hairline,
+  right-aligned, gap 8, 34px pills. Cancel (quiet) first, then the primary; a destructive sits far left.
 - **Entrance:** `ccModalIn` .22s `cubic-bezier(.16,1,.3,1)`, rising 10px from scale .98 (1359–1361).
 - Confirm dialogs: use `ccConfirm(msg, onYes, yesLabel, danger)` (9239) instead of `window.confirm`.
 - Other overlay shells that share the backdrop: `.gs-panel` (Cmd+K search, 640px, radius 18, 1293/1385),
