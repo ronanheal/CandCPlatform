@@ -3369,8 +3369,25 @@ if(!people[MY_PERSON]){
   const _ai=_an?_an.split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase():'';
   people[MY_PERSON]={name:_an||(MY_PERSON==='st_114330'?'Ronan Heal':'…'),initials:_ai||(MY_PERSON==='st_114330'?'RH':'?'),color:'#ED1E24',days:[1,2,3,4,5],_fromStreamtime:true,_stub:true};
 }
-const APP_VERSION='2.46.0';
+const APP_VERSION='2.47.0';
 const CHANGELOG=[
+  {version:'2.47.0',date:'11 Dec 2026',title:'Rosella learns from your time, and every screen lines up',items:[
+    'Typing a task now learns from the time you log: jobs you\'ve worked on lately come first, item words like "copy tweaks" find the right item, and it suggests your usual hours for that kind of work (you choose whether to use them).',
+    'Typing a task is smarter: "with Kit" adds it for Kit too, a due date stays when the task is for someone else, it asks "Which Bram?" when two people share a name, and it says "Did you mean…" when it\'s guessing the job.',
+    'Missing time: the Dashboard tells you when yesterday\'s logged time is short of your day and offers one-click buttons to log what was planned.',
+    'Burn rate: a job\'s Progress card says when it will run over budget at the current pace, and jobs about to run over show in Needs attention.',
+    'Estimates from past work: when you add or edit an item (and on quote lines), Rosella shows how long similar items really took, with a button to use that number.',
+    'Who to assign: the team picker on an item suggests the three people with the most experience on that kind of work and free time in the next two weeks.',
+    'For admins: "Phase complete, not invoiced" and "Quote approved, no deposit invoice" in Needs attention, and jobs with no time for 90+ days can be archived in one click (no more "1401d over").',
+    'Every suggestion says what it\'s based on and can be dismissed.',
+    'Phases: click a phase title to rename it. Right-click a phase or item for Edit phase… and Edit item… (dates, hours, rate, notes and status in one window).',
+    'One Job settings window for all a job\'s details. Click the client, PO, billable or contact in a job\'s header to open it at that field. The header is now one tidy row.',
+    'Labels can be renamed (Settings → Labels, or right-click a label). Client details read as text, save when you click away and show "Saved"; contacts have an Edit contact window.',
+    'No more browser pop-ups: every question and warning is a proper Rosella window you can use from the keyboard.',
+    'The Time page filters use the same Filters chips as the rest of Rosella.',
+    'Everything lines up: one window style, one card title style, one table header, the same spacing on every page, and Reporting tabs with names (less-used ones under More). To Do tasks start at the top of each day.',
+    'Fixes: the job plan\'s Key info and Progress cards are readable in dark mode, and friendly messages with Retry replace raw errors on Access, Check-ins and missing board cards.',
+  ]},
   {version:'2.45.0',date:'13 Nov 2026',title:'The big redesign',items:[
     'A whole new look: one warm design system across every screen — clearer type, calmer cards, stronger contrast, and a warm charcoal dark mode.',
     'A new Dashboard: today at a glance with your next task, a progress strip for your day, a week-booked ring, and one-click Add task or Start timer.',
@@ -25325,9 +25342,11 @@ body.dark #ob-tour{--ob-dim:rgba(0,0,0,.62);}
     const s=[
       {eyebrow:'Welcome',title:'Welcome to Rosella',body:'This is C&amp;C’s home for jobs, time, To Do and boards. The data comes from Streamtime, so the numbers match what you already know. Here’s a one-minute look around.'},
       {target:'#snav-dashboard',view:'dashboard',title:'Your Dashboard',body:'Your day and your week at a glance: today’s tasks, the hours you’ve booked, and anything that needs attention.'},
+      {target:()=>document.querySelector('#view-dashboard section.fb25c-card')||'#snav-dashboard',view:'dashboard',eyebrow:'Smart nudges',title:'Rosella notices things for you',body:'It learns from the time everyone logs. If yesterday’s time is short it offers to log what you planned, and it warns you before a job runs over budget. Every nudge says why, and you can dismiss it.'},
       {target:'#snav-todo',view:'todo',title:'To Do',body:'Plan your week as tasks. Press <span class="ob-kbd">L</span> or the plus to open the task sheet, start the timer when you begin, and use Log as done to record the time.'},
       ...(typeof window._ob2TourSteps==='function'?window._ob2TourSteps(r):[]), // ob2: typing a task, Due vs Scheduled
       {target:'#snav-jobs',view:'jobs',title:'Jobs',body:'Every job and its plan. Open one to see the details, copy its job number, or log time against it.'},
+      {target:'#snav-jobs',view:'jobs',eyebrow:'Jobs',title:'Plans that learn',body:'Click a phase title to rename it. When you add an item, Rosella shows how long similar items really took and suggests who has done that work before and has time. Click anything in a job’s header to edit it.'},
       A&&{target:'#snav-reporting',view:'reporting',eyebrow:'For admins',title:'Reporting',body:'Business, team, people, job and client reports, plus WIP and Team happiness. Pick a period at the top; tables export to CSV.'},
       {target:'#snav-boards',view:'boards',title:'Boards',body:'Shared boards for the team, like Team Wip &amp; Workflow. Everyone sees the same cards, so a change you make is there for the whole team.'},
       A&&{target:'#snav-boards',view:'boards',eyebrow:'For admins',title:'Business boards and data',body:'Boards can be shared with admins only, like Business WIP. Job, time and money figures come from Streamtime; boards, To Do and notes live here.'},
@@ -33645,6 +33664,13 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
       anchor:'.sidebar .s-nav > .s-btn:first-child',
       body:()=>`<p>Type ${T('add task brochure 2h fri')}, ${T('new job …')} or ${T('add to board …')} and press Enter.</p>`,
       show:async()=>{try{openGlobalSearch();await sleep(60);const i=document.getElementById('gs-inp');i.value='add task ';runGlobalSearch(i.value);i.focus();}catch(e){}}},
+    {id:'learn',since:'2026.12',page:'todo',title:'Typing learns from your time',
+      anchor:'#view-todo .todo-add-btn',
+      body:()=>`<p>Jobs you’ve logged lately come first, and words like ${T('copy tweaks')} find the right item.</p><p>Leave out the hours and it suggests your usual time for that work.</p>`,
+      show:()=>openTaskWith(`${exJob()} copy tweaks tomorrow`)},
+    {id:'missing',since:'2026.12',page:'dashboard',title:'Missing time',needsAnchor:true,
+      anchor:()=>document.querySelector('#view-dashboard [data-fb25c][aria-label="Missing time"]'),
+      body:()=>`<p>When yesterday’s logged time is short, this card offers to log what you had planned in one click. You can undo it or dismiss the card.</p>`},
     {id:'owners',since:'2026.11',page:'boards',title:'Column owners',
       needsAnchor:true, // Show me opens a column's menu, so only on an open board that has owners (not WIP)
       anchor:()=>{let b=null;try{b=_bvCur();}catch(e){}if(!b||b.type==='wip')return null;
