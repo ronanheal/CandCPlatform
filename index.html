@@ -38247,6 +38247,9 @@ body.dark .fb23-tab.on{background:#2a2a2e;}
 .fb24-ren:hover{background:var(--surface-2,var(--off));}
 .fb24-ren:hover .fb24-pen,.fb24-ren:focus-visible .fb24-pen{opacity:1;}
 .fb24-ren:focus-visible{box-shadow:0 0 0 2px var(--ring,var(--ink));}
+.fb24-ren.fb24-ren-sm{padding:2px 6px;margin:-2px -6px;gap:5px;}
+.fb24-ren.fb24-ren-sm .fb24-pen{font-size:12px;}
+.i-name .fb24-ren-sm{margin-left:-6px;}
 .fb24-wrap{position:relative;display:inline-flex;flex-direction:column;vertical-align:middle;max-width:100%;}
 :is(html,#fb24#fb24) .fb24-inl,:is(html,#fb24#fb24) .item-edit-inp{font:inherit;color:var(--ink);background:var(--white);border:1px solid var(--border-strong,var(--ink));border-radius:var(--r-ctl,10px);padding:4px 9px;margin:-5px -10px;box-shadow:0 0 0 3px var(--ring,rgba(0,0,0,.08));outline:none;min-width:0;box-sizing:content-box;}
 :is(html,#fb24#fb24) .item-edit-inp{font-size:12.5px;}
@@ -38332,6 +38335,12 @@ body.dark .fb24-hint{background:#f2f2f2;color:#111;}body.dark .fb24-hint kbd{bac
       s.insertAdjacentHTML('beforeend','<i class="ti ti-pencil fb24-pen" aria-hidden="true"></i>');
       s.addEventListener('click',e=>{e.stopPropagation();renamePhase(s,ph);});
       s.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();renamePhase(s,ph);}});
+    });
+    // Item names, hours and rates hover the same way as the phase title (names get the pencil too)
+    document.querySelectorAll('.phase-wrap .item-editable:not(.fb24-ren),[id^="pw_"] .item-editable:not(.fb24-ren)').forEach(s=>{
+      s.classList.add('fb24-ren','fb24-ren-sm');s.tabIndex=0;s.setAttribute('role','button');
+      if(s.parentElement&&s.parentElement.classList.contains('i-name'))s.insertAdjacentHTML('beforeend','<i class="ti ti-pencil fb24-pen" aria-hidden="true"></i>');
+      s.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();s.click();}});
     });
   }
   wrapFn('renderPhases',f=>function(){const r=f.apply(this,arguments);try{decorate();}catch(e){console.warn('fb24 phases',e);}return r;});
@@ -39461,7 +39470,9 @@ tr.fb25c-est-row td{padding:2px 6px 8px!important;border-top:0!important;}
 /*fb25c-pure-start*/
 const FB25C_PURE=(function(){
   const STOP=new Set('the and for with from into onto this that job jobs task tasks up out on in of to a an at by do re v1 v2 v3 r1 r2 eod due urgent asap done today tomorrow'.split(' '));
-  const stem=w=>String(w||'').replace(/[^a-z0-9]/g,'').replace(/(ing|ies|es|s)$/,m=>m==='ies'?'y':'');
+  // "december" and "Dec" are the same word in a job name ("PSN PAID Dec Retainer")
+  const MON={january:'jan',february:'feb',march:'mar',april:'apr',june:'jun',july:'jul',august:'aug',september:'sep',sept:'sep',october:'oct',november:'nov',december:'dec'};
+  const stem=w=>{const x=String(w||'').replace(/[^a-z0-9]/g,'');if(MON[x])return MON[x];return x.replace(/(ing|ies|es|s)$/,m=>m==='ies'?'y':'');};
   const tok=t=>String(t||'').toLowerCase().split(/[^a-z0-9]+/).map(stem).filter(x=>x.length>=3&&!STOP.has(x)&&!/^\d+$/.test(x));
   // "Animation (30s)", "animations" and "ANIMATION 2" are one kind of item
   const normItem=n=>String(n||'').toLowerCase().replace(/\d+/g,' ').split(/[^a-z]+/).map(stem).filter(x=>x.length>=2&&x!=='and').join(' ');
@@ -39512,7 +39523,7 @@ const FB25C_PURE=(function(){
       x.nt.forEach(t=>{if(toks.has(t)){sN+=idf(t);nh++;hit.push(t);nameIdx.push(toks.get(t));}});
       x.ct.forEach(t=>{if(toks.has(t)&&!x.nt.has(t)){sC+=idf(t);ch++;hit.push(t);}});
       if(!nh&&!ch)continue;
-      const s=sN+sC*0.7+(x.nt.size?nh/x.nt.size:0)+((personal&&personal.get(x.j.id))||0)*1.5;
+      const s=sN+sC*0.7+(x.nt.size?nh/x.nt.size:0)+((personal&&personal.get(x.j.id))||0)*0.6;
       out.push({j:x.j,s,nh,nt:x.nt.size,ch,hit,nameIdx});}
     return out.sort((a,b)=>b.s-a.s);
   }
@@ -39556,6 +39567,8 @@ function build(){
   const T=performance.now(),a=(typeof stLoggedTimes!=='undefined'&&stLoggedTimes)||[],n=a.length;
   const d30=isoAdd(-30),d28=isoAdd(-28),d365=isoAdd(-365);
   const pkBySt=new Map();Object.keys(people||{}).forEach(k=>{const s=people[k]&&people[k]._stId;if(s!=null)pkBySt.set(String(s),k);});
+  const jobItemAll=new Map(),jobNameAll=new Map(),coName=new Map(),coByJn=new Map();
+  (jobs||[]).forEach(j=>{if(j&&j.company)coByJn.set(String(j.id),String(j.company).toLowerCase().trim());});
   const userJob30=new Map(),userItem=new Map(),userName=new Map(),nameUser=new Map(),jobLast=new Map(),jobRecent=new Map(),wordName=new Map(),jobWord=new Map();
   const nc=new Map(),wc=new Map(),jnBySt=new Map();
   const noteWords=s=>{let r=wc.get(s);if(!r){r=[...new Set(tok(s))].slice(0,6);wc.set(s,r);}return r;};
@@ -39568,6 +39581,7 @@ function build(){
       if(d>=d28){let r=jobRecent.get(jn);if(!r)jobRecent.set(jn,r={m:0,s:0});r.m+=m;r.s+=(+e.totalExTax||0);}}
     const ik=e.jobItemUser&&e.jobItemUser.jobItemId!=null?String(e.jobItemUser.jobItemId):(e.itemId!=null?String(e.itemId):'');
     let nm=nc.get(e.itemName);if(nm===undefined){nm=normItem(e.itemName);nc.set(e.itemName,nm);}
+    if(m>0&&jn){if(ik)push(jobItemAll,jn+'|'+ik,m);if(nm){push(jobNameAll,jn+'|'+nm,m);const co=coByJn.get(jn);if(co&&d>=d365)push(coName,co+'|'+nm,m);}}
     if(pk&&m>0){
       if(jn&&d>=d30){let u=userJob30.get(pk);if(!u)userJob30.set(pk,u=new Map());inc(u,jn,m);}
       if(d>=d365){if(ik)push(userItem,pk+'|'+ik,m);
@@ -39575,7 +39589,7 @@ function build(){
     }
     if(e.notes&&nm){for(const w of noteWords(String(e.notes))){inc2(wordName,w,nm);if(jn&&ik)inc2(jobWord,jn+'|'+w,ik);}}
   }
-  IX={a,n,f:a[0],l:a[n-1],userJob30,userItem,userName,nameUser,jobLast,jobRecent,wordName,jobWord,ms:Math.round(performance.now()-T),at:Date.now()};
+  IX={a,n,f:a[0],l:a[n-1],jobItemAll,jobNameAll,coName,userJob30,userItem,userName,nameUser,jobLast,jobRecent,wordName,jobWord,ms:Math.round(performance.now()-T),at:Date.now()};
   return IX;
 }
 // The index as it is now (maybe a little behind); a rebuild is queued for idle time, never run inline.
@@ -39678,10 +39692,15 @@ function hookJob(c){
   // words from a job's own name beat a client's name ("brand refresh hypothetical council")
   if(best.j!==out.job.j&&best.nh>0&&(!cur||best.s>cur.s*1.15)){
     const k='job:'+best.hit.join(' ');
-    if(!dz.has(k)){out.job={j:best.j,byName:true,key:k,raw:best.hit.join(' ')};if(best.nh===best.nt)best.nameIdx.forEach(i=>used.add(i));}
+    if(!dz.has(k)){out.job={j:best.j,byName:true,key:k,raw:words.filter(w=>best.hit.includes(stem(w.n))).map(w=>w.raw).join(' ')||best.hit.join(' ')};if(best.nh===best.nt)best.nameIdx.forEach(i=>used.add(i));}
   }
   const top=cands.find(x=>x.j===out.job.j)||best;
-  F.alts=cands.filter(x=>x.j!==out.job.j&&x.s>=top.s*0.5).slice(0,3).map(x=>x.j.id);
+  // The chosen job's own name words ("december" → Dec Retainer) leave the title when it clearly wins
+  const second=cands.find(x=>x!==top);
+  if(top===cands[0]&&top.nh>0&&(!second||top.s>second.s*1.15))top.nameIdx.forEach(i=>used.add(i));
+  // Alternatives must share the words that picked this job, not just one stray word ("design")
+  const th=new Set(top.hit);
+  F.alts=cands.filter(x=>x.j!==out.job.j&&x.s>=top.s*0.75&&x.hit.some(t=>th.has(t))&&x.hit.length>=Math.max(1,top.hit.length-1)).slice(0,3).map(x=>x.j.id);
   F.guess=out.job.raw||'';
 }
 // Item words: a few common ones, then what people wrote when logging on this job and across all jobs
@@ -39711,12 +39730,18 @@ function learnItem(j,words,used){
   const raw=(words.find(w=>stem(w.n)===b.why.w)||{}).raw||b.why.w;
   return{it:b.it,ph:b.ph,word:raw,kind:b.why.kind,c:b.why.c,tot:b.why.tot};
 }
-function usualHours(pk,it){
+function usualHours(pk,it,j){
   const L=ix();if(!L||!it)return null;
+  // This job first (everyone's time on it), then this kind of item for the client, then the person
+  if(j&&L.jobItemAll){const jn=String(j.id),nm=normItem(it.name),co=String(j.company||'').toLowerCase().trim();
+    const tries=[[it._stId!=null?L.jobItemAll.get(jn+'|'+it._stId):null,'this item on '+jn],
+      [L.jobNameAll.get(jn+'|'+nm),(it.name||'this kind of')+' items on '+jn],
+      [co?L.coName.get(co+'|'+nm):null,(it.name||'this kind of')+' items for '+(j.company||'this client')]];
+    for(const [a,scope] of tries)if(a&&a.length>=3)return{h:q15(median(a))/60,n:a.length,scope,src:'job'};}
   let arr=it._stId!=null?L.userItem.get(pk+'|'+it._stId):null,scope='this item';
   if(!arr||arr.length<3){arr=L.userName.get(pk+'|'+normItem(it.name));scope=(it.name||'this kind of')+' items';}
   if(!arr||arr.length<3)return null;
-  const m=q15(median(arr));return{h:m/60,n:arr.length,scope,pk};
+  const m=q15(median(arr));return{h:m/60,n:arr.length,scope,pk,src:'person'};
 }
 function findItem(j,id,name){let r=null;itemsOf(j).forEach(x=>{if(!r&&((id&&String(x.it.id)===String(id))||(!id&&name&&x.it.name===name)))r=x.it;});return r;}
 function hookItem(c){
@@ -39730,7 +39755,7 @@ function hookItem(c){
     }
     const it=out.item?.it||(curItem?findItem(j,$('td-item-id')?.value,curItem):null);
     const hv=($('td-hours')?.value||'').trim();
-    if(it&&!out.hours&&!F.hoursOff&&!hv)F.hours=usualHours(out.person?.pk||assignee(),it);
+    if(it&&!out.hours&&!F.hoursOff&&!hv)F.hours=usualHours(out.person?.pk||assignee(),it,j);
   }
   queueMicrotask(renderBar);
 }
@@ -39760,7 +39785,7 @@ function renderBar(){
     const why=r.kind==='job'?`“${E(r.word)}” was logged on it ${r.c} of ${r.tot} times on this job`:r.kind==='all'?`“${E(r.word)}” is usually logged on ${E(r.it.name)} items (${r.c} of ${r.tot} entries)`:`“${E(r.word)}” usually means ${E(r.it.name)}`;
     rows.push(`<div class="fb25c-s"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fb25c-t">Item <b>${E(r.it.name)}</b>: ${why}.</span>${X("pfmQtUndo('item')",'Not this item')}</div>`);}
   if(F.hours){const h=F.hours,mine=h.pk===MY_PERSON;
-    rows.push(`<div class="fb25c-s"><i class="ti ti-clock" aria-hidden="true"></i><span class="fb25c-t">Usually <b>${E(fH(h.h))}</b> on ${E(h.scope)}, from ${mine?'your':E(first(h.pk))+'’s'} last ${h.n} entries.</span>${B('fb25cUseHours()','Use '+E(fH(h.h)),'pri')}${X('fb25cNoHours()','Hide this suggestion')}</div>`);}
+    rows.push(`<div class="fb25c-s"><i class="ti ti-clock" aria-hidden="true"></i><span class="fb25c-t">Usually <b>${E(fH(h.h))}</b> on ${E(h.scope)}, from ${h.src==='job'?'the last '+h.n+' logged entries':(mine?'your':E(first(h.pk))+'’s')+' last '+h.n+' entries'}.</span>${B('fb25cUseHours()','Use '+E(fH(h.h)),'pri')}${X('fb25cNoHours()','Hide this suggestion')}</div>`);}
   b.innerHTML=rows.join('');b.hidden=!rows.length;
 }
 const resync=()=>{try{window._pfmKit.sync(false);}catch(e){}renderBar();$('td-task')?.focus();};
