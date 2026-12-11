@@ -12193,7 +12193,7 @@ function runGlobalSearch(q){
         [1,2,3,4,5].forEach(d=>{
           (week[d]||[]).forEach(t=>{
             if((`${t.title} ${t.note||''} ${t.job||''} ${t.item||''}`).toLowerCase().includes(q)){
-              out.push({cat:'Tasks',icon:t.done?'ti-circle-check':'ti-circle-dot',title:t.title,sub:`${p.name} · ${DAY_NAMES[d-1]} ${wk}${t.job?' · '+t.job:''}`,fn:()=>{
+              out.push({cat:'Tasks',icon:t.done?'ti-circle-check':'ti-circle-dot',title:t.title,sub:`${p.name} · ${(()=>{const m=_weekKeyMonday(wk);if(!m)return DAY_NAMES[d-1];m.setDate(m.getDate()+d-1);return m.toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'});})()}${t.job?' · '+t.job:''}`,fn:()=>{
                 currentPerson=pk;
                 weekOffset=Math.round((new Date(wk)-new Date(getWeekKey(0)))/(7*86400000));
                 navTo('todo');
@@ -30126,6 +30126,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       const d=dayOf(words,i);
       if(d&&take('day',i,d.len,{d:d.d}))i+=d.len-1;
     }
+    const _hx={out,words,used,kept,take,dis};if(window._fb25cHook)try{window._fb25cHook('pre',_hx);}catch(e){console.warn('fb25c',e);} // fb25c: "with Kit", @name that fits two people
     // a job by name (or client), when no number was typed and no job is picked yet
     if(!out.job&&(!document.getElementById('td-job')?.value||QT.applied.job)&&!document.getElementById('td-personal')?.checked){
       const low=words.map(w=>w.n);let best=null;
@@ -30164,6 +30165,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
             else{let a=fb.idx[0],b=a;for(const i of fb.idx){if(i===b+1)b=i;}if(b>a)for(let i=a;i<=b;i++)used.add(i);}}}
       }
     }
+    if(window._fb25cHook)try{window._fb25cHook('job',_hx);}catch(e){console.warn('fb25c',e);} // fb25c: re-rank a guessed job, "did you mean"
     // 3. the line item: words in the title matched to the job's plan items (phase names help pick between twins)
     {const j=out.job?.j||(document.getElementById('td-job')?.value?jobById(document.getElementById('td-job').value):null);
       const curItem=document.getElementById('td-item')?.value;
@@ -30177,6 +30179,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
           if(!bi||sc>bi.sc)bi={it,ph,sc};});});
         if(bi){const key='item:'+(bi.it.id||bi.it.name);if(!dis.has(key))out.item={it:bi.it,ph:bi.ph,key,raw:bi.it.name};}
       }}
+    if(window._fb25cHook)try{window._fb25cHook('item',_hx);}catch(e){console.warn('fb25c',e);} // fb25c: item learned from logged time, usual hours
     // title = the first line minus the understood words, plus any further lines
     const keep=[];line.replace(/\S+/g,(m,at)=>{const idx=words.findIndex(w=>w.at===at);if(idx<0||!used.has(idx))keep.push(m);return m;});
     if(out.urgent)for(let k=keep.length-1;k>=0;k--){if(/^(urgent|asap)[.,;:!]*$/i.test(keep[k]))keep.splice(k,1);}
@@ -30342,10 +30345,10 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       if(t)ta.value=t;
     }
     QT.saved=true;
-    const due=QT.due,before=new Set();
-    if(due)try{Object.values(getWeekData(currentPerson)).forEach(a=>(a||[]).forEach(t=>before.add(t.id)));}catch(e){}
+    const due=QT.due,before=new Set(),who=(typeof _todoAssignTo!=='undefined'&&_todoAssignTo)||currentPerson; // the task's person, not the board's (fb25c)
+    if(due)try{Object.values(getWeekData(who)).forEach(a=>(a||[]).forEach(t=>before.add(t.id)));}catch(e){}
     const out=_save.apply(this,arguments);
-    if(due)try{Object.values(getWeekData(currentPerson)).forEach(a=>(a||[]).forEach(t=>{if(!before.has(t.id))t.due=due;}));}catch(e){}
+    if(due)try{Object.values(getWeekData(who)).forEach(a=>(a||[]).forEach(t=>{if(!before.has(t.id))t.due=due;}));}catch(e){}
     if($('todo-modal')?.classList.contains('on')){QT.saved=false;ta.value=raw;} // the form stopped the save
     return out;
   };
@@ -30757,8 +30760,9 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     // company: the whole name, or its first word
     if(has('company')){let cos=[];try{cos=mode==='jobs'?jobs.map(j=>j.company):(mode==='qt'?stQuotes:stInvoices).map(x=>(typeof x.company==='string'?x.company:x.company?.name)||'');}catch(e){}
       cos=[...new Set(cos.filter(Boolean))].sort((a,b)=>b.length-a.length);
-      let hit=cos.find(c=>eat(new RegExp(`\\b${nlEsc(c.toLowerCase())}\\b`)));
-      if(!hit)hit=cos.find(c=>{const f=c.toLowerCase().split(/[\s,]+/)[0];return f.length>=3&&!NL_STOP.has(f)&&eat(new RegExp(`\\b${nlEsc(f)}(?:'s)?\\b`));});
+      let hit=window._fb25cCo?window._fb25cCo(cos,t,eat,NL_STOP):null; // fb25c: most words matched wins; a shared first word alone stays a search
+      if(hit===null)hit=cos.find(c=>eat(new RegExp(`\\b${nlEsc(c.toLowerCase())}\\b`)));
+      if(hit===null||hit===undefined)hit=cos.find(c=>{const f=c.toLowerCase().split(/[\s,]+/)[0];return f.length>=3&&!NL_STOP.has(f)&&eat(new RegExp(`\\b${nlEsc(f)}(?:'s)?\\b`));});
       if(hit)add('company',hit);}
     const rest=t.split(' ').filter(w=>w&&!NL_STOP.has(w)&&!/^(before|after|over|under|due|paid|sent)$/.test(w)).join(' ');
     return{chips:out,rest};
@@ -39351,6 +39355,802 @@ body.dark :is(html,#fb25b#fb25b) .fb25b-danger{color:#fff!important;}
   wrap('navTo',f=>function(v){const r=f.apply(this,arguments);if(v==='reporting')later();else closeMenu();return r;});
   window.addEventListener('resize',()=>{closeMenu();later();});
   later();
+})();
+</script>
+<style id="fb25c-style">
+/* ═══ fb25c (Dec 2026) · Learning from logged time: typing suggestions, missing-time nudge, burn rate,
+   estimates from similar items, who to assign, invoice and stale-job nudges. Card style + tokens only. */
+.fb25c-sug{display:flex;flex-direction:column;gap:4px;margin:6px 0 2px;}
+.fb25c-sug[hidden]{display:none;}
+.fb25c-s{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;line-height:1.4;color:var(--muted);padding:5px 6px 5px 9px;border:1px solid var(--faint);border-radius:8px;background:var(--off);}
+.fb25c-s>.ti{font-size:13px;color:var(--muted);flex:none;}
+.fb25c-s b{color:var(--ink);font-weight:600;}
+.fb25c-t{flex:1 1 180px;min-width:0;}
+.fb25c-s.ask{border-color:color-mix(in srgb,var(--warn) 45%,var(--border));background:color-mix(in srgb,var(--warn) 9%,var(--white));}
+.fb25c-s.ask>.ti{color:var(--warn-ink);}
+body.dark .fb25c-s.ask>.ti{color:var(--warn);}
+.fb25c-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;height:24px;max-width:260px;padding:0 9px;border:1px solid var(--border);border-radius:999px;background:var(--white);color:var(--ink);font:500 12px/1 var(--font);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fb25c-btn:hover{border-color:var(--muted);}
+.fb25c-btn:focus-visible,.fb25c-x:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.fb25c-btn.pri{background:var(--ink);color:var(--on-ink,#fff);border-color:var(--ink);}
+.fb25c-btn[disabled]{opacity:.5;cursor:default;}
+.fb25c-x{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;color:var(--muted);cursor:pointer;flex:none;}
+.fb25c-x:hover{background:var(--faint);color:var(--ink);}
+.fb25c-x .ti{font-size:13px;}
+/* Dashboard: missing time */
+.fb25c-card{background:var(--white);border:1px solid var(--border);border-radius:var(--r-card);padding:14px 16px 6px;box-shadow:var(--shadow-s);margin-bottom:22px;}
+.fb25c-card-hd{display:flex;align-items:flex-start;gap:10px;}
+.fb25c-card-hd>.fb25c-ico{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none;background:color-mix(in srgb,var(--info-ink) 11%,var(--white));color:var(--info-ink);}
+body.dark .fb25c-card-hd>.fb25c-ico{color:color-mix(in srgb,var(--info-ink) 55%,#fff);background:color-mix(in srgb,var(--info-ink) 22%,var(--white));}
+.fb25c-card-t{font:600 15px/1.3 var(--display);color:var(--ink);}
+.fb25c-why{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.4;}
+.fb25c-card-hd .fb25c-hm{flex:1;min-width:0;}
+.fb25c-rows{margin-top:8px;}
+.fb25c-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--faint);font-size:13px;color:var(--ink);}
+.fb25c-row .m{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb25c-row .m small{display:block;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;}
+/* Needs attention rows with actions */
+.att-card .fb25c-why{padding:0 4px 6px;margin:-4px 0 0;font-size:11.5px;}
+.att-row2 .fb25c-acts{display:flex;gap:4px;align-items:center;flex:none;}
+.att-row2 .fb25c-acts .fb25c-btn{height:22px;padding:0 8px;font-size:11.5px;}
+/* Job: burn-rate forecast under Progress */
+.fb25c-fc{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:9px 11px;border-radius:10px;background:var(--off);border:1px solid var(--faint);font-size:12.5px;line-height:1.45;color:var(--ink);}
+.fb25c-fc>.ti{font-size:15px;color:var(--muted);margin-top:1px;flex:none;}
+.fb25c-fc .w{display:block;color:var(--muted);font-size:11.5px;}
+.fb25c-fc.warn{background:color-mix(in srgb,var(--warn) 9%,var(--white));border-color:color-mix(in srgb,var(--warn) 35%,var(--border));}
+.fb25c-fc.warn>.ti{color:var(--warn-ink);}
+.fb25c-fc.over{background:color-mix(in srgb,var(--danger-ink) 7%,var(--white));border-color:color-mix(in srgb,var(--danger-ink) 30%,var(--border));}
+.fb25c-fc.over>.ti{color:var(--danger-ink);}
+body.dark .fb25c-fc.warn>.ti{color:var(--warn);}body.dark .fb25c-fc.over>.ti{color:color-mix(in srgb,var(--danger-ink) 55%,#fff);}
+/* Estimates from similar items (Edit item, Add item row, quote lines) */
+.fb25c-est{margin-top:6px;}
+tr.fb25c-est-row td{padding:2px 6px 8px!important;border-top:0!important;}
+/* Who to assign, at the top of the item's team picker */
+.fb25c-team{padding:8px 10px;border-bottom:1px solid var(--faint);}
+.fb25c-team-hd{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);}
+.fb25c-team-hd span{flex:1;}
+.fb25c-team-r{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:5px 6px;border-radius:8px;cursor:pointer;font-size:12.5px;color:var(--ink);}
+.fb25c-team-r:hover,.fb25c-team-r:focus-visible{background:var(--off);}
+.fb25c-team-r .d{width:8px;height:8px;border-radius:50%;flex:none;}
+.fb25c-team-r .n{flex:1;min-width:0;}
+.fb25c-team-r small{display:block;font-size:11px;color:var(--muted);}
+.fb25c-team-r .ti{color:var(--muted);font-size:14px;}
+.fb25c-team-r[aria-pressed="true"] .ti{color:var(--ok-ink);}
+</style>
+<script id="fb25c-script">
+// ═══ fb25c · Typing that learns from logged time, plus nudges built from the same data ══════════════
+// All in this browser, no AI service, nothing written to Streamtime or Xero.
+//  1 Typing fixes: "with Kit" also adds the task for Kit · an @name or "with" name that fits two people
+//    asks which · a guessed job offers "did you mean" (and words in a job's name beat client words) ·
+//    Save & log without a job is blocked · ⌘K "log …" logs through the task flow (job + item kept) ·
+//    ⌘K "todo …" opens the typing form · "Describe a filter" picks the client that matches most words.
+//  2 Learning: job matches rank by what this person logged in the last 30 days (+ jobs picked or typed),
+//    item words learned per job from logged notes (plus a few common words), usual hours offered.
+//  3 Missing time on the Dashboard · 4 burn-rate forecast (job Progress + Needs attention) ·
+//  5 estimates from similar past items · 6 who to assign · 7 invoice nudges (money only) · 8 stale jobs.
+// Logged time is indexed once, on idle, and rebuilt lazily when the data changes; nothing blocks a page.
+// The parser calls window._fb25cHook('pre'|'job'|'item', ctx) from pfm-script.
+(function(){
+'use strict';
+/*fb25c-pure-start*/
+const FB25C_PURE=(function(){
+  const STOP=new Set('the and for with from into onto this that job jobs task tasks up out on in of to a an at by do re v1 v2 v3 r1 r2 eod due urgent asap done today tomorrow'.split(' '));
+  const stem=w=>String(w||'').replace(/[^a-z0-9]/g,'').replace(/(ing|ies|es|s)$/,m=>m==='ies'?'y':'');
+  const tok=t=>String(t||'').toLowerCase().split(/[^a-z0-9]+/).map(stem).filter(x=>x.length>=3&&!STOP.has(x)&&!/^\d+$/.test(x));
+  // "Animation (30s)", "animations" and "ANIMATION 2" are one kind of item
+  const normItem=n=>String(n||'').toLowerCase().replace(/\d+/g,' ').split(/[^a-z]+/).map(stem).filter(x=>x.length>=2&&x!=='and').join(' ');
+  const median=a=>{if(!a||!a.length)return 0;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+  const q15=m=>Math.max(15,Math.round(m/15)*15); // minutes to the nearest 15
+  // Company in a filter sentence: the company sharing the most words in a row with the text wins.
+  // Several equally good (a shared first word, "testbed") → false: the words stay a plain search.
+  const LEGAL=/^(ltd|limited|inc|co|nz|llc|pty|group|\d+)$/;
+  function matchCompany(cos,text,stop){
+    const t=' '+String(text||'').toLowerCase().replace(/'s\b/g,'')+' ';
+    const tw=t.trim().split(/\s+/).filter(Boolean);if(!tw.length)return false;
+    const words=c=>c.toLowerCase().split(/[\s,]+/).map(x=>x.replace(/[^a-z0-9&]/g,'')).filter(Boolean);
+    let best=[],bk=0;
+    for(const c of cos){
+      const cw=words(c);if(!cw.length)continue;
+      for(let i=0;i<tw.length;i++){
+        let k=0;while(k<cw.length&&tw[i+k]===cw[k])k++;
+        if(!k)continue;
+        if(k===1&&(cw[0].length<3||(stop&&stop.has(cw[0]))))continue;
+        const full=cw.slice(k).every(x=>LEGAL.test(x)); // the rest is only "Ltd", "NZ", a number
+        const cand={c,k,full,at:i,len:k,exact:k===cw.length};
+        if(k>bk){best=[cand];bk=k;}else if(k===bk)best.push(cand);
+        break;
+      }
+    }
+    if(!best.length)return false;
+    let pick=best.length===1?best[0]:null;
+    if(!pick){const ex=best.filter(b=>b.exact);if(ex.length===1)pick=ex[0];}
+    if(!pick){const fu=best.filter(b=>b.full);if(fu.length===1)pick=fu[0];}
+    if(!pick)return false;
+    return{name:pick.c,phrase:tw.slice(pick.at,pick.at+pick.len).join(' ')};
+  }
+  // Burn rate: recent pace against what is left. Dates are local midnight ms.
+  function forecast(o){
+    const planned=o.plannedMins||0,logged=o.loggedMins||0,weeks=o.weeks||4;
+    if(planned<=0)return null;
+    const paceH=(o.recentMins||0)/60/weeks,leftH=(planned-logged)/60;
+    if(leftH<=0)return{state:'over',paceH,leftH,overH:-leftH};
+    if(paceH<0.25)return{state:'idle',paceH,leftH};
+    const days=Math.ceil(leftH/paceH*7),date=o.today+days*864e5;
+    return{state:'runout',paceH,leftH,date,days,beforeDue:o.due?date<o.due:false};
+  }
+  // Jobs scored against the typed words: words in the job's name count most, client words less,
+  // rare words more than common ones, then what this person logged lately.
+  function scoreJobs(list,df,N,toks,personal){
+    const idf=t=>Math.log(1+N/(df.get(t)||1)),out=[];
+    for(const x of list){let sN=0,sC=0,nh=0,ch=0;const hit=[],nameIdx=[];
+      x.nt.forEach(t=>{if(toks.has(t)){sN+=idf(t);nh++;hit.push(t);nameIdx.push(toks.get(t));}});
+      x.ct.forEach(t=>{if(toks.has(t)&&!x.nt.has(t)){sC+=idf(t);ch++;hit.push(t);}});
+      if(!nh&&!ch)continue;
+      const s=sN+sC*0.7+(x.nt.size?nh/x.nt.size:0)+((personal&&personal.get(x.j.id))||0)*1.5;
+      out.push({j:x.j,s,nh,nt:x.nt.size,ch,hit,nameIdx});}
+    return out.sort((a,b)=>b.s-a.s);
+  }
+  return{STOP,stem,tok,normItem,median,q15,matchCompany,forecast,scoreJobs};
+})();
+/*fb25c-pure-end*/
+const P=FB25C_PURE,{stem,tok,normItem,median,q15}=P;
+const $=id=>document.getElementById(id);
+const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const A=s=>E(String(s)).replace(/\\/g,'\\\\'); // inside onclick='…' attributes we only pass ids
+const money=()=>{try{return !!_showMoney();}catch(e){return false;}};
+const canDo=k=>{try{return typeof can!=='function'||!!can(k);}catch(e){return false;}};
+const fH=h=>{try{return formatHrs(h)||'0h';}catch(e){return h+'h';}};
+const fM=m=>fH(Math.round(m)/60);
+const DAY=864e5,MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const t0=()=>{const t=new Date();t.setHours(0,0,0,0);return t;};
+const isoAdd=n=>{const d=t0();d.setDate(d.getDate()+n);return _localISO(d);};
+const shortD=ms=>{const d=new Date(ms);return`${d.getDate()} ${MN[d.getMonth()]}`;};
+const pd=s=>{const d=new Date(String(s).slice(0,10)+'T00:00:00');return isNaN(d)?null:d;};
+const jb=id=>{if(id==null||id==='')return null;id=String(id);return (typeof jobs!=='undefined'?jobs:[]).find(j=>String(j.id)===id)||null;};
+const QT=()=>(window._pfmKit&&window._pfmKit.QT)||{applied:{},dismissed:new Set()};
+const modalOn=()=>!!$('todo-modal')?.classList.contains('on');
+const assignee=()=>(typeof _todoAssignTo!=='undefined'&&_todoAssignTo)||MY_PERSON;
+const pname=k=>(people[k]&&people[k].name)||'';
+const first=k=>pname(k).split(' ')[0];
+
+// ── dismissals: written on click only (never per keystroke) ──
+const DKEY='cc_fb25c_dismiss';
+let DIS=null;
+const dis=()=>{if(!DIS){try{DIS=new Set(JSON.parse(localStorage.getItem(DKEY)||'[]'));}catch(e){DIS=new Set();}}return DIS;};
+const dismissed=k=>dis().has(k);
+function dismiss(k){dis().add(k);try{localStorage.setItem(DKEY,JSON.stringify([...dis()].slice(-400)));}catch(e){}}
+
+// ═══ Index over logged time (built once on idle; rebuilt lazily when the data changes) ═══
+let IX=null,pending=false;
+const ixFresh=()=>{const a=(typeof stLoggedTimes!=='undefined'&&stLoggedTimes)||[],n=a.length;return !!IX&&IX.a===a&&IX.n===n&&IX.f===a[0]&&IX.l===a[n-1];};
+function inc(m,k,v){m.set(k,(m.get(k)||0)+v);}
+function inc2(m,k,k2){let x=m.get(k);if(!x)m.set(k,x=new Map());x.set(k2,(x.get(k2)||0)+1);}
+function push(m,k,v){const r=m.get(k);if(r)r.push(v);else m.set(k,[v]);}
+function build(){
+  const T=performance.now(),a=(typeof stLoggedTimes!=='undefined'&&stLoggedTimes)||[],n=a.length;
+  const d30=isoAdd(-30),d28=isoAdd(-28),d365=isoAdd(-365);
+  const pkBySt=new Map();Object.keys(people||{}).forEach(k=>{const s=people[k]&&people[k]._stId;if(s!=null)pkBySt.set(String(s),k);});
+  const userJob30=new Map(),userItem=new Map(),userName=new Map(),nameUser=new Map(),jobLast=new Map(),jobRecent=new Map(),wordName=new Map(),jobWord=new Map();
+  const nc=new Map(),wc=new Map(),jnBySt=new Map();
+  const noteWords=s=>{let r=wc.get(s);if(!r){r=[...new Set(tok(s))].slice(0,6);wc.set(s,r);}return r;};
+  for(let i=0;i<n;i++){const e=a[i];if(!e)continue;
+    let jn='';
+    if(e.job&&e.job.number!=null)jn=String(e.job.number);
+    else if(e.jobId!=null){jn=jnBySt.get(e.jobId);if(jn===undefined){const x=typeof _perfJobByStId==='function'?_perfJobByStId(e.jobId):null;jn=x?String(x.id):'';jnBySt.set(e.jobId,jn);}}
+    const d=String(e.date||'').slice(0,10),m=+e.minutes||0,pk=pkBySt.get(String(e.userId));
+    if(jn){const l=jobLast.get(jn);if(!l||d>l)jobLast.set(jn,d);
+      if(d>=d28){let r=jobRecent.get(jn);if(!r)jobRecent.set(jn,r={m:0,s:0});r.m+=m;r.s+=(+e.totalExTax||0);}}
+    const ik=e.jobItemUser&&e.jobItemUser.jobItemId!=null?String(e.jobItemUser.jobItemId):(e.itemId!=null?String(e.itemId):'');
+    let nm=nc.get(e.itemName);if(nm===undefined){nm=normItem(e.itemName);nc.set(e.itemName,nm);}
+    if(pk&&m>0){
+      if(jn&&d>=d30){let u=userJob30.get(pk);if(!u)userJob30.set(pk,u=new Map());inc(u,jn,m);}
+      if(d>=d365){if(ik)push(userItem,pk+'|'+ik,m);
+        if(nm){push(userName,pk+'|'+nm,m);let x=nameUser.get(nm);if(!x)nameUser.set(nm,x=new Map());inc(x,pk,m);}}
+    }
+    if(e.notes&&nm){for(const w of noteWords(String(e.notes))){inc2(wordName,w,nm);if(jn&&ik)inc2(jobWord,jn+'|'+w,ik);}}
+  }
+  IX={a,n,f:a[0],l:a[n-1],userJob30,userItem,userName,nameUser,jobLast,jobRecent,wordName,jobWord,ms:Math.round(performance.now()-T),at:Date.now()};
+  return IX;
+}
+// The index as it is now (maybe a little behind); a rebuild is queued for idle time, never run inline.
+function ix(){if(!ixFresh())later();return IX;}
+function later(){
+  if(pending)return;pending=true;
+  const go=()=>{pending=false;if(!(typeof stLoggedTimes!=='undefined'&&stLoggedTimes.length)){setTimeout(later,2000);return;}
+    if(ixFresh())return;try{build();}catch(e){console.warn('fb25c index',e);return;}afterBuild();};
+  (window.requestIdleCallback||(f=>setTimeout(f,200)))(go,{timeout:3000});
+}
+// After a (re)build, refresh only the bits that read it, and only if they are on screen
+function afterBuild(){
+  try{if(!$('view-dashboard')?.classList.contains('hidden'))decorateDash();}catch(e){}
+  try{const j=activeJobId&&jb(activeJobId);if(j&&!$('view-detail')?.classList.contains('hidden'))drawForecast(j);}catch(e){}
+  try{if(modalOn()&&window._pfmKit)window._pfmKit.sync(false);}catch(e){}
+}
+
+// ═══ 2 · Personal job ranking (replaces "last 5 jobs picked in this browser" inside the task form) ═══
+const _origRecent=typeof _recentJobIds==='function'?_recentJobIds:()=>[];
+function personalScores(pk){
+  const sc=new Map(),L=ix(),m=L&&L.userJob30.get(pk);
+  if(m)m.forEach((v,k)=>sc.set(k,v/60));
+  _origRecent().forEach((id,i)=>{id=String(id);sc.set(id,(sc.get(id)||0)+Math.max(1,6-i)*1.5);}); // picked or typed lately
+  const out=new Map();let max=0;
+  sc.forEach((v,k)=>{const j=jb(k);if(j&&j.status==='inplay'){out.set(String(j.id),v);if(v>max)max=v;}});
+  if(max>0)out.forEach((v,k)=>out.set(k,v/max));
+  return out;
+}
+function rankIds(pk){const s=personalScores(pk);return [...s.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);}
+try{
+  const R=function(){if(modalOn())try{return rankIds(assignee()).slice(0,8);}catch(e){}return _origRecent();};
+  window._recentJobIds=R;_recentJobIds=R; // the task form's job index, suggestions and picker read this
+}catch(e){}
+
+// ═══ 1 · Parser extensions (called from pfm-script's parse) ═══
+const F={};
+function resetF(){F.pinWho={};F.pinJob=null;F.ambig=null;F.alts=[];F.guess='';F.withPks=[];F.withKey='';F.itemWhy=null;F.hours=null;F.hoursOff=false;F.altsOff=false;}
+resetF();
+const NOTWHO=new Set('client clients team them him her you me us everyone everybody the all printer supplier agency studio'.split(' '));
+const key=w=>String(w||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+// Everyone an @word / name could mean (qt2 _qt2Who returns only a unique one)
+function whoAll(word,namesOnly){
+  const s=key(word);if(s.length<2)return[];
+  if(F.pinWho[s])return[F.pinWho[s]];
+  let ks=[];try{ks=activePeople();}catch(e){ks=Object.keys(people||{});}
+  const parts=k=>String(people[k].name||'').toLowerCase().replace(/[^a-z0-9\s]/g,'').trim().split(/\s+/).filter(Boolean);
+  const byFirst=ks.filter(k=>parts(k)[0]===s||parts(k).join('')===s);
+  if(namesOnly)return byFirst;
+  const inis=k=>{const w=parts(k),o=new Set();const st=key(people[k].initials);if(st)o.add(st);if(w.length>1){o.add(w[0][0]+w[w.length-1][0]);o.add(w.map(x=>x[0]).join(''));}const nn=key(people[k].nickname);if(nn)o.add(nn);return o;};
+  const byIni=ks.filter(k=>inis(k).has(s));
+  const all=[...new Set([...byFirst,...byIni])];
+  if(all.length){if(all.length===1)return all;if(byFirst.length===1)return byFirst;if(byIni.length===1&&!byFirst.length)return byIni;return byFirst.length?byFirst:all;}
+  return ks.filter(k=>parts(k)[0].startsWith(s)||parts(k).join('').startsWith(s));
+}
+// a name chosen from "Which Bram?" sticks for this form
+if(typeof window._qt2Who==='function'){const _w=window._qt2Who;window._qt2Who=function(w){const s=key(w);return F.pinWho[s]||_w.apply(this,arguments);};}
+
+function hookPre(c){
+  const {out,words,used,take}=c;F.ambig=null;F.withPks=[];F.withKey='';
+  const me=out.person?.pk||assignee();
+  for(let i=0;i<words.length;i++){
+    if(used.has(i))continue;const w=words[i];
+    if(/^@[a-z]/i.test(w.raw)){const s=key(w.n.slice(1));if(!F.pinWho[s]){const cs=whoAll(s);if(cs.length>1&&!F.ambig)F.ambig={word:s,shown:w.raw.slice(1).replace(/[^\w-]+$/,''),cands:cs.slice(0,6),kind:'@'};}continue;}
+    if(w.n==='with'&&!out.with){
+      const pks=[];let j=i+1,len=0;
+      while(j<words.length&&!used.has(j)){
+        const nw=words[j].n.replace(/'s$/,'');
+        if(pks.length&&(nw==='and'||nw==='&')){j++;continue;}
+        const s=key(nw);if(s.length<3||NOTWHO.has(s))break;
+        const cs=whoAll(s,true);
+        if(!cs.length)break;
+        if(cs.length>1){if(!F.ambig)F.ambig={word:s,shown:words[j].raw.replace(/[^\w-]+$/,''),cands:cs.slice(0,6),kind:'with'};break;}
+        if(cs[0]!==me&&!pks.includes(cs[0]))pks.push(cs[0]);
+        len=j-i+1;j++;
+      }
+      if(pks.length&&len&&take('with',i,len,{pks},true)){F.withPks=pks;F.withKey=out.with.key;}
+    }
+  }
+}
+let JT=null;
+function jobTok(){
+  if(JT&&JT.a===jobs&&JT.n===jobs.length)return JT;
+  const list=[],df=new Map();
+  jobs.forEach(j=>{if(j.status!=='inplay')return;
+    const nt=new Set(tok(j.name)),ct=new Set(tok(String(j.company||'').replace(/(\s+(ltd|limited|inc|co|nz|llc|pty|group|\d+)\.?)+$/i,'')));
+    list.push({j,nt,ct});new Set([...nt,...ct]).forEach(t=>df.set(t,(df.get(t)||0)+1));});
+  return JT={a:jobs,n:jobs.length,list,df,N:list.length};
+}
+function hookJob(c){
+  const {out,words,used,kept,dis:dz}=c;F.alts=[];F.guess='';
+  if(out.job&&!out.job.byName)return;                                   // a typed job number is not a guess
+  if($('td-job')?.value&&!QT().applied.job)return;                       // picked by hand
+  if($('td-personal')?.checked)return;
+  if(F.pinJob){const j=jb(F.pinJob);if(j){out.job={j,byName:true,key:'job:pin:'+j.id,raw:F.pinRaw||''};return;}}
+  if(!out.job)return;
+  const toks=new Map();words.forEach((w,i)=>{if(kept.has(i)||/^@/.test(w.raw))return;const t=stem(w.n);if(t.length>=3&&!P.STOP.has(t)&&!/^\d+$/.test(t)&&!toks.has(t))toks.set(t,i);});
+  const T=jobTok(),cands=P.scoreJobs(T.list,T.df,T.N,toks,personalScores(out.person?.pk||assignee()));
+  if(!cands.length)return;
+  const cur=cands.find(x=>x.j===out.job.j),best=cands[0];
+  // words from a job's own name beat a client's name ("brand refresh hypothetical council")
+  if(best.j!==out.job.j&&best.nh>0&&(!cur||best.s>cur.s*1.15)){
+    const k='job:'+best.hit.join(' ');
+    if(!dz.has(k)){out.job={j:best.j,byName:true,key:k,raw:best.hit.join(' ')};if(best.nh===best.nt)best.nameIdx.forEach(i=>used.add(i));}
+  }
+  const top=cands.find(x=>x.j===out.job.j)||best;
+  F.alts=cands.filter(x=>x.j!==out.job.j&&x.s>=top.s*0.5).slice(0,3).map(x=>x.j.id);
+  F.guess=out.job.raw||'';
+}
+// Item words: a few common ones, then what people wrote when logging on this job and across all jobs
+const SYN0={amends:'revisions amends proofing',amend:'revisions amends',tweaks:'revisions',changes:'revisions',feedback:'revisions',fixes:'revisions',
+  copy:'copywriting',words:'copywriting',proof:'proofing',proofread:'proofing',anim:'animation',motion:'animation',dev:'development',build:'development',code:'development',coding:'development',
+  meeting:'meetings',call:'meetings',catchup:'meetings',edit:'editing',cut:'editing',shoot:'photography',photos:'photography',retouch:'retouching',layout:'design',layouts:'design',concepts:'design',
+  testing:'qa',test:'qa',pm:'account management',admin:'account management',art:'artwork',print:'print management'};
+const SYN=new Map(Object.entries(SYN0).map(([k,v])=>[stem(k),new Set(tok(v))]));
+function itemsOf(j){const o=[];const phs=(j.id===activeJobId&&Array.isArray(phases)&&phases.length)?phases:(j.phases||[]);phs.forEach(ph=>(ph.items||[]).forEach(it=>o.push({it,ph})));return o;}
+function learnItem(j,words,used){
+  const tw=[];words.forEach((w,i)=>{if(used.has(i)||/^@/.test(w.raw))return;const t=stem(w.n);if(t.length>=2&&!P.STOP.has(t)&&!/^\d+$/.test(t))tw.push(t);});
+  if(!tw.length)return null;
+  const L=ix(),its=itemsOf(j);if(!its.length)return null;
+  const sc=its.map(x=>({...x,s:0,why:null,nt:new Set(tok(x.it.name)),nm:normItem(x.it.name),ik:String(x.it._stId!=null?x.it._stId:x.it.id)}));
+  for(const t of tw){
+    const syn=SYN.get(t);
+    if(syn)sc.forEach(x=>{if([...x.nt].some(y=>syn.has(y))){x.s+=1;if(!x.why)x.why={w:t,kind:'common'};}});
+    if(!L)continue;
+    const jm=L.jobWord.get(j.id+'|'+t);
+    if(jm){let tot=0;jm.forEach(v=>tot+=v);if(tot>=3)sc.forEach(x=>{const c=jm.get(x.ik)||0;if(c/tot>=0.5){x.s+=2*c/tot;x.why={w:t,kind:'job',c,tot};}});}
+    const gm=L.wordName.get(t);
+    if(gm){let tot=0;gm.forEach(v=>tot+=v);if(tot>=8)sc.forEach(x=>{const c=gm.get(x.nm)||0;if(c/tot>=0.5){x.s+=c/tot;if(!x.why||x.why.kind==='common')x.why={w:t,kind:'all',c,tot};}});}
+  }
+  sc.sort((a,b)=>b.s-a.s||((a.it.status==='complete')-(b.it.status==='complete')));
+  const b=sc[0],n2=sc[1];
+  if(!b||b.s<0.9||(n2&&n2.s>b.s-0.3&&n2.nm!==b.nm))return null;
+  const raw=(words.find(w=>stem(w.n)===b.why.w)||{}).raw||b.why.w;
+  return{it:b.it,ph:b.ph,word:raw,kind:b.why.kind,c:b.why.c,tot:b.why.tot};
+}
+function usualHours(pk,it){
+  const L=ix();if(!L||!it)return null;
+  let arr=it._stId!=null?L.userItem.get(pk+'|'+it._stId):null,scope='this item';
+  if(!arr||arr.length<3){arr=L.userName.get(pk+'|'+normItem(it.name));scope=(it.name||'this kind of')+' items';}
+  if(!arr||arr.length<3)return null;
+  const m=q15(median(arr));return{h:m/60,n:arr.length,scope,pk};
+}
+function findItem(j,id,name){let r=null;itemsOf(j).forEach(x=>{if(!r&&((id&&String(x.it.id)===String(id))||(!id&&name&&x.it.name===name)))r=x.it;});return r;}
+function hookItem(c){
+  const {out,words,used,dis:dz}=c;F.itemWhy=null;F.hours=null;
+  const pj=$('td-job')?.value,j=out.job?.j||(pj?jb(pj):null);
+  if(j&&!$('td-personal')?.checked){
+    const curItem=$('td-item')?.value;
+    if(!out.item&&(!curItem||QT().applied.item)){
+      const r=learnItem(j,words,used);
+      if(r){const k='item:'+(r.it.id||r.it.name);if(!dz.has(k)){out.item={it:r.it,ph:r.ph,key:k,raw:r.it.name};F.itemWhy=r;}}
+    }
+    const it=out.item?.it||(curItem?findItem(j,$('td-item-id')?.value,curItem):null);
+    const hv=($('td-hours')?.value||'').trim();
+    if(it&&!out.hours&&!F.hoursOff&&!hv)F.hours=usualHours(out.person?.pk||assignee(),it);
+  }
+  queueMicrotask(renderBar);
+}
+window._fb25cHook=function(phase,c){if(phase==='pre')hookPre(c);else if(phase==='job')hookJob(c);else if(phase==='item')hookItem(c);};
+
+// The suggestions under the task form's "Understood" chips: each says what it is based on, each can be dismissed
+function bar(){
+  let b=$('fb25c-sug');const anchor=$('pfm-qt')||$('td-task-hint')||$('td-task');
+  if(!anchor)return null;
+  if(!b){b=document.createElement('div');b.id='fb25c-sug';b.className='fb25c-sug';b.setAttribute('aria-live','polite');b.hidden=true;}
+  if(anchor.nextElementSibling!==b)anchor.after(b);
+  return b;
+}
+const X=(fn,label)=>`<button type="button" class="fb25c-x" aria-label="${E(label)}" title="${E(label)}" onmousedown="event.preventDefault()" onclick="${fn}"><i class="ti ti-x" aria-hidden="true"></i></button>`;
+const B=(fn,label,cls,title)=>`<button type="button" class="fb25c-btn${cls?' '+cls:''}"${title?` title="${E(title)}"`:''} onmousedown="event.preventDefault()" onclick="${fn}">${label}</button>`;
+function renderBar(){
+  if(!modalOn()||(typeof editingTaskId!=='undefined'&&editingTaskId)){const b=$('fb25c-sug');if(b){b.hidden=true;b.innerHTML='';}return;}
+  const b=bar();if(!b)return;
+  const Q=QT(),rows=[];
+  if(F.ambig){const a=F.ambig,nm=a.shown.charAt(0).toUpperCase()+a.shown.slice(1);
+    rows.push(`<div class="fb25c-s ask" role="group" aria-label="Which ${E(nm)}?"><i class="ti ti-users" aria-hidden="true"></i><span class="fb25c-t">Which <b>${E(nm)}</b>? ${a.cands.length} people match, so it isn’t ${a.kind==='with'?'added for anyone':'assigned'} yet.</span>${a.cands.map(k=>B(`fb25cWho('${A(a.word)}','${A(k)}')`,E(pname(k)))).join('')}</div>`);}
+  if(F.withPks.length){const nm=F.withPks.map(pname).join(' and ');
+    rows.push(`<div class="fb25c-s"><i class="ti ti-users-plus" aria-hidden="true"></i><span class="fb25c-t">Also adds it for <b>${E(nm)}</b>, from “with ${E(F.withPks.map(first).join(' and '))}”.</span>${X('fb25cNoWith()','Only add it for '+(pname(assignee())||'this person'))}</div>`);}
+  if(F.alts.length&&!F.altsOff&&Q.applied.job){
+    rows.push(`<div class="fb25c-s"><i class="ti ti-help-circle" aria-hidden="true"></i><span class="fb25c-t">The job is a guess from “${E(F.guess)}”. Did you mean</span>${F.alts.map(id=>{const j=jb(id);return j?B(`fb25cJob('${A(id)}')`,E(j.id+' '+j.name),'',j.id+' '+j.name+(j.company?' · '+j.company:'')):'';}).join('')}${X('fb25cNoAlts()','Keep this job')}</div>`);}
+  if(F.itemWhy&&Q.applied.item){const r=F.itemWhy;
+    const why=r.kind==='job'?`“${E(r.word)}” was logged on it ${r.c} of ${r.tot} times on this job`:r.kind==='all'?`“${E(r.word)}” is usually logged on ${E(r.it.name)} items (${r.c} of ${r.tot} entries)`:`“${E(r.word)}” usually means ${E(r.it.name)}`;
+    rows.push(`<div class="fb25c-s"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fb25c-t">Item <b>${E(r.it.name)}</b>: ${why}.</span>${X("pfmQtUndo('item')",'Not this item')}</div>`);}
+  if(F.hours){const h=F.hours,mine=h.pk===MY_PERSON;
+    rows.push(`<div class="fb25c-s"><i class="ti ti-clock" aria-hidden="true"></i><span class="fb25c-t">Usually <b>${E(fH(h.h))}</b> on ${E(h.scope)}, from ${mine?'your':E(first(h.pk))+'’s'} last ${h.n} entries.</span>${B('fb25cUseHours()','Use '+E(fH(h.h)),'pri')}${X('fb25cNoHours()','Hide this suggestion')}</div>`);}
+  b.innerHTML=rows.join('');b.hidden=!rows.length;
+}
+const resync=()=>{try{window._pfmKit.sync(false);}catch(e){}renderBar();$('td-task')?.focus();};
+window.fb25cWho=function(word,k){F.pinWho[key(word)]=k;F.ambig=null;resync();};
+window.fb25cNoWith=function(){if(F.withKey)QT().dismissed.add(F.withKey);F.withPks=[];resync();};
+window.fb25cJob=function(id){F.pinJob=String(id);F.pinRaw=F.guess;F.alts=[];resync();};
+window.fb25cNoAlts=function(){F.altsOff=true;renderBar();};
+window.fb25cNoHours=function(){F.hoursOff=true;F.hours=null;renderBar();};
+window.fb25cUseHours=function(){const h=F.hours;if(!h)return;const el=$('td-hours');if(el){el.value=fH(h.h);el.dispatchEvent(new Event('input',{bubbles:true}));}F.hours=null;F.hoursOff=true;renderBar();};
+// keep the usual-hours suggestion in step when the item is picked by hand
+if(typeof _setItemPickerLabel==='function'){const _si=_setItemPickerLabel;window._setItemPickerLabel=_setItemPickerLabel=function(){const r=_si.apply(this,arguments);if(modalOn())setTimeout(()=>{try{window._pfmKit.sync(false);}catch(e){}},0);return r;};}
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='td-hours'&&modalOn()&&F.hours&&e.target.value.trim()){F.hours=null;renderBar();}});
+
+// ── the form: fresh state per open; guards and "with" on save ──
+if(typeof openTodoModal==='function'){const _o=openTodoModal;window.openTodoModal=openTodoModal=function(){resetF();later();const r=_o.apply(this,arguments);renderBar();return r;};}
+if(typeof editTask==='function'){const _e=editTask;window.editTask=editTask=function(){resetF();const r=_e.apply(this,arguments);renderBar();return r;};}
+if(typeof saveTodo==='function'){
+  const _s=saveTodo;
+  window.saveTodo=saveTodo=function(){
+    if((typeof editingTaskId!=='undefined'&&editingTaskId)||!modalOn())return _s.apply(this,arguments);
+    try{window._pfmKit&&window._pfmKit.sync(false);}catch(e){}
+    if(F.ambig&&(F.ambig.kind==='@'||F.ambig.kind==='with')){const nm=F.ambig.shown.charAt(0).toUpperCase()+F.ambig.shown.slice(1);toast(`Choose which ${E(nm)} first: ${F.ambig.cands.length} people match`,'warn');renderBar();$('fb25c-sug')?.querySelector('.fb25c-btn')?.focus();return;}
+    const done=!!$('td-done')?.checked,jobId=$('td-job')?.value,personal=!!$('td-personal')?.checked;
+    if(done&&!jobId&&!personal){toast('Choose a job first: time can only be logged against a job','warn');try{$('td-job-display')?.focus();}catch(e){}return;}
+    const withPks=F.withPks.slice(),who0=assignee(),off0=weekOffset,before=new Set();
+    if(withPks.length)try{Object.values(getWeekData(who0,off0)).forEach(a=>(a||[]).forEach(t=>before.add(t.id)));}catch(e){}
+    const r=_s.apply(this,arguments);
+    if(modalOn())return r; // the form stopped the save
+    try{if(jobId&&typeof _pushRecentJob==='function')_pushRecentJob(jobId);}catch(e){} // typed jobs count as picked
+    if(withPks.length)try{
+      const added=[];Object.entries(getWeekData(who0,off0)).forEach(([d,a])=>(a||[]).forEach(t=>{if(!before.has(t.id))added.push([d,t]);}));
+      added.forEach(([d,t])=>withPks.forEach(pk=>{const wd=getWeekData(pk,off0),c={...t,id:uid('t'),done:false};delete c._loggedEntry;(wd[d]=wd[d]||[]).push(c);}));
+      if(added.length){saveData();try{renderTodo();}catch(e){}toast(`Also added for ${E(withPks.map(pname).join(' and '))}`,'success');}
+    }catch(e){console.warn('fb25c with',e);}
+    return r;
+  };
+}
+
+// ═══ ⌘K: "log …" through the task flow, "todo …" through the typing form ═══
+function itemFromNote(j,note){
+  if(!j||!note)return null;
+  const tw=new Set(tok(note));let best=null;
+  itemsOf(j).forEach(x=>{const nt=tok(x.it.name);const hit=nt.filter(t=>tw.has(t)).length;if(hit&&(!best||hit/nt.length>best.s))best={it:x.it,s:hit/nt.length};});
+  if(best)return best.it;
+  const r=learnItem(j,String(note).split(/\s+/).filter(Boolean).map(raw=>({raw,n:raw.toLowerCase()})),new Set());
+  return r?r.it:null;
+}
+function undoLog(task,pk){
+  const id=task._loggedEntry;
+  const i=(stLoggedTimes||[]).findIndex(e=>e&&e.id===id);if(i>=0)stLoggedTimes.splice(i,1);
+  task.done=false;delete task._loggedEntry;
+  try{persistNativeData();}catch(e){}
+  return _taskJobId(task);
+}
+window._cmdLogTime=_cmdLogTime=function(jobNum,hours,note){
+  const j=jb(jobNum);
+  if(!j){toast(`Job ${E(jobNum)} not found`,'warn');return;}
+  if(j.paused){toast('That job is paused. Resume it first','warn');return;}
+  if(!(hours>0)){toast('Add the time, e.g. log 1h 30m on '+E(j.id),'warn');return;}
+  const pk=MY_PERSON,it=itemFromNote(j,note),day=_todayDayNum(),wd=getWeekData(pk,0);
+  const task={id:uid('t'),title:note||(it?it.name:'Logged via ⌘K'),job:`${j.id} ${j.name}`,jobId:j.id,item:it?it.name:'',itemId:it?it.id:null,hours,urgent:false,personal:false,done:true};
+  (wd[day]=wd[day]||[]).push(task);
+  if(!_logTaskTime(task,pk,_localISO())){const a=wd[day],i=a.indexOf(task);if(i>=0)a.splice(i,1);return;}
+  try{_pushRecentJob(j.id);}catch(e){}
+  saveData();try{_ltRefreshViews(j.id);}catch(e){}
+  const msg=`Logged ${E(fH(hours))} on ${E(j.id)} ${E(j.name)}${it?' · '+E(it.name):''}`;
+  const back=()=>{undoLog(task,pk);const a=wd[day],i=a.indexOf(task);if(i>=0)a.splice(i,1);saveData();try{_ltRefreshViews(j.id);}catch(e){}};
+  if(typeof window.fb20Undo==='function')window.fb20Undo(msg,back,'success');else toast(msg,'success');
+};
+if(typeof _parseGsCommand==='function'){
+  const _pc=_parseGsCommand;
+  window._parseGsCommand=_parseGsCommand=function(raw){
+    if(/^todo\s/i.test(String(raw||'').trim()))return null; // "todo …" opens the typing form (below)
+    const r=_pc.apply(this,arguments);
+    try{const m=String(raw||'').match(/^log\s+(\S+)\s+(?:on\s+)?#?(\d{3,7})(?:\s+(.+))?$/i);
+      if(r&&m){const j=jb(m[2]),it=j?itemFromNote(j,(m[3]||'').trim()):null;if(j)r.sub=`Logs it as done today${it?' on '+it.name:''}, like ticking a task${m[3]?' · “'+m[3].trim()+'”':''}`;}}catch(e){}
+    return r;
+  };
+}
+if(typeof window.runGlobalSearch==='function'){
+  const _r=window.runGlobalSearch;
+  window.runGlobalSearch=runGlobalSearch=function(q){
+    const r=_r.apply(this,arguments);
+    try{const m=String(q||'').trim().match(/^todo\s*:?\s+(.+)$/i);
+      if(m&&m[1].trim()&&typeof window._qt2OpenTask==='function'){const t=m[1].trim();
+        _gsResults=[{cat:'Actions',icon:'ti-square-plus',title:`Add task: ${t}`,sub:'Opens the task form with this filled in: job, hours, dates and @people are read from it',fn:()=>window._qt2OpenTask(t),_qt2:1},..._gsResults.filter(x=>!x._qt2)].slice(0,30);
+        _gsSel=0;renderGsResults(String(q).trim().toLowerCase());}}catch(e){console.warn('fb25c gs',e);}
+    return r;
+  };
+}
+
+// ═══ Describe a filter: the client with the most matching words ═══
+window._fb25cCo=function(cos,t,eat,stop){
+  const m=P.matchCompany(cos,t,stop);if(!m)return false;
+  const re=new RegExp('\\b'+m.phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+"(?:'s)?\\b");eat(re);return m.name;
+};
+
+// ═══ 3 · Missing time (Dashboard) ═══
+function lastWorkday(pk){
+  const days=(people[pk]&&people[pk].days)||[1,2,3,4,5],d0=t0();
+  for(let i=1;i<=10;i++){const x=new Date(d0);x.setDate(d0.getDate()-i);const w=x.getDay();if(w===0||w===6||!days.includes(w))continue;
+    const s=_localISO(x);if(typeof _ccAwayOn==='function'&&_ccAwayOn(pk,s))continue;return x;}
+  return null;
+}
+function loggedOn(pk,iso){
+  const sid=people[pk]&&people[pk]._stId;if(sid==null)return 0;
+  let list=null;try{list=_perfLT().byUser.get(String(sid));}catch(e){}
+  if(!list)list=(stLoggedTimes||[]).filter(e=>String(e.userId)===String(sid));
+  let m=0;for(const e of list)if(String(e.date||'').slice(0,10)===iso)m+=+e.minutes||0;return m;
+}
+function missing(pk){
+  const d=lastWorkday(pk);if(!d)return null;
+  const iso=_localISO(d);if(dismissed('miss:'+pk+'|'+iso))return null;
+  const cap=(typeof _dayCap==='function'?_dayCap(pk,iso):8)||0;if(cap<=0)return null;
+  const logged=loggedOn(pk,iso)/60;if(logged>=cap*0.9)return null;
+  const off=Math.round((_ccMonday(d)-_ccMonday(t0()))/(7*DAY)),dow=d.getDay();
+  let tasks=[];try{tasks=(getWeekData(pk,off)[dow]||[]).filter(t=>t&&!t.done&&!t.personal&&_taskJobId(t)&&(+t.hours>0)&&jb(_taskJobId(t)));}catch(e){}
+  if(!tasks.length&&logged>=cap*0.5)return null;
+  const diff=Math.round((t0()-d)/DAY);
+  return{pk,iso,off,dow,cap,logged,tasks,when:diff===1?'yesterday':'on '+DN[dow]};
+}
+function missingHTML(){
+  const M=missing(MY_PERSON);if(!M)return'';
+  const left=Math.max(0,M.cap-M.logged);
+  const rows=M.tasks.slice(0,4).map(t=>{const j=jb(_taskJobId(t)),what=t.item||String(t.title||'').split('\n')[0]||'task';
+    return`<div class="fb25c-row"><div class="m">Log the ${E(fH(+t.hours))} ${E(what)} on ${E(j.id)}?<small>${E(j.name)}${t.title&&t.title!==t.item?' · '+E(String(t.title).split('\n')[0]):''}</small></div>${B(`fb25cLogTask('${A(t.id)}','${M.iso}',${M.off},${M.dow})`,'Log '+E(fH(+t.hours)),'pri')}</div>`;}).join('');
+  const add=`<div class="fb25c-row"><div class="m">${M.tasks.length?'Something else?':`Nothing was scheduled for ${E(M.when.replace(/^on /,''))}.`}</div>${B(`fb25cAddFor('${M.iso}',${M.off},${M.dow})`,'Add time for '+E(DN[M.dow]))}</div>`;
+  return`<div class="dh-sec" data-fb25c><h2 class="section-label">Missing time</h2></div>
+    <section class="fb25c-card" data-fb25c aria-label="Missing time"><div class="fb25c-card-hd"><span class="fb25c-ico"><i class="ti ti-clock-exclamation" aria-hidden="true"></i></span><div class="fb25c-hm">
+      <div class="fb25c-card-t">You logged ${E(fH(M.logged))} of ${E(fH(M.cap))} ${E(M.when)}</div>
+      <div class="fb25c-why">From your logged time and the tasks scheduled for ${E(DN[M.dow])} ${E(shortD(pd(M.iso)))}, against your ${E(fH(M.cap))} day${left?` (${E(fH(left))} short)`:''}.</div></div>
+      ${X(`fb25cDismiss('miss:${A(M.pk)}|${M.iso}')`,'Not now')}</div>
+      <div class="fb25c-rows">${rows}${add}</div></section>`;
+}
+window.fb25cLogTask=function(id,iso,off,dow){
+  const pk=MY_PERSON,wd=getWeekData(pk,off),t=(wd[dow]||[]).find(x=>String(x.id)===String(id));
+  if(!t||t.done)return;
+  const j=jb(_taskJobId(t));if(j&&j.paused){toast('That job is paused, so time can’t be logged on it','warn');return;}
+  t.done=true;
+  if(!_logTaskTime(t,pk,iso)){t.done=false;return;}
+  saveData();try{_ltRefreshViews(j&&j.id);}catch(e){}try{renderDashboard();}catch(e){}
+  const msg=`Logged ${E(fH(+t.hours))} on ${E(j?j.id:'')}${t.item?' · '+E(t.item):''} for ${E(DN[dow])}`;
+  const back=()=>{const jid=undoLog(t,pk);saveData();try{_ltRefreshViews(jid);}catch(e){}try{renderDashboard();}catch(e){}};
+  if(typeof window.fb20Undo==='function')window.fb20Undo(msg,back,'success');else toast(msg,'success');
+};
+window.fb25cAddFor=function(iso,off,dow){
+  weekOffset=off;openTodoModal(null,dow,MY_PERSON);
+  const cb=$('td-done');if(cb&&!cb.checked){cb.checked=true;try{_tdDoneChanged();}catch(e){}}
+};
+window.fb25cDismiss=function(k){dismiss(k);decorateDash();};
+
+// ═══ 4 · Burn rate ═══
+function fcOf(j){
+  if(!j)return null;let s;try{s=computeJobStats(j);}catch(e){return null;}
+  const L=ix();if(!L)return null;
+  const r=L.jobRecent.get(String(j.id))||{m:0,s:0};
+  const due=j.dueDate?pd(j.dueDate):null;
+  const f=P.forecast({plannedMins:s.plannedMins,loggedMins:s.loggedMins,recentMins:r.m,weeks:4,today:t0().getTime(),due:due?due.getTime():0});
+  if(!f)return null;
+  f.plannedH=s.plannedMins/60;f.due=due;
+  if(money()){const ps=j._plannedTimeSell||s.plannedSell||0,us=s.sellUsed||0;if(ps>0){f.sell={planned:ps,used:us,pace:r.s/4};
+    if(us<ps&&r.s>0)f.sell.date=t0().getTime()+Math.ceil((ps-us)/(r.s/4)*7)*DAY;}}
+  return f;
+}
+const $$=n=>{try{return _money?_money(n):'$'+Math.round(n).toLocaleString('en-NZ');}catch(e){return'$'+Math.round(n).toLocaleString('en-NZ');}};
+function fcHTML(j){
+  const f=fcOf(j);if(!f||f.state==='idle'||dismissed('fc:'+j.id))return'';
+  const pace=`${fH(Math.round(f.paceH*4)/4)} a week over the last 4 weeks`;
+  let cls='',ico='ti-flame',main,why;
+  if(f.state==='over'){cls='over';main=`Already ${E(fH(Math.round(f.overH*4)/4))} over the ${E(fH(f.plannedH))} planned`;why=f.paceH>=0.25?`Still logging ${E(pace)}.`:'From logged hours against hours planned.';}
+  else{
+    if(f.days>365)return'';
+    const late=f.beforeDue;cls=late||f.days<=21?'warn':'';
+    main=`On current pace this goes over budget around ${E(shortD(f.date))}${late?`, before the due date (${E(shortD(f.due.getTime()))})`:''}`;
+    why=`${E(pace)}, ${E(fH(Math.round(f.leftH*4)/4))} of ${E(fH(f.plannedH))} planned left.`;
+  }
+  if(f.sell&&money()){const s=f.sell;why+=s.used>=s.planned?` Sell: ${E($$(s.used))} used of ${E($$(s.planned))} planned.`:` Sell: ${E($$(s.used))} of ${E($$(s.planned))} used${s.date?`, runs out around ${E(shortD(s.date))}`:''}.`;}
+  return`<div class="fb25c-fc ${cls}" data-fb25c-fc role="note"><i class="ti ${ico}" aria-hidden="true"></i><div style="flex:1;min-width:0;">${main}<span class="w">${why}</span></div>${X(`fb25cDismissFc('${A(j.id)}')`,'Hide this forecast')}</div>`;
+}
+function drawForecast(j){
+  const card=document.querySelector('#plan-stats section[aria-label="Progress"]');if(!card||!j)return;
+  card.querySelector('[data-fb25c-fc]')?.remove();
+  const h=fcHTML(j);if(h)card.insertAdjacentHTML('beforeend',h);
+}
+window.fb25cDismissFc=function(id){dismiss('fc:'+id);document.querySelector('[data-fb25c-fc]')?.remove();};
+if(typeof window.renderStats==='function'){
+  const _rs=window.renderStats;
+  // drawn just after the frame (the page's own layout work stays first; the line is one row of text)
+  window.renderStats=renderStats=function(j){const r=_rs.apply(this,arguments);const jj=j||jb(activeJobId);requestAnimationFrame(()=>{try{if(jj&&String(jj.id)===String(activeJobId))drawForecast(jj);}catch(e){console.warn('fb25c forecast',e);}});return r;};
+}
+
+// ═══ Needs attention: burn rate, invoice nudges (money), stale jobs; tidier "d over" ═══
+const STALE_DAYS=90;
+function staleInfo(j){
+  if(!j||j.status!=='inplay')return null;
+  const L=IX;if(!L)return null;
+  const last=L.jobLast.get(String(j.id)),lim=isoAdd(-STALE_DAYS);
+  if(last){return last<lim?{last}:null;}
+  const st=j.startDate?String(j.startDate).slice(0,10):'';return st&&st<lim?{last:null}:null;
+}
+let INVJ=null;
+function invoicedJobs(){
+  const a=(typeof stInvoices!=='undefined'&&stInvoices)||[];
+  if(INVJ&&INVJ.a===a&&INVJ.n===a.length)return INVJ.s;
+  const s=new Set();
+  a.forEach(i=>{const st=String(i.invoiceStatus&&i.invoiceStatus.name||'').toLowerCase();if(/draft|void/.test(st))return;if(i.jobId!=null)s.add('st:'+i.jobId);if(i.jobNumber!=null)s.add(String(i.jobNumber));});
+  try{_nativeInvoiceRows({}).forEach(i=>{const st=String(i.invoiceStatus&&i.invoiceStatus.name||'').toLowerCase();if(/draft|void/.test(st)||i._cn)return;s.add(String(i._jobId).split('~')[0]);});}catch(e){}
+  INVJ={a,n:a.length,s};return s;
+}
+const hasInvoice=j=>{const s=invoicedJobs();return s.has(String(j.id))||(j._stId!=null&&s.has('st:'+j._stId));};
+let EXP={};
+function attCard(key,title,icon,color,why,rows){
+  if(!rows.length)return'';
+  const cap=5,open=!!EXP[key],shown=open?rows:rows.slice(0,cap);
+  return`<div class="att-card" data-fb25c style="--att:${color};"><div class="att-hd"><span class="att-ico"><i class="ti ${icon}" aria-hidden="true"></i></span><span class="att-title">${E(title)}</span><span class="att-count">${rows.length}</span></div>
+    <div class="fb25c-why">${E(why)}</div>
+    <div class="att-rows">${shown.map(x=>`<div class="att-row2${x.on?' click':''}"${x.on?` onclick="${x.on}"`:''}${x.tip?` title="${E(x.tip)}"`:''}><div class="att-main"><div class="att-l1">${E(x.label)}</div>${x.sub?`<div class="att-l2">${E(x.sub)}</div>`:''}</div>${x.acts?`<span class="fb25c-acts" onclick="event.stopPropagation()">${x.acts}</span>`:''}${x.meta?`<span class="att-val">${E(x.meta)}</span>`:''}</div>`).join('')}</div>
+    ${rows.length>cap?`<button type="button" class="att-more" onclick="fb25cMore('${key}')">${open?'Show fewer':'Show all '+rows.length}<i class="ti ti-chevron-${open?'up':'down'}" aria-hidden="true"></i></button>`:''}</div>`;
+}
+window.fb25cMore=function(k){EXP[k]=!EXP[k];decorateDash();};
+function burnRows(){
+  const out=[],lim=t0().getTime()+28*DAY;
+  jobs.forEach(j=>{if(j.status!=='inplay'||j.paused||dismissed('fc:'+j.id)||staleInfo(j))return;
+    const f=fcOf(j);if(!f||f.state!=='runout'||f.date>lim)return;if(f.due&&f.date>f.due.getTime())return;
+    out.push({label:j.name,sub:`${j.id} · ${fH(Math.round(f.paceH*4)/4)} a week, ${fH(Math.round(f.leftH*4)/4)} left`,meta:'~'+shortD(f.date),on:`openJobDetail('${A(j.id)}')`,_d:f.date,
+      tip:`On current pace this goes over budget around ${shortD(f.date)}`,acts:X(`fb25cDismiss('fc:${A(j.id)}')`,'Dismiss')});});
+  return out.sort((a,b)=>a._d-b._d).slice(0,20);
+}
+function phaseRows(){
+  const out=[];
+  jobs.forEach(j=>{if(j.status!=='inplay')return;
+    const uninv=(j._sellUsed||0)-(j._stInvoiced||0);if(uninv<200)return;
+    (j.phases||[]).forEach(ph=>{if(ph.status!=='complete'||dismissed('ph:'+j.id+'|'+ph.id))return;
+      const its=ph.items||[];if(its.some(it=>it._invoiced))return;
+      const used=its.reduce((s,it)=>s+(_c2num?_c2num(it.used):0),0);if(used<200||uninv<used*0.5)return;
+      out.push({label:ph.name||'Phase',sub:`${j.id} ${j.name}`,meta:fmtDollar(used),on:`openJobDetail('${A(j.id)}')`,_v:used,acts:X(`fb25cDismiss('ph:${A(j.id)}|${A(ph.id)}')`,'Dismiss')});});});
+  return out.sort((a,b)=>b._v-a._v).slice(0,20);
+}
+function quoteRows(){
+  const out=[],lim=isoAdd(-120);
+  [...((typeof stQuotes!=='undefined'&&stQuotes)||[]),...((typeof localQuotes!=='undefined'&&localQuotes)||[])].forEach(q=>{
+    const st=String(typeof q.quoteStatus==='string'?q.quoteStatus:(q.quoteStatus&&q.quoteStatus.name)||'').toLowerCase();if(st!=='approved')return;
+    const ad=String(q.approvedDate||q.quoteDate||'').slice(0,10);if(ad&&ad<lim)return;
+    if(dismissed('q:'+q.id))return;
+    const j=jb(q.jobNumber)||(q.jobId!=null&&typeof _perfJobByStId==='function'?_perfJobByStId(q.jobId):null);if(!j||j.status!=='inplay'||hasInvoice(j))return;
+    out.push({label:String(q.quoteName||q.jobName||'Quote').replace(/^\[\d+\]\s*/,''),sub:`${j.id}${q.company?' · '+q.company:''}`,meta:fmtDollar(+q.totalAmountExTax||0),on:`openQuoteDetail('${A(q.id)}')`,_d:ad,acts:X(`fb25cDismiss('q:${A(q.id)}')`,'Dismiss')});});
+  const seen=new Set(); // one row per job: the latest approval
+  return out.sort((a,b)=>String(b._d).localeCompare(String(a._d))).filter(r=>{const k=r.sub.split(' ')[0];if(seen.has(k))return false;seen.add(k);return true;}).slice(0,20);
+}
+function staleRows(){
+  const out=[],arch=canDo('archiveJobs');
+  jobs.forEach(j=>{if(dismissed('stale:'+j.id))return;const s=staleInfo(j);if(!s)return;
+    const d=s.last?pd(s.last):null;
+    out.push({label:j.name,sub:`${j.id}${j.company?' · '+j.company:''}`,meta:d?`Last ${MN[d.getMonth()]} ${d.getFullYear()}`:((j._loggedMins||0)>0?'Over a year ago':'None logged'),on:`openJobDetail('${A(j.id)}')`,_d:s.last||'',
+      acts:(arch?B(`fb25cArchive('${A(j.id)}')`,'Archive'):'')+X(`fb25cDismiss('stale:${A(j.id)}')`,'Keep it open')});});
+  return out.sort((a,b)=>String(a._d).localeCompare(String(b._d)));
+}
+window.fb25cArchive=function(id){
+  const j=jb(id);if(!j||!canDo('archiveJobs'))return;const prev=j.status;
+  Promise.resolve(dbUpdateJob(id,{status:'archived'})).then(()=>{
+    try{logActivity(id,MY_PERSON,'status','Job <strong>archived</strong>: no time logged for 90+ days');}catch(e){}
+    try{renderDashboard();}catch(e){}
+    const back=()=>Promise.resolve(dbUpdateJob(id,{status:prev})).then(()=>{try{renderDashboard();}catch(e){}});
+    if(typeof window.fb20Undo==='function')window.fb20Undo(`Archived ${E(j.id)} ${E(j.name)}`,back,'success');else toast('Job archived','success');
+  });
+};
+function decorateDash(inRender){
+  const sc=$('dash-scroll');if(!sc)return;
+  sc.querySelectorAll('[data-fb25c]').forEach(el=>el.remove());
+  if(!IX)later();
+  // Missing time, before Today's tasks
+  try{const h=missingHTML();if(h){const secs=[...sc.querySelectorAll(':scope>.dh-sec')];const at=secs.find(s=>/^today/i.test((s.textContent||'').trim()))||sc.querySelector(':scope>.my-todos');
+    if(at)at.insertAdjacentHTML('beforebegin',h);}}catch(e){console.warn('fb25c missing',e);}
+  // Needs attention (the full dashboard only: it is the section with that heading)
+  const sec=[...sc.querySelectorAll(':scope>.dh-sec')].find(s=>/^needs attention/i.test((s.textContent||'').trim()));
+  const grid=sec&&sec.nextElementSibling&&sec.nextElementSibling.classList.contains('att-grid')?sec.nextElementSibling:null;
+  if(grid&&IX){
+    let h='';
+    try{h+=attCard('burn','Burn rate','ti-flame','var(--warn)','On current pace: the last 4 weeks of logged hours against the hours planned that are left.',burnRows());}catch(e){console.warn('fb25c burn',e);}
+    if(money()){
+      try{h+=attCard('phinv','Phase complete, not invoiced','ti-file-invoice','var(--info-ink)','Phases marked complete whose logged sell isn’t covered by the job’s invoices.',phaseRows());}catch(e){console.warn('fb25c phase',e);}
+      try{h+=attCard('qdep','Quote approved, no deposit invoice','ti-receipt','var(--info-ink)','Quotes approved in the last 4 months whose job has no invoice yet.',quoteRows());}catch(e){console.warn('fb25c quote',e);}
+    }
+    try{h+=attCard('stale','No time logged for 90+ days','ti-archive','var(--muted)','Jobs in play with no logged time since 90 days ago: archive or keep open.',staleRows());}catch(e){console.warn('fb25c stale',e);}
+    if(h)grid.insertAdjacentHTML('beforeend',h);
+  }
+  // Due or overdue: stale jobs are listed above instead; very old dates read as "Long overdue"
+  try{
+    sc.querySelectorAll('.att-card:not([data-fb25c])').forEach(card=>{
+      const t=(card.querySelector('.att-title')?.textContent||'').trim();
+      if(/^due or overdue$/i.test(t)&&IX){let n=0;card.querySelectorAll('.att-row2').forEach(r=>{const m=/openJobDetail\('([^']+)'\)/.exec(r.getAttribute('onclick')||'');if(m&&staleInfo(jb(m[1]))){r.remove();n++;}});
+        if(n){const c=card.querySelector('.att-count');if(c)c.textContent=Math.max(0,(+c.textContent||0)-n);if(!card.querySelector('.att-row2'))card.remove();}}
+    });
+    sc.querySelectorAll('.att-val').forEach(v=>{const m=/^(\d+)d (over|late)$/.exec((v.textContent||'').trim());if(m&&+m[1]>STALE_DAYS){v.title=`${m[2]==='late'?'Due':'Due date passed'} ${m[1]} days ago`;v.textContent=m[2]==='late'?'90+ days late':'Long overdue';}});
+  }catch(e){}
+  if(!inRender)try{window.fb14Apply&&window.fb14Apply();}catch(e){} // in a render, fb14 re-reads the page 150 ms later anyway
+}
+if(typeof window.renderDashboard==='function'){
+  const _rd=window.renderDashboard;
+  window.renderDashboard=renderDashboard=function(){const r=_rd.apply(this,arguments);try{decorateDash(true);}catch(e){console.warn('fb25c dash',e);}return r;};
+}
+
+// ═══ 5 · Estimates from similar past items ═══
+let ITX=null;
+function itemIdx(){
+  if(ITX&&ITX.a===jobs&&ITX.n===jobs.length)return ITX;
+  const m=new Map();
+  jobs.forEach(j=>{const closed=j.status!=='inplay';(j.phases||[]).forEach(ph=>(ph.items||[]).forEach(it=>{
+    const lg=+it._logMins||0;if(lg<=0||(!closed&&it.status!=='complete'))return;
+    const k=normItem(it.name);if(!k)return;let r=m.get(k);if(!r)m.set(k,r={names:new Map(),log:[],plan:[],jobs:new Set()});
+    r.log.push(lg);const pl=+it._planMins||0;if(pl>0)r.plan.push(pl);r.jobs.add(j.id);r.names.set(it.name,(r.names.get(it.name)||0)+1);}));});
+  return ITX={a:jobs,n:jobs.length,m};
+}
+function estimate(text){
+  const k=normItem(text);if(!k)return null;const I=itemIdx();
+  let r=I.m.get(k);
+  if(!r){const tw=new Set(k.split(' '));let bk='';I.m.forEach((v,kk)=>{if(kk.length>bk.length&&kk.split(' ').every(x=>tw.has(x)))bk=kk;});if(bk)r=I.m.get(bk);}
+  if(!r||r.jobs.size<3)return null;
+  const name=[...r.names.entries()].sort((a,b)=>b[1]-a[1])[0][0];
+  return{name,log:q15(median(r.log)),plan:r.plan.length?q15(median(r.plan)):0,n:r.jobs.size};
+}
+const estLine=(e,useFn)=>`<i class="ti ti-chart-bar" aria-hidden="true"></i><span class="fb25c-t" title="The median logged and planned hours of finished ${E(e.name)} items">Similar <b>${E(e.name)}</b> items took ${E(fM(e.log))} (${e.plan?'planned '+E(fM(e.plan))+', ':''}${e.n} jobs).</span>${B(useFn,'Use '+E(fM(e.log)))}`;
+if(typeof window.fb24EditItem==='function'){
+  const _ei=window.fb24EditItem;
+  window.fb24EditItem=function(){
+    const r=_ei.apply(this,arguments);
+    try{
+      const nm=$('fb24-name'),hrs=$('fb24-hrs');if(!nm||!hrs)return r;
+      const row=hrs.closest('.ux-prop')||hrs.parentNode;
+      const box=document.createElement('div');box.className='fb25c-s fb25c-est';box.id='fb25c-est-item';box.hidden=true;row.after(box);
+      const draw=()=>{const e=estimate(nm.value);if(!e||dismissed('est:'+normItem(e.name))){box.hidden=true;box.innerHTML='';return;}
+        box.innerHTML=estLine(e,`fb25cUseEst('fb24-hrs',${e.log})`)+X(`fb25cNoEst('${A(normItem(e.name))}','fb25c-est-item')`,'Hide this estimate');box.hidden=false;};
+      nm.addEventListener('input',()=>{clearTimeout(box._t);box._t=setTimeout(draw,180);});draw();
+    }catch(e){console.warn('fb25c est',e);}
+    return r;
+  };
+}
+window.fb25cUseEst=function(id,mins){const el=$(id);if(!el)return;el.value=fM(mins);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));el.focus();};
+window.fb25cNoEst=function(k,boxId){dismiss('est:'+k);const b=$(boxId);if(b){b.hidden=true;b.innerHTML='';}};
+if(typeof window.showAddItemForm==='function'){
+  const _sa=window.showAddItemForm;
+  window.showAddItemForm=showAddItemForm=function(){
+    const r=_sa.apply(this,arguments);
+    try{const n=$('ni-n'),tr=n&&n.closest('tr');if(!tr)return r;
+      const er=document.createElement('tr');er.className='fb25c-est-row add-form-row';er.hidden=true;er.innerHTML='<td></td><td colspan="6"><div class="fb25c-s" id="fb25c-est-add"></div></td>';tr.after(er);
+      const draw=()=>{const e=estimate(n.value),b=$('fb25c-est-add');if(!b)return;if(!e||dismissed('est:'+normItem(e.name))){er.hidden=true;return;}
+        b.innerHTML=estLine(e,`fb25cUseEst('ni-h',${e.log})`)+X(`fb25cNoEst('${A(normItem(e.name))}','fb25c-est-add')`,'Hide this estimate');er.hidden=false;};
+      ['input','change'].forEach(ev=>n.addEventListener(ev,()=>{clearTimeout(er._t);er._t=setTimeout(draw,180);}));
+    }catch(e){console.warn('fb25c add est',e);}
+    return r;
+  };
+}
+// Quote lines: an hourly line whose description names an item type
+let QTO=null;
+function quoteHint(inp){
+  const tr=inp.closest('tr');if(!tr)return;
+  let er=tr.nextElementSibling;if(!er||!er.classList.contains('fb25c-est-row')){er=null;}
+  const e=estimate(inp.value);
+  if(!e||dismissed('est:'+normItem(e.name))){if(er)er.remove();return;}
+  if(!er){er=document.createElement('tr');er.className='fb25c-est-row';tr.after(er);}
+  const qty=tr.querySelectorAll('input')[1];if(qty&&!qty.id)qty.id='fb25c-q'+Math.random().toString(36).slice(2,8);
+  er.innerHTML=`<td colspan="5"><div class="fb25c-s">${estLine(e,qty?`fb25cUseQty('${qty.id}',${e.log})`:'')}${X(`fb25cNoEst('${A(normItem(e.name))}','');this.closest('tr').remove()`,'Hide this estimate')}</div></td>`;
+}
+window.fb25cUseQty=function(id,mins){const el=$(id);if(!el)return;el.value=String(Math.round(mins/60*100)/100);el.dispatchEvent(new Event('input',{bubbles:true}));};
+document.addEventListener('input',e=>{const t=e.target;if(!t||t.tagName!=='INPUT'||t.placeholder!=='Description'||!t.closest('tbody[id^="c2ed-"]'))return;clearTimeout(QTO);QTO=setTimeout(()=>{try{quoteHint(t);}catch(err){}},200);});
+document.addEventListener('focusin',e=>{const t=e.target;if(!t||t.tagName!=='INPUT'||t.placeholder!=='Description'||!t.closest('tbody[id^="c2ed-"]'))return;try{quoteHint(t);}catch(err){}});
+
+// ═══ 6 · Who to assign ═══
+let SCH=null;
+function schedByUser(isos){
+  const a=(typeof stScheduledTodos!=='undefined'&&stScheduledTodos)||[],k=isos[0]+isos.length;
+  if(SCH&&SCH.a===a&&SCH.n===a.length&&SCH.k===k)return SCH.m;
+  const set=new Set(isos),m=new Map();a.forEach(x=>{if(x&&set.has(String(x.date||'').slice(0,10)))inc(m,String(x.userId),+x.minutes||0);});
+  SCH={a,n:a.length,k,m};return m;
+}
+function teamSuggest(it){
+  const L=ix();if(!L||!it)return[];
+  const nm=normItem(it.name),mm=L.nameUser.get(nm);if(!mm||!mm.size)return[];
+  const isos=[];for(let i=1;i<=14;i++){const d=t0();d.setDate(d.getDate()+i);if(d.getDay()>0&&d.getDay()<6)isos.push(_localISO(d));}
+  const sch=schedByUser(isos);let act=[];try{act=activePeople();}catch(e){act=Object.keys(people);}
+  const actS=new Set(act);let max=0;mm.forEach(v=>{if(v>max)max=v;});
+  const out=[];
+  mm.forEach((mins,pk)=>{if(!actS.has(pk))return;
+    const days=(people[pk]&&people[pk].days)||[1,2,3,4,5];
+    let cap=0,full=0;isos.forEach(s=>{const w=pd(s).getDay();if(!days.includes(w))return;const c=_dayCap(pk,s)||0;cap+=c;full+=(_dayCap(pk)||0);});
+    if(cap<=0)return;
+    const free=Math.max(0,cap-(sch.get(String(people[pk]._stId))||0)/60);
+    out.push({pk,h:mins/60,free,cap,away:cap<full,s:(mins/max)*0.65+(free/cap)*0.35});});
+  return out.sort((a,b)=>b.s-a.s).slice(0,3);
+}
+if(typeof window.fb18ItemTeam==='function'){
+  const _t=window.fb18ItemTeam;
+  window.fb18ItemTeam=function(){
+    const c=typeof ctxTarget!=='undefined'?ctxTarget:null;
+    const r=_t.apply(this,arguments);
+    try{
+      const p=$('fb18-team');if(!p||!c||dismissed('team:all'))return r;
+      const ph=(phases||[]).find(x=>x.id===c.phId),it=ph&&(ph.items||[]).find(x=>x.id===c.itemId);if(!it)return r;
+      const sug=teamSuggest(it);if(!sug.length)return r;
+      const box=document.createElement('div');box.className='fb25c-team';
+      const on=k=>!!p.querySelector(`.fb4-pop-list input[value="${CSS.escape(k)}"]`)?.checked;
+      const draw=()=>{box.innerHTML=`<div class="fb25c-team-hd"><span title="Hours logged on ${E(it.name)} items in the last year, and free time over the next two weeks after scheduled work and leave">Suggested, by past hours and free time</span>${X("fb25cTeamOff(this)",'Hide suggestions')}</div>`+
+        sug.map(s=>`<button type="button" class="fb25c-team-r" data-k="${E(s.pk)}" aria-pressed="${on(s.pk)}"><span class="d" style="background:${E(people[s.pk].color||'#999')}"></span><span class="n">${E(pname(s.pk))}<small>${E(fH(Math.round(s.h)))} on ${E(it.name)} · ${E(fH(Math.round(s.free)))} free${s.away?' · some leave':''}</small></span><i class="ti ${on(s.pk)?'ti-circle-check':'ti-circle-plus'}" aria-hidden="true"></i></button>`).join('');
+        box.querySelectorAll('.fb25c-team-r').forEach(b=>b.onclick=()=>{const cb=p.querySelector(`.fb4-pop-list input[value="${CSS.escape(b.dataset.k)}"]`);if(cb){cb.click();}draw();});};
+      draw();
+      const hd=p.querySelector('.fb4-pop-hd');(hd||p.firstChild).after(box);
+      p.style.maxHeight='480px';
+    }catch(e){console.warn('fb25c team',e);}
+    return r;
+  };
+}
+window.fb25cTeamOff=function(el){dismiss('team:all');el.closest('.fb25c-team')?.remove();};
+
+// Build the index once the data is in, when the browser is idle
+later();
+window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,learnItem,usualHours,fcOf,estimate,teamSuggest,missing,staleInfo,burnRows,phaseRows,quoteRows,staleRows,decorateDash};
 })();
 </script>
 </body>
