@@ -83,7 +83,7 @@ Footer 14px 24px on the `--surface-2` well with a hairline, buttons right-aligne
 destructive at the far left). The confirm box (`ccConfirm`) and the prompt/confirm replacements are a
 separate, header-less shell and are not covered by this spec.
 
-**To Do board.** Planned work stacks from the **top** of each day (proportional heights and resize are
+**To Do board.** Planned work sits on the **day bar** and stacks upward (proportional heights and resize are
 unchanged, see §5.11); the day bar sits on the done divider; done work below. Empty done zones show
 nothing per column — when nothing has been ticked off all week, one quiet chip under the bar says so.
 
