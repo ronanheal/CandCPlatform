@@ -40584,6 +40584,145 @@ window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,l
 // Not offered (no data in Rosella): Branch (one company), Currency (all NZD), Created By, Creation /
 // Completed / Archived dates, Roles, Group *, expense Planned Cost / Cost Used/Planned / Remaining Cost
 // (jobs.json has no planned expense cost). Number / Name / Full Name are the fixed Job column.
+// ── The Columns side panel, shared by every tab of the Jobs section (Jobs here; Items, Time,
+// Expenses, Quotes, Invoices, Clients and Deadlines in fb29). One panel at a time (#fb28-panel).
+// An adapter describes the tab: {key, title, fixedNote, cols, by (Map id → col), groups
+// [[id,label]], allowed(col), shown() → ids, set(ids) (save + redraw), def (default ids),
+// fallback() → element to focus when the trigger is gone}.
+window.fb28Panel=(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>esc(String(s==null?'':s));
+  let A=null,RET=null,drag=null;
+  const say=t=>{const l=$('fb28-live');if(l){l.textContent='';setTimeout(()=>{l.textContent=t;},30);}};
+  function toggle(a,trigger){if($('fb28-panel')){const same=A===a;close();if(same)return;}open(a,trigger);}
+  function open(a,trigger){
+    if($('fb28-panel'))close();
+    A=a;RET=trigger&&trigger.focus?trigger:document.activeElement;
+    const p=document.createElement('aside');p.id='fb28-panel';p.dataset.tab=a.key||'';
+    p.setAttribute('role','dialog');p.setAttribute('aria-modal','false');p.setAttribute('aria-labelledby','fb28-title');
+    p.innerHTML=`<div class="fb28-hd"><h2 id="fb28-title">${E(a.title||'Columns')}</h2><button type="button" class="fb28-x" data-a="close" aria-label="Close columns" title="Close (Esc)"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+      <div class="fb28-search" role="search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="fb28-q" placeholder="Search columns" aria-label="Search columns" autocomplete="off" spellcheck="false" aria-controls="fb28-bd"></div>
+      <div class="fb28-bd" id="fb28-bd"></div>
+      <div class="fb28-ft"><button type="button" class="fb28-btn" data-a="reset"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Reset to default</button><button type="button" class="fb28-btn pri" data-a="close">Done</button></div>
+      <div class="fb28-sr" id="fb28-live" aria-live="polite"></div>`;
+    document.body.appendChild(p);
+    renderList();
+    requestAnimationFrame(()=>p.classList.add('on'));
+    try{RET&&RET.setAttribute&&RET.setAttribute('aria-expanded','true');}catch(e){}
+    setTimeout(()=>$('fb28-q')?.focus(),0);
+    p.addEventListener('click',onClick);
+    p.addEventListener('keydown',onKey);
+    p.addEventListener('pointerdown',onDown);
+    $('fb28-q').addEventListener('input',filter);
+  }
+  function close(){
+    const p=$('fb28-panel');if(!p)return;
+    endDrag(false);p.remove();
+    try{RET&&RET.setAttribute&&RET.setAttribute('aria-expanded','false');}catch(e){}
+    const t=RET&&RET.isConnected?RET:(A&&A.fallback?A.fallback():null);try{t&&t.focus({preventScroll:true});}catch(e){}
+  }
+  const shownVis=()=>A.shown().filter(id=>A.allowed(A.by.get(id)));
+  function rowHTML(c,on,i,n){
+    const nm=on?c.head:c.name,title=[c.name!==c.head?c.name:'',c.hint||''].filter(Boolean).join(' · ');
+    const s=E(`${c.name} ${c.head} ${(A.groups.find(g=>g[0]===c.g)||[])[1]||''} ${c.hint||''}`.toLowerCase());
+    return`<li class="fb28-row${on?'':' fb28-off'}" data-id="${c.id}" data-s="${s}"><i class="ti ${c.icon} fb28-ic" aria-hidden="true"></i><span class="fb28-nm"${title?` title="${E(title)}"`:''}>${E(nm)}</span>`
+      +(on?`<button type="button" class="fb28-ib fb28-grip" data-a="grip" aria-label="Move ${E(c.head)}, position ${i+1} of ${n}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="Drag to reorder (Alt+↑ / Alt+↓)"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button><button type="button" class="fb28-ib" data-a="hide" aria-label="Hide ${E(c.head)}" title="Hide"><i class="ti ti-eye" aria-hidden="true"></i></button>`
+        :`<button type="button" class="fb28-ib" data-a="show" aria-label="Show ${E(c.name)}${c.name!==c.head?` (${E(c.head)})`:''}" title="Show"><i class="ti ti-eye-off" aria-hidden="true"></i></button>`)
+      +`</li>`;
+  }
+  function renderList(focus){
+    const bd=$('fb28-bd');if(!bd||!A)return;
+    const sv=shownVis(),SH=A.shown();
+    let h=`<section class="fb28-sec" data-sec="shown" aria-labelledby="fb28-sh"><h3 class="fb28-sec-hd" id="fb28-sh">Shown <b>${sv.length}</b>${A.fixedNote?`<span>${E(A.fixedNote)}</span>`:''}</h3><ul id="fb28-shown" aria-labelledby="fb28-sh">${sv.map((id,i)=>rowHTML(A.by.get(id),true,i,sv.length)).join('')}</ul></section>`;
+    A.groups.forEach(([g,label])=>{
+      const cs=A.cols.filter(c=>c.g===g&&A.allowed(c)&&!SH.includes(c.id));if(!cs.length)return;
+      h+=`<section class="fb28-sec" data-sec="${g}" aria-labelledby="fb28-g-${g}"><h3 class="fb28-sec-hd" id="fb28-g-${g}">${E(label)}</h3><ul aria-labelledby="fb28-g-${g}">${cs.map(c=>rowHTML(c,false)).join('')}</ul></section>`;
+    });
+    h+=`<p class="fb28-empty" id="fb28-none" hidden>No columns match.</p>`;
+    const st=bd.scrollTop;bd.innerHTML=h;bd.scrollTop=st;
+    filter();
+    if(focus){const el=bd.querySelector(`.fb28-row[data-id="${focus[0]}"] [data-a="${focus[1]}"]`);if(el){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});}}
+  }
+  function filter(){ // keystrokes only filter the list: no table work, nothing saved
+    const p=$('fb28-panel');if(!p)return;
+    const q=($('fb28-q')?.value||'').trim().toLowerCase(),ws=q.split(/\s+/).filter(Boolean);
+    p.classList.toggle('fb28-q',!!q);
+    let any=false;
+    p.querySelectorAll('.fb28-sec').forEach(sec=>{
+      let n=0;sec.querySelectorAll('.fb28-row').forEach(r=>{const ok=!ws.length||ws.every(w=>r.dataset.s.includes(w));r.hidden=!ok;if(ok)n++;});
+      sec.hidden=!n&&(!!q||sec.dataset.sec!=='shown');if(n)any=true;
+    });
+    const none=$('fb28-none');if(none)none.hidden=any;
+  }
+  function setShown(next,focus,msg){A.set(next);renderList(focus);if(msg)say(msg);}
+  function move(id,delta){
+    const sv=shownVis(),i=sv.indexOf(id),k=i+delta;if(i<0||k<0||k>=sv.length)return;
+    sv.splice(i,1);sv.splice(k,0,id);
+    setShown([...sv,...A.shown().filter(x=>!sv.includes(x))],[id,'grip'],`${A.by.get(id).head} moved to position ${k+1} of ${sv.length}`);
+  }
+  function onClick(e){
+    const b=e.target.closest('[data-a]');if(!b)return;
+    const a=b.dataset.a,id=b.closest('.fb28-row')?.dataset.id,c=A.by.get(id);
+    if(a==='close')close();
+    else if(a==='hide'&&c)setShown(A.shown().filter(x=>x!==id),[id,'show'],`${c.head} hidden`);
+    else if(a==='show'&&c)setShown([...A.shown().filter(x=>x!==id),id],[id,'hide'],`${c.head} shown, last of ${shownVis().length+1}`);
+    else if(a==='reset'){
+      const was=A.shown().slice();if(was.join()===A.def.join()){say('Already the default columns');return;}
+      setShown(A.def.slice(),null,'Columns reset to default');
+      const ad=A,undo=()=>{ad.set(was);if(A===ad)renderList();};
+      if(typeof window.fb20Undo==='function')window.fb20Undo('Columns reset to default',undo,'success');else toast('Columns reset to default','success');
+    }
+  }
+  function onKey(e){
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if($('fb28-q')===e.target&&e.target.value){e.target.value='';filter();return;}close();return;}
+    if(e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+      const r=e.target.closest&&e.target.closest('#fb28-shown .fb28-row');if(!r)return;
+      e.preventDefault();
+      if(($('fb28-q')?.value||'').trim()){say('Clear the search to reorder');return;}
+      move(r.dataset.id,e.key==='ArrowUp'?-1:1);
+    }
+  }
+  // Drag to reorder: the row follows the pointer through the list; dropped order is saved once.
+  function onDown(e){
+    const g=e.target.closest('.fb28-grip');if(!g||e.button!==0)return;
+    const li=g.closest('.fb28-row'),list=$('fb28-shown');if(!li||!list)return;
+    e.preventDefault();
+    drag={li,list,id:li.dataset.id,before:shownVis().join(),pid:e.pointerId,g};
+    try{g.setPointerCapture(e.pointerId);}catch(x){}
+    li.classList.add('fb28-drag');$('fb28-panel').classList.add('fb28-dragging');
+    g.addEventListener('pointermove',onMove);g.addEventListener('pointerup',onUp);g.addEventListener('pointercancel',onCancel);
+  }
+  function onMove(e){
+    if(!drag)return;const{li,list}=drag;
+    const bd=$('fb28-bd'),br=bd.getBoundingClientRect();
+    if(e.clientY<br.top+28)bd.scrollTop-=10;else if(e.clientY>br.bottom-28)bd.scrollTop+=10;
+    let before=null;
+    for(const s of list.children){if(s===li)continue;const r=s.getBoundingClientRect();if(e.clientY<r.top+r.height/2){before=s;break;}}
+    if(before!==li.nextElementSibling&&before!==li)list.insertBefore(li,before);
+  }
+  function endDrag(commit){
+    if(!drag)return;const d=drag;drag=null;
+    d.g.removeEventListener('pointermove',onMove);d.g.removeEventListener('pointerup',onUp);d.g.removeEventListener('pointercancel',onCancel);
+    d.li.classList.remove('fb28-drag');$('fb28-panel')?.classList.remove('fb28-dragging');
+    if(!commit)return;
+    const order=[...d.list.children].map(x=>x.dataset.id);
+    if(order.join()===d.before){renderList([d.id,'grip']);return;}
+    setShown([...order,...A.shown().filter(x=>!order.includes(x))],[d.id,'grip'],`${A.by.get(d.id).head} moved to position ${order.indexOf(d.id)+1} of ${order.length}`);
+  }
+  function onUp(){endDrag(true);}
+  function onCancel(){endDrag(false);renderList();}
+  // Outside click / Esc anywhere closes; the table keeps updating live while it is open.
+  document.addEventListener('mousedown',e=>{
+    const p=$('fb28-panel');if(!p||p.contains(e.target))return;
+    if(e.target.closest&&e.target.closest('.cc-toast'))return;
+    if(RET&&RET.contains&&RET.contains(e.target))return;
+    close();
+  },true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('fb28-panel')&&!$('fb28-panel').contains(e.target)){e.stopPropagation();close();}},true);
+  window.addEventListener('hashchange',close);
+  return{toggle,open,close,isOpen:()=>!!$('fb28-panel'),adapter:()=>$('fb28-panel')?A:null,refresh:()=>renderList()};
+})();
 (function(){
   'use strict';
   const $=id=>document.getElementById(id);
@@ -40969,139 +41108,907 @@ window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,l
   });
   function apply(){computeVis();try{renderJobs();}catch(e){console.warn('fb28 apply',e);}}
 
-  // ── Columns panel ──────────────────────────────────────────────────────────────────────────
-  let RET=null,drag=null;
-  const say=t=>{const l=$('fb28-live');if(l){l.textContent='';setTimeout(()=>{l.textContent=t;},30);}};
-  function togglePanel(trigger){if($('fb28-panel')){closePanel();return;}openPanel(trigger);}
-  function openPanel(trigger){
-    RET=trigger&&trigger.focus?trigger:document.activeElement;
-    const p=document.createElement('aside');p.id='fb28-panel';
-    p.setAttribute('role','dialog');p.setAttribute('aria-modal','false');p.setAttribute('aria-labelledby','fb28-title');
-    p.innerHTML=`<div class="fb28-hd"><h2 id="fb28-title">Columns</h2><button type="button" class="fb28-x" data-a="close" aria-label="Close columns" title="Close (Esc)"><i class="ti ti-x" aria-hidden="true"></i></button></div>
-      <div class="fb28-search" role="search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="fb28-q" placeholder="Search columns" aria-label="Search columns" autocomplete="off" spellcheck="false" aria-controls="fb28-bd"></div>
-      <div class="fb28-bd" id="fb28-bd"></div>
-      <div class="fb28-ft"><button type="button" class="fb28-btn" data-a="reset"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Reset to default</button><button type="button" class="fb28-btn pri" data-a="close">Done</button></div>
-      <div class="fb28-sr" id="fb28-live" aria-live="polite"></div>`;
-    document.body.appendChild(p);
-    renderList();
-    requestAnimationFrame(()=>p.classList.add('on'));
-    try{RET&&RET.setAttribute&&RET.setAttribute('aria-expanded','true');}catch(e){}
-    setTimeout(()=>$('fb28-q')?.focus(),0);
-    p.addEventListener('click',onClick);
-    p.addEventListener('keydown',onKey);
-    p.addEventListener('pointerdown',onDown);
-    $('fb28-q').addEventListener('input',filter);
-  }
-  function closePanel(){
-    const p=$('fb28-panel');if(!p)return;
-    endDrag(false);p.remove();
-    try{RET&&RET.setAttribute&&RET.setAttribute('aria-expanded','false');}catch(e){}
-    const t=RET&&RET.isConnected?RET:$('fb3-view-btn');try{t&&t.focus({preventScroll:true});}catch(e){}
-  }
-  const shownVis=()=>SHOWN.filter(id=>allowed(BY.get(id)));
-  function rowHTML(c,on,i,n){
-    const nm=on?c.head:c.name,title=[c.name!==c.head?c.name:'',c.hint||''].filter(Boolean).join(' · ');
-    const s=E(`${c.name} ${c.head} ${(GROUPS.find(g=>g[0]===c.g)||[])[1]||''} ${c.hint||''}`.toLowerCase());
-    return`<li class="fb28-row${on?'':' fb28-off'}" data-id="${c.id}" data-s="${s}"><i class="ti ${c.icon} fb28-ic" aria-hidden="true"></i><span class="fb28-nm"${title?` title="${E(title)}"`:''}>${E(nm)}</span>`
-      +(on?`<button type="button" class="fb28-ib fb28-grip" data-a="grip" aria-label="Move ${E(c.head)}, position ${i+1} of ${n}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="Drag to reorder (Alt+↑ / Alt+↓)"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button><button type="button" class="fb28-ib" data-a="hide" aria-label="Hide ${E(c.head)}" title="Hide"><i class="ti ti-eye" aria-hidden="true"></i></button>`
-        :`<button type="button" class="fb28-ib" data-a="show" aria-label="Show ${E(c.name)}${c.name!==c.head?` (${E(c.head)})`:''}" title="Show"><i class="ti ti-eye-off" aria-hidden="true"></i></button>`)
-      +`</li>`;
-  }
-  function renderList(focus){
-    const bd=$('fb28-bd');if(!bd)return;
-    const sv=shownVis();
-    let h=`<section class="fb28-sec" data-sec="shown" aria-labelledby="fb28-sh"><h3 class="fb28-sec-hd" id="fb28-sh">Shown <b>${sv.length}</b><span>Job is always shown</span></h3><ul id="fb28-shown" aria-labelledby="fb28-sh">${sv.map((id,i)=>rowHTML(BY.get(id),true,i,sv.length)).join('')}</ul></section>`;
-    GROUPS.forEach(([g,label])=>{
-      const cs=COLS.filter(c=>c.g===g&&allowed(c)&&!SHOWN.includes(c.id));if(!cs.length)return;
-      h+=`<section class="fb28-sec" data-sec="${g}" aria-labelledby="fb28-g-${g}"><h3 class="fb28-sec-hd" id="fb28-g-${g}">${E(label)}</h3><ul aria-labelledby="fb28-g-${g}">${cs.map(c=>rowHTML(c,false)).join('')}</ul></section>`;
-    });
-    h+=`<p class="fb28-empty" id="fb28-none" hidden>No columns match.</p>`;
-    const st=bd.scrollTop;bd.innerHTML=h;bd.scrollTop=st;
-    filter();
-    if(focus){const el=bd.querySelector(`.fb28-row[data-id="${focus[0]}"] [data-a="${focus[1]}"]`);if(el){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});}}
-  }
-  function filter(){ // keystrokes only filter the list: no table work, nothing saved
-    const p=$('fb28-panel');if(!p)return;
-    const q=($('fb28-q')?.value||'').trim().toLowerCase(),ws=q.split(/\s+/).filter(Boolean);
-    p.classList.toggle('fb28-q',!!q);
-    let any=false;
-    p.querySelectorAll('.fb28-sec').forEach(sec=>{
-      let n=0;sec.querySelectorAll('.fb28-row').forEach(r=>{const ok=!ws.length||ws.every(w=>r.dataset.s.includes(w));r.hidden=!ok;if(ok)n++;});
-      sec.hidden=!n&&(!!q||sec.dataset.sec!=='shown');if(n)any=true;
-    });
-    const none=$('fb28-none');if(none)none.hidden=any;
-  }
-  function setShown(next,focus,msg){SHOWN=next;save();apply();renderList(focus);if(msg)say(msg);}
-  function move(id,delta){
-    const sv=shownVis(),i=sv.indexOf(id),k=i+delta;if(i<0||k<0||k>=sv.length)return;
-    sv.splice(i,1);sv.splice(k,0,id);
-    setShown([...sv,...SHOWN.filter(x=>!sv.includes(x))],[id,'grip'],`${BY.get(id).head} moved to position ${k+1} of ${sv.length}`);
-  }
-  function onClick(e){
-    const b=e.target.closest('[data-a]');if(!b)return;
-    const a=b.dataset.a,id=b.closest('.fb28-row')?.dataset.id,c=BY.get(id);
-    if(a==='close')closePanel();
-    else if(a==='hide'&&c)setShown(SHOWN.filter(x=>x!==id),[id,'show'],`${c.head} hidden`);
-    else if(a==='show'&&c)setShown([...SHOWN.filter(x=>x!==id),id],[id,'hide'],`${c.head} shown, last of ${shownVis().length+1}`);
-    else if(a==='reset'){
-      const was=SHOWN.slice();if(was.join()===DEFAULT.join()){say('Already the default columns');return;}
-      setShown(DEFAULT.slice(),null,'Columns reset to default');
-      const undo=()=>{SHOWN=was;save();apply();renderList();};
-      if(typeof window.fb20Undo==='function')window.fb20Undo('Columns reset to default',undo,'success');else toast('Columns reset to default','success');
-    }
-  }
-  function onKey(e){
-    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if($('fb28-q')===e.target&&e.target.value){e.target.value='';filter();return;}closePanel();return;}
-    if(e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
-      const r=e.target.closest&&e.target.closest('#fb28-shown .fb28-row');if(!r)return;
-      e.preventDefault();
-      if(($('fb28-q')?.value||'').trim()){say('Clear the search to reorder');return;}
-      move(r.dataset.id,e.key==='ArrowUp'?-1:1);
-    }
-  }
-  // Drag to reorder: the row follows the pointer through the list; dropped order is saved once.
-  function onDown(e){
-    const g=e.target.closest('.fb28-grip');if(!g||e.button!==0)return;
-    const li=g.closest('.fb28-row'),list=$('fb28-shown');if(!li||!list)return;
-    e.preventDefault();
-    drag={li,list,id:li.dataset.id,before:shownVis().join(),pid:e.pointerId,g};
-    try{g.setPointerCapture(e.pointerId);}catch(x){}
-    li.classList.add('fb28-drag');$('fb28-panel').classList.add('fb28-dragging');
-    g.addEventListener('pointermove',onMove);g.addEventListener('pointerup',onUp);g.addEventListener('pointercancel',onCancel);
-  }
-  function onMove(e){
-    if(!drag)return;const{li,list}=drag;
-    const bd=$('fb28-bd'),br=bd.getBoundingClientRect();
-    if(e.clientY<br.top+28)bd.scrollTop-=10;else if(e.clientY>br.bottom-28)bd.scrollTop+=10;
-    let before=null;
-    for(const s of list.children){if(s===li)continue;const r=s.getBoundingClientRect();if(e.clientY<r.top+r.height/2){before=s;break;}}
-    if(before!==li.nextElementSibling&&before!==li)list.insertBefore(li,before);
-  }
-  function endDrag(commit){
-    if(!drag)return;const d=drag;drag=null;
-    d.g.removeEventListener('pointermove',onMove);d.g.removeEventListener('pointerup',onUp);d.g.removeEventListener('pointercancel',onCancel);
-    d.li.classList.remove('fb28-drag');$('fb28-panel')?.classList.remove('fb28-dragging');
-    if(!commit)return;
-    const order=[...d.list.children].map(x=>x.dataset.id);
-    if(order.join()===d.before){renderList([d.id,'grip']);return;}
-    setShown([...order,...SHOWN.filter(x=>!order.includes(x))],[d.id,'grip'],`${BY.get(d.id).head} moved to position ${order.indexOf(d.id)+1} of ${order.length}`);
-  }
-  function onUp(){endDrag(true);}
-  function onCancel(){endDrag(false);renderList();}
-  // Outside click / Esc anywhere closes; the table keeps updating live while it is open.
-  document.addEventListener('mousedown',e=>{
-    const p=$('fb28-panel');if(!p||p.contains(e.target))return;
-    if(e.target.closest&&e.target.closest('.cc-toast'))return;
-    if(RET&&RET.contains&&RET.contains(e.target))return;
-    closePanel();
-  },true);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('fb28-panel')&&!$('fb28-panel').contains(e.target)){e.stopPropagation();closePanel();}},true);
-  window.addEventListener('hashchange',closePanel);
+  // ── Columns panel: the shared fb28Panel (above), with this tab's adapter ───────────────────
+  const ADAPT={key:'jobs',title:'Columns',fixedNote:'Job is always shown',cols:COLS,by:BY,groups:GROUPS,allowed,
+    shown:()=>SHOWN,set:next=>{SHOWN=next;save();apply();},def:DEFAULT,fallback:()=>$('fb3-view-btn')};
+  const togglePanel=t=>window.fb28Panel.toggle(ADAPT,t);
+  const openPanel=t=>window.fb28Panel.open(ADAPT,t);
+  const closePanel=()=>window.fb28Panel.close();
   wrapFn('navTo',f=>function(){if($('fb28-panel'))closePanel();return f.apply(this,arguments);});
 
   // first paint: the header and any rows already drawn
   try{computeVis();syncHead();watch();}catch(e){}
-  window.fb28={load,cols:COLS,shown:()=>SHOWN.slice(),visible:()=>VIS.map(c=>c.id),value:(id,j)=>{const c=BY.get(id);return c?c.v(j):undefined;},open:()=>openPanel($('fb3-view-btn')),close:closePanel,bump};
+  window.fb28={load,cols:COLS,shown:()=>SHOWN.slice(),visible:()=>VIS.map(c=>c.id),value:(id,j)=>{const c=BY.get(id);return c?c.v(j):undefined;},open:()=>openPanel($('fb3-view-btn')),close:closePanel,bump,
+    fmt:{money,hrs,pct,numHTML,upHTML,dateHTML,dayDiff,relTxt,DASH}}; // shared with fb29 (the other tabs)
+})();
+</script>
+<style id="fb29-style">
+/* fb29 (Dec 2026): the Columns panel and Streamtime-style columns on every Jobs-section tab
+   (Items, Time, Expenses, Quotes, Invoices, Clients, Deadlines). The panel is fb28's (#fb28-panel);
+   these are the tables fb29 draws. They use the shared .inv-table look. */
+.fb29-tw{overflow-x:auto;}
+.fb29-t{width:100%;}
+.fb29-t td.fb29-c{white-space:nowrap;font-size:12.5px;color:var(--ink);font-variant-numeric:tabular-nums;}
+.fb29-t td.fb29-c.num,.fb29-t th.fb29-th.num{text-align:right;}
+.fb29-t td.fb29-c.fb29-txt{max-width:260px;overflow:hidden;text-overflow:ellipsis;}
+.fb29-t td.fb29-c .fb29-m,.fb29-t td.fb29-c .fb28-m{color:var(--subtle);}
+.fb29-t td.fb29-c .fb28-neg,.fb29-t td.fb29-c .fb29-neg{color:var(--danger-ink);}
+.fb29-t td.fb29-c .fb29-over{color:var(--danger-ink);font-weight:500;}
+.fb29-t td.fb29-c .fb29-ok{color:var(--ok-ink);}
+.fb29-t td.fb29-c .fb29-id{color:var(--muted);font-size:11px;margin-right:5px;}
+.fb29-t td.fb29-c .fb29-sub{display:block;font-size:11.5px;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;}
+.fb29-t td.fb29-c.fb29-fx{font-weight:500;max-width:280px;overflow:hidden;text-overflow:ellipsis;}
+.fb29-t td.fb29-c .bbar-wrap{min-width:120px;}
+.fb29-t td.fb29-c a{color:inherit;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:2px;}
+.fb29-t .fb29-av{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font:600 8px/1 var(--font);color:#fff;margin-right:6px;vertical-align:middle;}
+.fb29-t .fb29-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;}
+.fb29-t .job-labels-cell{flex-wrap:nowrap;}
+.fb29-t tr.fb29-tr[tabindex]{cursor:pointer;}
+.fb29-t tr.fb29-tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;}
+.fb29-t td.fb29-trail{width:36px;padding-left:0;padding-right:6px;text-align:right;}
+.fb29-t thead th.fb29-trail{width:36px;}
+/* sortable headers (as the Jobs list) */
+:is(html,#fb29#fb29) .fb29-t thead th .fb29-sort{all:unset;display:inline-flex;align-items:center;gap:4px;cursor:pointer;border-radius:4px;white-space:nowrap;}
+:is(html,#fb29#fb29) .fb29-t thead th .fb29-sort:hover{color:var(--ink);}
+:is(html,#fb29#fb29) .fb29-t thead th .fb29-sort:focus-visible{outline:2px solid var(--focus)!important;outline-offset:2px!important;}
+.fb29-t thead th .fb29-si{font-size:12px;opacity:0;transition:opacity .12s;}
+.fb29-t thead th .fb29-sort:hover .fb29-si{opacity:.45;}
+.fb29-t thead th[aria-sort=ascending] .fb29-si,.fb29-t thead th[aria-sort=descending] .fb29-si{opacity:1;}
+.fb29-t thead th[aria-sort=ascending],.fb29-t thead th[aria-sort=descending]{color:var(--ink)!important;}
+.fb29-t thead th{white-space:nowrap;}
+/* group rows */
+.fb29-t tr.fb29-gh>td{background:var(--surface-2);font-size:12.5px;color:var(--ink);padding:9px 14px;border-bottom:1px solid var(--faint);}
+.fb29-t tr.fb29-gh .fb29-gt{all:unset;display:flex;align-items:center;gap:8px;width:100%;cursor:pointer;border-radius:6px;}
+.fb29-t tr.fb29-gh .fb29-gt:focus-visible{outline:2px solid var(--focus);outline-offset:2px;}
+.fb29-t tr.fb29-gh .fb29-gl{display:flex;align-items:center;gap:8px;}
+.fb29-t tr.fb29-gh strong{font-weight:600;}
+.fb29-t tr.fb29-gh .fb29-gs{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums;}
+.fb29-t tr.fb29-gh .fb29-gc{margin-left:auto;font-size:12px;color:var(--muted);}
+.fb29-t tr.fb29-gh .time-av{margin-right:0;}
+.fb29-t tr.fb29-more>td{text-align:center;padding:10px;}
+.fb29-t tfoot td{font-weight:600;font-variant-numeric:tabular-nums;border-top:1px solid var(--border);background:var(--surface-2);white-space:nowrap;}
+.fb29-t tfoot td.num{text-align:right;}
+.fb29-t tfoot td:first-child{font-weight:500;color:var(--muted);}
+/* wide tables: the first column stays put while scrolling sideways */
+.fb29-t.fb29-wide tbody tr.fb29-tr>td:first-child,.fb29-t.fb29-wide thead th:first-child,.fb29-t.fb29-wide tfoot td:first-child{position:sticky;left:0;z-index:1;background:var(--white);box-shadow:inset -1px 0 0 var(--faint);}
+.fb29-t.fb29-wide thead th:first-child{z-index:2;}
+.fb29-t.fb29-wide tfoot td:first-child{background:var(--surface-2);}
+.fb29-t.fb29-wide tbody tr.fb29-tr:hover>td:first-child{background:var(--surface-2);}
+/* toolbar bits */
+.fb29-seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--r-ctl,10px);overflow:hidden;background:var(--white);}
+.fb29-seg button{all:unset;display:inline-grid;place-items:center;width:32px;height:30px;color:var(--muted);cursor:pointer;font-size:15px;}
+.fb29-seg button+button{border-left:1px solid var(--border);}
+.fb29-seg button[aria-pressed=true]{background:var(--surface-2);color:var(--ink);}
+.fb29-seg button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;}
+.fb29-cli-add{margin-top:12px;}
+#fb29-dl .fb29-tw,.fb29-cli .fb29-tw{border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:var(--r-card);background:var(--white);box-shadow:var(--e-1);}
+.fb29-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;}
+</style>
+<script id="fb29-script">
+// ═══ fb29 · Columns panel and Streamtime-style columns on every Jobs-section tab (Dec 2026) ════════
+// Items, Time, Expenses, Quotes, Invoices, Clients and Deadlines get what the Jobs list got in fb28:
+// the right-hand Columns panel (fb28Panel: search, shown columns in order — drag or Alt+↑/↓ — eye
+// to hide, every other column grouped, Reset with Undo), header-click sorting and many more
+// columns, computed from data Rosella already loads.
+//
+// How each tab is drawn. The tab's own renderer still runs first (its filters, quick filters,
+// search, grouping and counts stay exactly as they are); fb29 then replaces just the list with
+// its own table, built from the same rows in the same order:
+//   Items     FE.itemRows + the Items list's own filters (FE.items: scope, status, client,
+//             person, over plan, overdue, search) and its own sort as the default order
+//   Time      window._ccTimeFiltered (every Time filter already applied) and the Time "Group by"
+//             (person / job / client / week / none) with the same collapsed groups
+//   Expenses  the rows the Expenses list drew (each row's openExpenseDetail id), in its order
+//   Quotes    the quote cards the Quotes list drew (qcard-<id>) and its group headings
+//   Invoices  the rows the Invoices list drew (openInvoiceDocPreview / openInvoiceForJob) and its
+//             group headings; the "Uninvoiced jobs" view is left as it is
+//   Clients   the client cards and group folders the Clients list drew (Table view; a Cards /
+//             Table switch keeps the old cards one click away, cc_clients_view)
+//   Deadlines a List view beside the calendar (cc_deadlines_view): the same month's job due dates
+//             (in-play jobs) and unpaid invoice due dates the calendar shows
+// If a tab's rows can't all be matched to their data, its original list is left untouched.
+// Rows are drawn in batches (150, then 400 as you scroll), so long lists (60,000 time entries)
+// stay quick. Values are computed only for the shown (and the sorted) columns, lazily, memoised
+// per row; the memo is dropped when jobs / logged times / invoices / expenses / quotes / clients /
+// assignments / contacts / users are reloaded (array identity or length changes) and on saveData().
+//
+// Prefs (this browser, written on change only): cc_<tab>_cols_v2 = shown column ids in order,
+// cc_<tab>_colsort = {id,dir} (tab = items, time, expenses, quotes, invoices, clients, deadlines).
+// Migration: Quotes and Invoices had a "Show columns" checkbox popup (cc_hidecols_qt /
+// cc_hidecols_inv, hc-* classes). Until cc_<tab>_cols_v2 exists that hide list is read, so the
+// columns someone hid stay hidden; each change writes the old key too. The Items list's own header
+// sort (FE.items.sort) stays its default order; a header click in fb29 sorts on top of it.
+// The other tabs had no column settings.
+//
+// Permissions (as fb28): money columns need View financials; cost, markup, profit and margin
+// columns also need Team cost rates. Without them a column is not offered and never drawn.
+//
+// Formulas (ex tax unless named; "job" = the row's job; cost rate = the person's Streamtime cost
+// rate, else the workspace default cost rate):
+//  Items   planned / used (h) = the item's planned / logged minutes (Streamtime: item totals;
+//          Rosella items: plan hours, done To Do hours); remaining = planned − used; used % =
+//          used ÷ planned; planned sell = item total (else planned h × rate); used sell = item
+//          used (else used h × rate); remaining sell = planned − used sell; invoiced = Streamtime's
+//          amount invoiced on the item; uninvoiced = used sell − invoiced; used cost = Σ the
+//          item's synced logged time × each person's cost rate (Rosella items: used h × default
+//          cost rate); used profit = used sell − used cost; margin = profit ÷ used sell.
+//  Time    hours = the entry's minutes; sell = the entry's Streamtime sell (totalExTax); sell rate
+//          = sell ÷ hours; cost = hours × the person's cost rate; profit = sell − cost; margin =
+//          profit ÷ sell; phase = the phase holding the entry's job item; week = its Monday.
+//  Expenses cost = total cost (Streamtime totalCost; Rosella: cost × quantity); sell = total sell
+//          (totalExTax / total); cost rate = cost ÷ quantity; sell rate = sell ÷ quantity;
+//          markup = sell ÷ cost − 1; profit = sell − cost; margin = profit ÷ sell; invoiced? =
+//          status is Invoiced; Xero account = the expense type's revenue account for the first
+//          Xero company (Settings → Expenses), else its default account.
+//  Quotes  value ex / inc tax = the quote's totals (no total: the job's planned sell, ex tax);
+//          balance to invoice = fb18's per-quote balance; age = days since sent (else quote
+//          date) while the quote is a draft or sent; job invoiced = the job's issued invoices.
+//  Invoices amount inc / ex tax = the invoice totals; GST = inc − ex; paid = amount paid (inc
+//          tax); balance owing = inc − paid for issued, not voided invoices; days overdue =
+//          today − due date while unpaid; days to pay = paid date − sent date.
+//  Clients jobs / active jobs = the client's jobs (active = not complete or archived, as the
+//          cards); invoiced / paid = Σ the jobs' Streamtime invoiced / paid; billed this / last
+//          year = Σ issued (not draft, not voided) invoices ex tax dated in that calendar year
+//          (Streamtime + issued platform invoices); outstanding = Σ (inc tax − paid) on issued
+//          unpaid invoices; contacts = Streamtime contacts + contacts added here (else 1 when a
+//          contact is named); latest job = the newest job start date; next due = the soonest
+//          due date of an active job from today.
+//  Deadlines used / planned (h) = the job's logged / planned hours (computeJobStats); invoice
+//          amount = inc tax; owing = inc − paid.
+// Not offered (no data in Rosella): Items — item type (the item name is its type), per-item
+// billable flag (billability lives on the job: "Billable" is the job's); Time — invoiced? (logged
+// time carries no invoice link), approval / created-by; Expenses — supplier on Streamtime
+// expenses (only expenses added here have one), purchase order link, receipt; Quotes — quote
+// contact and quote PO (shown from the job instead), declined date, expiry; Invoices — invoice
+// contact and labels of their own (shown from the job), sent-by; Clients — fiscal-year billing
+// (no financial year setting; calendar years), credit limit, tax number; Deadlines — item and
+// phase due dates (Items has them), milestones.
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>esc(String(s==null?'':s));
+  const C=k=>{try{return can(k);}catch(e){return false;}};
+  const FIN=()=>C('viewFinancials');
+  const COSTOK=()=>FIN()&&C('teamCostRates');
+  const G=n=>{try{return eval(n);}catch(e){return undefined;}};
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
+  const lsSet=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+  const lsDel=k=>{try{localStorage.removeItem(k);}catch(e){}};
+  const lsJ=(k,d)=>{try{const v=JSON.parse(lsGet(k)||'null');return v==null?d:v;}catch(e){return d;}};
+  const F=window.fb28&&window.fb28.fmt;
+  if(!F||!window.fb28Panel){console.warn('fb29: fb28 not loaded');return;}
+  const {money,hrs,pct,numHTML,upHTML,dateHTML,dayDiff,relTxt,DASH}=F;
+  const NF=new Intl.NumberFormat('en-NZ',{maximumFractionDigits:0});
+  const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));return isFinite(n)?n:0;};
+  const norm=s=>String(s||'').trim().toLowerCase();
+  const iso=v=>v?String(v).slice(0,10):'';
+  const todayISO=()=>{try{return _localISO();}catch(e){return new Date().toISOString().slice(0,10);}};
+
+  // ── Data: indexes over the loaded arrays + per-row memo ────────────────────────────────────
+  const SRC=['jobs','stLoggedTimes','stInvoices','stExpenses','clientsData','stQuotes','localQuotes','stJobAssignments','stContacts','stUsersById'];
+  let GEN=0,IDX={},lastRefs=[],lastLens=[];
+  const MEMO=new WeakMap();
+  function checkGen(){
+    const r=SRC.map(G),l=r.map(a=>a?(a.length!=null?a.length:Object.keys(a).length):0);let ch=false;
+    for(let i=0;i<r.length;i++)if(r[i]!==lastRefs[i]||l[i]!==lastLens[i]){ch=true;break;}
+    if(ch){lastRefs=r;lastLens=l;bump();}
+  }
+  function bump(){GEN++;IDX={};}
+  function memo(o){if(!o||typeof o!=='object')return{};let m=MEMO.get(o);if(!m||m.g!==GEN){m={g:GEN};MEMO.set(o,m);}return m;}
+  const arr=n=>{const a=G(n);return Array.isArray(a)?a:[];};
+  const defRate=()=>{try{return _defCostRate();}catch(e){return 150;}};
+  function ix(k,make){return IDX[k]||(IDX[k]=make());}
+  const jobById=id=>id==null?null:ix('jb',()=>{const m=new Map();arr('jobs').forEach(j=>m.set(String(j.id),j));return m;}).get(String(id))||null;
+  const jobBySt=id=>id==null?null:ix('js',()=>{const m=new Map();arr('jobs').forEach(j=>{if(j._stId!=null)m.set(String(j._stId),j);});return m;}).get(String(id))||null;
+  const itemBySt=id=>id==null?null:ix('it',()=>{const m=new Map();arr('jobs').forEach(j=>(j.phases||[]).forEach(ph=>(ph.items||[]).forEach(it=>{if(it._stId!=null)m.set(String(it._stId),{j,ph,it});})));return m;}).get(String(id))||null;
+  const user=id=>{const u=G('stUsersById');return u&&id!=null?u[id]||null:null;};
+  const costRateOf=u=>(u&&u.costRate)||defRate();
+  const ltById=id=>id==null?null:ix('lt',()=>{const m=new Map();arr('stLoggedTimes').forEach(lt=>m.set(String(lt.id),lt));return m;}).get(String(id))||null;
+  // job item (Streamtime id) → synced logged minutes and their cost at each person's cost rate
+  const ltItem=id=>ix('lti',()=>{const m=new Map();arr('stLoggedTimes').forEach(lt=>{const k=lt&&lt.jobItemUser&&lt.jobItemUser.jobItemId;if(k==null)return;let o=m.get(String(k));if(!o){o={mins:0,cost:0};m.set(String(k),o);}const mm=+lt.minutes||0;o.mins+=mm;o.cost+=mm/60*costRateOf(user(lt.userId));});return m;}).get(String(id))||null;
+  const expById=id=>ix('ex',()=>{const m=new Map();arr('stExpenses').forEach(e=>m.set(String(e.id),e));return m;}).get(String(id))||null;
+  const quoteById=id=>ix('qt',()=>{const m=new Map();[...arr('stQuotes'),...arr('localQuotes')].forEach(q=>m.set(String(q.id),q));return m;}).get(String(id))||null;
+  const stInvById=id=>ix('iv',()=>{const m=new Map();arr('stInvoices').forEach(i=>m.set(String(i.id),i));return m;}).get(String(id))||null;
+  const clientById=id=>ix('cl',()=>{const m=new Map();arr('clientsData').forEach(c=>m.set(String(c.id),c));return m;}).get(String(id))||null;
+  const clientByName=n=>n?ix('cn',()=>{const m=new Map();arr('clientsData').forEach(c=>{if(c&&c.name&&!m.has(c.name))m.set(c.name,c);});return m;}).get(n)||null:null;
+  const cardById=id=>id?ix('rc',()=>{const m=new Map();try{_c2Cards().forEach(c=>m.set(c.id,c));}catch(e){}return m;}).get(id)||null:null;
+  // client name → its jobs and its issued invoices (Streamtime + issued platform invoices)
+  const coJobs=n=>ix('cj',()=>{const m=new Map();arr('jobs').forEach(j=>{const k=j.company||'';let a=m.get(k);if(!a)m.set(k,a=[]);a.push(j);});return m;}).get(n)||[];
+  const coInv=n=>ix('ci',()=>{const m=new Map();let nat=[];try{nat=_fdIssuedNativeRows();}catch(e){}
+    [...arr('stInvoices'),...nat].forEach(i=>{const k=(i.company&&i.company.name)||'';let a=m.get(k);if(!a)m.set(k,a=[]);a.push(i);});return m;}).get(n)||[];
+  const pname=k=>{if(!k)return'';const p=typeof people!=='undefined'?people[k]:null;if(p)return p.name||'';try{return _personName(k)||'';}catch(e){return'';}};
+  const jobLead=j=>j?pname(j.lead||(clientByName(j.company)||{}).lead):'';
+  const jobWf=j=>{if(!j)return'';const w=j.workflowStatus||'live';return w==='live'?(j.paused?'Paused':'Live'):({quote:'Quote',completed:'Completed',invoiced:'Invoiced'}[w]||w);};
+  const jobSt=j=>{if(!j)return'';try{return jobStatusLabel(j);}catch(e){return j.status||'';}};
+  function jobContact(j){
+    if(!j)return null;const m=memo(j);if('fb29ct' in m)return m.fb29ct;let c=null;
+    if((Array.isArray(j.contacts)&&j.contacts.length)||j.contact){try{c=(window._jpJobContacts?_jpJobContacts(j):[])[0]||null;}catch(e){}if(!c&&j.contact)c={name:j.contact,email:''};}
+    return m.fb29ct=c;
+  }
+  const jobStats=j=>{if(!j)return{};const m=memo(j);if(m.fb29js)return m.fb29js;let s={};try{s=computeJobStats(j)||{};}catch(e){}return m.fb29js=s;};
+  const stripHTML=s=>{try{return _stHtmlText(s)||'';}catch(e){return String(s||'').replace(/<[^>]*>/g,'').trim();}};
+  // Xero revenue account of an expense type (Settings → Expenses), labelled "200 - Sales"
+  function xeroAcct(name){
+    const x=ix('xr',()=>({map:lsJ('cc_exp_xero',{})||{},accts:lsJ('cc_xero_accounts',[])||[],cos:lsJ('cc_xero_cos',null)}));
+    const k=Object.keys(x.map).find(n=>norm(n)===norm(name));
+    const co0=(Array.isArray(x.cos)&&x.cos[0])||'Content & Co NZ Limited';
+    let code=k?(((x.map[k].co||{})[co0]||{}).rev||''):'';
+    if(!code){try{code=_expAccount(name);}catch(e){}}
+    if(!code)return'';
+    const a=(Array.isArray(x.accts)?x.accts:[]).find(z=>String(z.code)===String(code));
+    return a?`${a.code} - ${a.name||''}`.replace(/ - $/,''):String(code);
+  }
+
+  // ── Shared cell bits ───────────────────────────────────────────────────────────────────────
+  const jobCell=j=>j?`<span class="fb29-id">${E(j.id)}</span>${E(j.name||'')}`:DASH;
+  const jobSort=j=>{const n=Number(j&&j.id);return j?(isFinite(n)?n:String(j.id)):null;};
+  function labelsHTML(j,edit){
+    if(!j)return DASH;const ls=(j.labels||[]);
+    const pips=ls.slice(0,3).map(l=>{let c='#9A9A9A';try{c=labelColor(l);}catch(e){}return`<span class="job-label-pip" style="background:${c}18;color:${c};border:1px solid ${c}44;">${E(l)}${edit&&window.fb16LblX?fb16LblX(j.id,l):''}</span>`;}).join('');
+    const more=ls.length>3?`<span class="fb29-m" title="${E(ls.slice(3).join(', '))}">+${ls.length-3}</span>`:'';
+    const add=edit?`<button type="button" class="fb4-lbl-add" title="Add or remove labels" aria-label="Edit labels for job ${E(j.id)}" onclick="fb4JobLabels('${E(j.id)}',this,event)"><i class="ti ti-tag" aria-hidden="true"></i></button>`:'';
+    return ls.length||add?`<div class="job-labels-cell">${pips}${more}${add}</div>`:DASH;
+  }
+  const pill=(txt,cls)=>`<span class="inv-pill ${cls||'draft'}">${E(txt)}</span>`;
+  const fePill=(txt,cls)=>`<span class="fe-pill ${cls||''}">${E(txt)}</span>`;
+  const daysBetween=(a,b)=>{const x=new Date(iso(a)+'T00:00:00'),y=new Date(iso(b)+'T00:00:00');return isNaN(x)||isNaN(y)?null:Math.round((y-x)/864e5);};
+  const relHTML=(v,late)=>{const n=dayDiff(v);if(n==null)return DASH;return`<span${n<0&&late?' class="fb29-over"':''} title="${E(fmtDate(v))}">${relTxt(n)}</span>`;};
+  const avatar=(color,ini)=>`<span class="fb29-av" style="background:${E(color||'#999')}" aria-hidden="true">${E(ini||'?')}</span>`;
+
+  // ══ The engine: a tab = a column registry + prefs + a table drawn from a model ══════════════
+  const TABS={};
+  function makeTab(spec){
+    const T=Object.assign({cols:[],groups:[]},spec);
+    T.add=(g,id,name,head,icon,o)=>{T.cols.push(Object.assign({g,id,name,head:head||name,icon},o||{}));};
+    TABS[T.key]=T;return T;
+  }
+  const allowed=c=>!!c&&(!c.money||FIN())&&(!c.cost||COSTOK());
+  function finish(T){
+    T.by=new Map(T.cols.map(c=>[c.id,c]));T.by.set(T.fixed.id,T.fixed);
+    [...T.cols,T.fixed].forEach(c=>{c.num=!c.left&&(c.t==='m'||c.t==='h'||c.t==='p'||c.t==='n');if(!c.f0)c.f0=(c.t==='s'||c.t==='d')?'asc':'desc';});
+    T.lsKey=`cc_${T.key}_cols_v2`;T.sortKey=`cc_${T.key}_colsort`;
+    T.shown=load(T);
+    T.sort=null;try{const s=JSON.parse(lsGet(T.sortKey)||'null');if(s&&T.by.has(s.id)&&(s.dir==='asc'||s.dir==='desc'))T.sort=s;}catch(e){}
+    T.adapter={key:T.key,title:'Columns',fixedNote:`${T.fixed.head} is always shown`,cols:T.cols,by:T.by,groups:T.groups,allowed,
+      shown:()=>T.shown,set:next=>{T.shown=next;save(T);redraw(T);},def:T.def,fallback:()=>T.btn&&T.btn()};
+  }
+  function load(T){
+    const raw=lsGet(T.lsKey);
+    if(raw){try{const a=JSON.parse(raw);if(Array.isArray(a))return[...new Set(a.filter(id=>T.by.has(id)&&id!==T.fixed.id))];}catch(e){}}
+    let m=null;try{m=T.migrate?T.migrate():null;}catch(e){}
+    return(m||T.def).filter(id=>T.by.has(id)&&id!==T.fixed.id);
+  }
+  function save(T){lsSet(T.lsKey,JSON.stringify(T.shown));if(T.saveOld)try{T.saveOld(T.shown);}catch(e){}}
+  const visCols=T=>T.shown.map(id=>T.by.get(id)).filter(allowed);
+  function sortCol(T){if(!T.sort)return null;const c=T.by.get(T.sort.id);return c&&(c===T.fixed||visCols(T).includes(c))?c:null;}
+
+  // value of a column for a row, memoised per row object (T.obj(r) is the stable object behind it)
+  function val(T,c,r){const m=memo(T.obj?T.obj(r):r),k=T.key+'|'+c.id;if(k in m)return m[k];let v=null;try{v=c.v(r);}catch(e){}return m[k]=v;}
+  function cellHTML(T,c,r){
+    const v=val(T,c,r);
+    if(c.f)return c.f(v,r);
+    switch(c.t){
+      case'm':return numHTML(v,money);
+      case'h':return numHTML(v,hrs);
+      case'p':return v==null||!isFinite(v)?DASH:(v<0?`<span class="fb28-neg">${pct(v)}</span>`:pct(v));
+      case'n':return v==null||!isFinite(v)?DASH:NF.format(v);
+      case'u':return v?upHTML(v.u,v.p,c.h?hrs:money):DASH;
+      case'd':return dateHTML(v);
+      default:return v?E(v):DASH;
+    }
+  }
+  function sortVal(T,c,r){
+    const m=memo(T.obj?T.obj(r):r),k=T.key+'|s|'+c.id;if(k in m)return m[k];
+    let v=c.sk?c.sk(r):val(T,c,r);
+    if(c.t==='u'&&!c.sk)v=v?(v.p>0?v.u/v.p:(v.u>0?Infinity:0)):null;
+    else if(typeof v==='string'&&c.t!=='d')v=v||'';
+    if(typeof v==='number'&&isNaN(v))v=null;
+    return m[k]=v;
+  }
+  const COLL=new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
+  function sortRows(T,rows,c){
+    const dir=T.sort.dir==='asc'?1:-1;
+    const ks=rows.map((r,i)=>[r,sortVal(T,c,r),i]);
+    ks.sort((a,b)=>{
+      const x=a[1],y=b[1],xn=x==null||x==='',yn=y==null||y==='';
+      if(xn||yn)return xn&&yn?a[2]-b[2]:xn?1:-1;
+      const d=typeof x==='string'||typeof y==='string'?COLL.compare(String(x),String(y)):(x===y?0:x<y?-1:1);
+      return d*dir||a[2]-b[2];
+    });
+    return ks.map(k=>k[0]);
+  }
+
+  // ── Drawing ────────────────────────────────────────────────────────────────────────────────
+  // model: {secs:[{label?,sub?,pre?,collapsed?,toggle? (js),icon?,rows:[...] }], foot?}
+  const FIRST=150,NEXT=400;
+  const sortBtn=c=>`<button type="button" class="fb29-sort" title="Sort by ${E(c.head)}">${E(c.head)}<i class="ti ti-arrow-down fb29-si" aria-hidden="true"></i></button>`;
+  function draw(T,host,model){
+    if(!host)return;
+    checkGen();
+    const V=visCols(T),cols=[T.fixed,...V],sc=sortCol(T),n=cols.length+(T.trail?1:0);
+    T.last={host,model};
+    const seq=[];let total=0;
+    model.secs.forEach(s=>{
+      const rows=sc?sortRows(T,s.rows,sc):s.rows;total+=s.rows.length;
+      if(s.label!=null)seq.push({sec:s});
+      if(!s.collapsed)for(const r of rows)seq.push(r);
+    });
+    const th=c=>{const on=sc===c;return`<th scope="col" class="inv-th fb29-th${c.num?' num':''}" data-col="${c.id}" aria-sort="${on?(T.sort.dir==='asc'?'ascending':'descending'):'none'}"${c.hint?` title="${E(c.hint)}"`:''}>${sortBtn(c).replace('ti-arrow-down',on&&T.sort.dir==='asc'?'ti-arrow-up':'ti-arrow-down')}</th>`;};
+    let foot='';
+    if(T.foot&&model.foot!==false&&total){
+      const all=[];model.secs.forEach(s=>s.rows.forEach(r=>all.push(r)));
+      foot=`<tfoot><tr><td class="inv-td">Total · ${NF.format(total)} ${E(total===1?T.noun1:T.noun)}</td>${V.map(c=>{
+        if(!(c.t==='m'||c.t==='h')||c.sum===false)return'<td class="inv-td"></td>';
+        let s=0;for(const r of all){const v=val(T,c,r);if(typeof v==='number'&&isFinite(v))s+=v;}
+        return`<td class="inv-td num">${c.t==='m'?money(s):hrs(s)}</td>`;}).join('')}${T.trail?'<td class="inv-td"></td>':''}</tr></tfoot>`;
+    }
+    host.innerHTML=`<div class="fb29-tw"><table class="inv-table fb29-t${V.length>6?' fb29-wide':''}" data-fb29="${T.key}"><thead><tr>${cols.map(th).join('')}${T.trail?'<th class="inv-th fb29-trail"><span class="fb29-sr">Actions</span></th>':''}</tr></thead><tbody></tbody>${foot}</table></div>`;
+    const tb=host.querySelector('tbody');
+    T.seq=seq;T.pos=0;T.cols_=cols;T.n=n;T.tb=tb;
+    more(T,FIRST);
+  }
+  function secHTML(T,s){
+    const inner=`<span class="fb29-gl">${s.toggle?`<i class="ti ${s.icon||(s.collapsed?'ti-chevron-right':'ti-chevron-down')}" aria-hidden="true"></i>`:''}${s.pre||''}<strong>${E(s.label)}</strong>${s.sub?`<span class="fb29-gs">${E(s.sub)}</span>`:''}</span>${s.after||''}`;
+    return`<tr class="fb29-gh"><td colspan="${T.n}">${s.toggle?`<button type="button" class="fb29-gt"${s.fold?'':` aria-expanded="${!s.collapsed}"`} onclick="${E(s.toggle)}">${inner}</button>`:inner}</td></tr>`;
+  }
+  function rowHTML(T,r){
+    const a=(T.rowAttr&&T.rowAttr(r))||{};
+    let h=`<tr class="inv-tr fb29-tr${a.cls?' '+a.cls:''}"${a.click?` onclick="${E(a.click)}" tabindex="0"`:''}${a.style?` style="${E(a.style)}"`:''}${a.attrs||''}>`;
+    for(const c of T.cols_){let x;try{x=cellHTML(T,c,r);}catch(e){x=DASH;}h+=`<td class="inv-td fb29-c${c===T.fixed?' fb29-fx':''}${c.num?' num':''}${c.cls?' '+c.cls:''}">${x}</td>`;}
+    if(T.trail){let x='';try{x=T.trail(r)||'';}catch(e){}h+=`<td class="inv-td fb29-trail">${x}</td>`;}
+    return h+'</tr>';
+  }
+  function more(T,k){
+    const tb=T.tb;if(!tb||!tb.isConnected)return;
+    tb.querySelector(':scope>tr.fb29-more')?.remove();
+    const end=Math.min(T.seq.length,T.pos+k);let h='';
+    for(let i=T.pos;i<end;i++){const x=T.seq[i];h+=x&&x.sec?secHTML(T,x.sec):rowHTML(T,x);}
+    T.pos=end;
+    const left=T.seq.length-end;
+    if(left>0)h+=`<tr class="fb29-more"><td colspan="${T.n}"><button type="button" class="d-action fb29-morebtn" data-fb29more="${T.key}">Show ${NF.format(Math.min(left,NEXT))} more <span class="fb29-m">of ${NF.format(left)}</span></button></td></tr>`;
+    tb.insertAdjacentHTML('beforeend',h);
+    if(left>0)watchMore(T);
+  }
+  let IO=null;
+  function watchMore(T){
+    const s=T.tb.querySelector(':scope>tr.fb29-more');if(!s||typeof IntersectionObserver==='undefined')return;
+    if(!IO)IO=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;IO.unobserve(e.target);const k=e.target.querySelector('[data-fb29more]')?.dataset.fb29more;const t=TABS[k];if(t&&t.tb&&t.tb.contains(e.target))requestAnimationFrame(()=>more(t,NEXT));}),{rootMargin:'600px 0px'});
+    IO.observe(s);
+  }
+  function redraw(T){const l=T.last;if(l&&l.host&&l.host.isConnected){try{draw(T,l.host,l.model);}catch(e){console.warn('fb29 redraw',e);}}}
+
+  // ── Sorting: header click (first click the column's natural direction, then the other, then off)
+  function sortBy(T,id){
+    const c=T.by.get(id);if(!c)return;
+    if(T.sort&&T.sort.id===id){if(T.sort.dir===c.f0)T.sort={id,dir:c.f0==='asc'?'desc':'asc'};else T.sort=null;}
+    else T.sort={id,dir:c.f0};
+    if(T.sort)lsSet(T.sortKey,JSON.stringify(T.sort));else lsDel(T.sortKey);
+    redraw(T);
+    const b=T.last&&T.last.host.querySelector(`.fb29-t thead th[data-col="${id}"] .fb29-sort`);b&&b.focus({preventScroll:true});
+    let l=$('fb29-live');
+    if(!l){l=document.createElement('div');l.id='fb29-live';l.className='fb29-sr';l.setAttribute('aria-live','polite');document.body.appendChild(l);}
+    l.textContent=T.sort?`Sorted by ${c.head}, ${T.sort.dir==='asc'?'ascending':'descending'}`:'Sort cleared';
+  }
+  document.addEventListener('click',e=>{
+    const t=e.target;if(!t.closest)return;
+    const b=t.closest('.fb29-t thead .fb29-sort');
+    if(b){e.preventDefault();e.stopPropagation();const T=TABS[b.closest('table').dataset.fb29];if(T)sortBy(T,b.closest('th').dataset.col);return;}
+    const m=t.closest('[data-fb29more]');
+    if(m){e.preventDefault();e.stopPropagation();const T=TABS[m.dataset.fb29more];if(T){const i=T.pos;more(T,NEXT);const nx=T.tb&&T.tb.children[i];if(nx&&nx.tabIndex>=0)nx.focus({preventScroll:true});}return;}
+    const cb=t.closest('[data-fb29col]');
+    if(cb){e.preventDefault();e.stopPropagation();const T=TABS[cb.dataset.fb29col];if(T)window.fb28Panel.toggle(T.adapter,cb);}
+  });
+  // Keyboard: Enter / Space on a focused row opens it, like a click
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'&&e.key!==' ')return;
+    const tr=e.target;if(!tr||!tr.matches||!tr.matches('.fb29-t tr.fb29-tr[tabindex]'))return;
+    e.preventDefault();tr.click();
+  });
+  const colBtn=(key,extra)=>`<button type="button" class="d-action fb29-colbtn" data-fb29col="${key}" aria-haspopup="dialog" aria-expanded="false" title="Choose columns"${extra||''}><i class="ti ti-columns" style="font-size:11px;" aria-hidden="true"></i> Columns</button>`;
+  // a tab's renderer, then fb29's table; if fb29 fails the tab keeps its own list
+  const after=(T,fn)=>function(){const r=fn.apply(this,arguments);try{T.render();}catch(e){console.warn('fb29 '+T.key,e);}return r;};
+
+  // ══ Items ═══════════════════════════════════════════════════════════════════════════════════
+  const ITEM_ST={open:['Not started',''],inprogress:['In progress','warn'],paused:['Paused',''],complete:['Complete','ok']};
+  const TI=makeTab({key:'items',noun:'items',noun1:'item',foot:true,
+    groups:[['general','General'],['dates','Dates'],['time','Time'],['money','Money']],
+    def:['client','phase','item','who','plan','log','pct','psell','usell','status','due'],
+    fixed:{id:'job',head:'Job',name:'Job',t:'s',left:1,f0:'asc',v:r=>r.jobName,sk:r=>{const n=Number(r.jobId);return isFinite(n)?n:r.jobId;},cls:'fb29-txt',
+      f:(v,r)=>`<span title="${E(r.jobName)}"><span class="fb29-id">${E(r.jobId)}</span>${E(r.jobName)}</span>`},
+    btn:()=>document.querySelector('#jt-items [data-fb29col]'),
+    rowAttr:r=>({click:`openJobDetail('${String(r.jobId).replace(/[^\w.-]/g,'')}')`})});
+  (()=>{const A=TI.add,M={money:true},MC={money:true,cost:true};
+    const itemCost=r=>{const it=r.item;if(it&&it._stId!=null&&r.job&&r.job._streamtime){const o=ltItem(it._stId);if(o)return o.cost;}return r.logM/60*defRate();};
+    A('general','client','Client','Client','ti-building',{t:'s',v:r=>r.client,cls:'fb29-txt'});
+    A('general','phase','Phase','Phase','ti-layout-rows',{t:'s',v:r=>r.phaseName,cls:'fb29-txt'});
+    A('general','item','Item','Item','ti-list-details',{t:'s',v:r=>r.itemName,cls:'fb29-txt'});
+    A('general','who','Assigned','Assigned','ti-users',{t:'s',hint:'People assigned to the item',v:r=>r.whoTxt,cls:'fb29-txt'});
+    A('general','status','Status','Status','ti-circle-dot',{t:'s',v:r=>(ITEM_ST[r.status]||[r.status])[0],f:(v,r)=>fePill(v,(ITEM_ST[r.status]||[])[1])});
+    A('general','jstatus','Job status','Job status','ti-progress',{t:'s',v:r=>jobWf(r.job)});
+    A('general','lead','Job lead','Job lead','ti-user-star',{t:'s',v:r=>jobLead(r.job)});
+    A('general','billable','Billable','Billable','ti-coin',{t:'s',hint:'The job is billable',v:r=>r.job&&r.job.billable===false?'No':'Yes'});
+    A('general','labels','Job labels','Labels','ti-tag',{t:'s',v:r=>((r.job&&r.job.labels)||[])[0]||'',f:(v,r)=>labelsHTML(r.job)});
+    A('general','desc','Description','Description','ti-align-left',{t:'s',v:r=>stripHTML(r.item&&r.item.description),cls:'fb29-txt'});
+    A('dates','start','Start date','Start','ti-calendar-event',{t:'d',v:r=>iso((r.item&&r.item.startDate)||(r.phase&&r.phase.startDate))});
+    A('dates','due','Due date','Due','ti-calendar-due',{t:'d',v:r=>iso(r.due),f:(v,r)=>v?`<span class="${r.overdue?'fb29-over':'fb29-m'}">${E(fmtDate(v))}</span>`:DASH});
+    A('dates','duerel','Due (relative)','Due (relative)','ti-hourglass',{t:'d',hint:'“in 3 days”, “2 weeks ago”',v:r=>iso(r.due),f:(v,r)=>relHTML(v,r.status!=='complete')});
+    A('dates','jdue','Job due date','Job due','ti-calendar',{t:'d',v:r=>iso(r.job&&r.job.dueDate)});
+    A('time','plan','Planned (h)','Planned','ti-clock',{t:'h',v:r=>r.planM||null});
+    A('time','log','Used (h)','Logged','ti-clock-check',{t:'h',v:r=>r.logM,f:(v,r)=>r.over?`<span class="fb29-neg">${hrs(v)}</span>`:numHTML(v,hrs)});
+    A('time','rem','Remaining (h)','Remaining','ti-clock-pause',{t:'h',sum:false,v:r=>r.planM?r.planM-r.logM:null});
+    A('time','pct','Used %','Used','ti-percentage',{t:'n',hint:'Used hours of planned',v:r=>r.planM?r.pct:null,
+      f:(v,r)=>{if(v==null)return DASH;const p=Math.min(100,r.pct);return`${v}%<span class="fe-bar"><i class="${r.pct>100?'over':r.pct>=80?'warn':''}" style="width:${p}%"></i></span>`;}});
+    A('time','uph','Used / planned (h)','Used / planned (h)','ti-clock',{t:'u',h:1,v:r=>({u:r.logM,p:r.planM})});
+    A('money','rate','Rate','Rate','ti-currency-dollar',Object.assign({t:'m',sum:false,hint:'Sell rate per hour',v:r=>num(r.item&&r.item.rate)||null},M));
+    A('money','psell','Planned sell','Planned sell','ti-cash',Object.assign({t:'m',v:r=>r.planSell||null},M));
+    A('money','usell','Used sell','Used sell','ti-cash',Object.assign({t:'m',v:r=>r.usedSell},M));
+    A('money','rsell','Remaining sell','Remaining sell','ti-cash',Object.assign({t:'m',v:r=>r.planSell?r.planSell-r.usedSell:null},M));
+    A('money','ups','Used / planned ($)','Used / planned ($)','ti-scale',Object.assign({t:'u',v:r=>({u:r.usedSell,p:r.planSell})},M));
+    A('money','inv','Invoiced','Invoiced','ti-file-invoice',Object.assign({t:'m',hint:'Invoiced on this item in Streamtime',v:r=>r.item&&r.item._invoiced!=null?+r.item._invoiced:null},M));
+    A('money','uninv','Uninvoiced','Uninvoiced','ti-file-alert',Object.assign({t:'m',hint:'Used sell − invoiced',v:r=>r.item&&r.item._invoiced!=null?r.usedSell-(+r.item._invoiced||0):null},M));
+    A('money','cost','Used cost','Used cost','ti-calculator',Object.assign({t:'m',hint:'Logged time × cost rates',v:itemCost},MC));
+    A('money','profit','Used profit','Used profit','ti-trending-up',Object.assign({t:'m',v:r=>r.usedSell-itemCost(r)},MC));
+    A('money','margin','Margin %','Margin','ti-percentage',Object.assign({t:'p',v:r=>r.usedSell>0?(r.usedSell-itemCost(r))/r.usedSell:null},MC));
+  })();
+  finish(TI);
+  // The Items list's filters (the same rules as its own list) and its own sort as the default order
+  let itemCache=null;
+  function itemRowsFiltered(){
+    const FE=window._fe,s=FE.items,q=String(s.q||'').trim().toLowerCase();
+    let rows=FE.itemRows(s.scope);
+    if(s.status==='open')rows=rows.filter(r=>r.status!=='complete');
+    else if(s.status!=='all')rows=rows.filter(r=>r.status===s.status);
+    if(s.client!=='all')rows=rows.filter(r=>r.client===s.client);
+    if(s.person!=='all')rows=rows.filter(r=>r.who.some(w=>w.key===s.person));
+    if(s.over)rows=rows.filter(r=>r.over);
+    if(s.overdue)rows=rows.filter(r=>r.overdue);
+    if(q)rows=rows.filter(r=>[r.jobId,r.jobName,r.client,r.phaseName,r.itemName,r.whoTxt].join(' ').toLowerCase().includes(q));
+    const key={job:r=>String(r.jobId).padStart(8,'0')+r.phaseName+r.itemName,client:r=>r.client.toLowerCase(),item:r=>r.itemName.toLowerCase(),phase:r=>r.phaseName.toLowerCase(),
+      who:r=>r.whoTxt.toLowerCase()||'~',plan:r=>r.planM,log:r=>r.logM,planSell:r=>r.planSell,usedSell:r=>r.usedSell,pct:r=>r.pct,status:r=>r.status,due:r=>r.due||'9999'}[s.sort]||(r=>r.due||'9999');
+    rows=itemCache&&rows===itemCache.rows?rows.slice():rows;
+    rows.sort((a,b)=>{const av=key(a),bv=key(b);return av<bv?-s.dir:av>bv?s.dir:0;});
+    return rows;
+  }
+  TI.render=function(){
+    const panel=$('jt-items');if(!panel)return;
+    const bar=panel.querySelector('.qinv-toolbar');
+    if(bar&&!bar.querySelector('[data-fb29col]')){const ex=bar.querySelector('[onclick^="_fe.itemsCSV"]');if(ex)ex.insertAdjacentHTML('beforebegin',colBtn('items'));else bar.insertAdjacentHTML('beforeend',colBtn('items'));}
+    const card=$('fe-items-list')?.querySelector('.fe-card');if(!card)return;
+    draw(TI,card,{secs:[{rows:itemRowsFiltered()}]});
+  };
+  if(window._fe&&typeof window._fe.renderItems==='function'){
+    const FE=window._fe,_rows=FE.itemRows,_ri=FE.renderItems;
+    // one FE.itemRows per render: the list and fb29 share it
+    FE.itemRows=function(scope){if(itemCache&&itemCache.scope===(scope||FE.items.scope))return itemCache.rows;const rows=_rows.apply(this,arguments);if(itemCache)itemCache={scope:scope||FE.items.scope,rows};return rows;};
+    FE.renderItems=function(){itemCache={scope:null,rows:null};try{return after(TI,_ri).apply(this,arguments);}finally{itemCache=null;}};
+  }
+
+  // ══ Time ════════════════════════════════════════════════════════════════════════════════════
+  const lt=e=>e&&e._ltId!=null?ltById(e._ltId):null;
+  const eMins=e=>Math.round((+e.hours||0)*60);
+  const eSell=e=>e.sell!=null?+e.sell||0:null;
+  const eCost=e=>{const l=lt(e);const u=l?user(l.userId):null;return eMins(e)/60*costRateOf(u||(typeof people!=='undefined'&&people[e.personKey]&&people[e.personKey]._stId?user(people[e.personKey]._stId):null));};
+  const eItem=e=>{const l=lt(e);return l&&l.jobItemUser?itemBySt(l.jobItemUser.jobItemId):null;};
+  const TT=makeTab({key:'time',noun:'entries',noun1:'entry',
+    groups:[['general','General'],['dates','Dates'],['time','Time'],['money','Money']],
+    def:['person','job','task','hours','billable','status'],
+    fixed:{id:'date',head:'Date',name:'Date',t:'d',left:1,v:e=>{try{return _localISO(e.date);}catch(x){return'';}},f:v=>v?`<span class="fb29-m">${E(fmtDate(v))}</span>`:DASH},
+    obj:e=>lt(e)||e,
+    btn:()=>document.querySelector('#jt-time [data-fb29col]')});
+  (()=>{const A=TT.add,M={money:true},MC={money:true,cost:true};
+    const J=e=>jobById(e.jobId);
+    A('general','person','Person','Person','ti-user',{t:'s',v:e=>e.personName||pname(e.personKey),f:(v,e)=>v?`${avatar(e.personColor,e.personInitials)}${E(v)}`:DASH});
+    A('general','job','Job','Job','ti-briefcase',{t:'s',v:e=>(J(e)||{}).name||'',sk:e=>jobSort(J(e)),f:(v,e)=>jobCell(J(e)),cls:'fb29-txt'});
+    A('general','client','Client','Client','ti-building',{t:'s',v:e=>(J(e)||{}).company||'',cls:'fb29-txt'});
+    A('general','item','Item','Item','ti-list-details',{t:'s',v:e=>e.item||(lt(e)||{}).itemName||'',cls:'fb29-txt'});
+    A('general','phase','Phase','Phase','ti-layout-rows',{t:'s',hint:'The phase of the entry’s job item',v:e=>{const x=eItem(e);return x?x.ph.name||'':'';},cls:'fb29-txt'});
+    A('general','task','Task','Task','ti-checkbox',{t:'s',hint:'Notes, else the item',v:e=>e.title||'',cls:'fb29-txt',
+      f:(v,e)=>`${v?E(v):'<span class="fb29-m">Untitled</span>'}${e.note?`<span class="te-note-dot" title="${E(e.note)}"></span>`:''}`});
+    A('general','notes','Notes','Notes','ti-notes',{t:'s',v:e=>e.notes!=null?e.notes:(e.note||''),cls:'fb29-txt'});
+    A('general','billable','Type','Type','ti-coin',{t:'s',hint:'Billable or non-billable',v:e=>e.billable?'Billable':'Non-billable',f:(v,e)=>e.billable?'<span class="t-bill">Billable</span>':'<span class="t-nobill">Non-billable</span>'});
+    A('general','status','Status','Status','ti-circle-check',{t:'s',hint:'Done (logged) or planned',v:e=>e.done?'Done':'Planned',
+      f:(v,e)=>`${e.done?'<span style="color:var(--ok);font-size:11px;">Done</span>':'<span style="color:var(--muted);font-size:11px;">Planned</span>'}${e._local&&e._ltId?` <button class="rf-icon-btn rf-te-del" title="Delete this time entry (logged in the platform)" aria-label="Delete time entry" onclick="event.stopPropagation();rfDeleteTimeEntry('${E(e._ltId)}')"><i class="ti ti-trash"></i></button>`:''}`});
+    A('general','lead','Job lead','Job lead','ti-user-star',{t:'s',v:e=>jobLead(J(e))});
+    A('general','jstatus','Job status','Job status','ti-progress',{t:'s',v:e=>jobWf(J(e))});
+    A('general','labels','Job labels','Labels','ti-tag',{t:'s',v:e=>((J(e)||{}).labels||[])[0]||'',f:(v,e)=>labelsHTML(J(e))});
+    A('dates','week','Week','Week','ti-calendar-week',{t:'d',hint:'The week’s Monday',v:e=>{try{return _localISO(_ccMonday(e.date));}catch(x){return'';}},f:v=>v?`<span class="fb29-m">Week of ${E(fmtDate(v))}</span>`:DASH});
+    A('dates','jdue','Job due date','Job due','ti-calendar-due',{t:'d',v:e=>iso((J(e)||{}).dueDate)});
+    A('time','hours','Hours','Hours','ti-clock',{t:'h',v:e=>eMins(e)});
+    A('time','bhours','Billable hours','Billable hours','ti-clock-dollar',{t:'h',v:e=>e.billable?eMins(e):0});
+    A('money','sell','Sell','Sell','ti-cash',Object.assign({t:'m',hint:'The entry’s sell value from Streamtime',v:eSell},M));
+    A('money','rate','Sell rate','Sell rate','ti-currency-dollar',Object.assign({t:'m',sum:false,hint:'Sell ÷ hours',v:e=>{const s=eSell(e),h=eMins(e)/60;return s!=null&&h>0?s/h:null;}},M));
+    A('money','cost','Cost','Cost','ti-calculator',Object.assign({t:'m',hint:'Hours × the person’s cost rate',v:eCost},MC));
+    A('money','profit','Profit','Profit','ti-trending-up',Object.assign({t:'m',v:e=>{const s=eSell(e);return s==null?null:s-eCost(e);}},MC));
+    A('money','margin','Margin %','Margin','ti-percentage',Object.assign({t:'p',v:e=>{const s=eSell(e);return s>0?(s-eCost(e))/s:null;}},MC));
+  })();
+  finish(TT);
+  let timeOn=true,origGrouped=null; // fb29 draws the Time list, so the list's own grouped rows are skipped (until fb29 fails once)
+  TT.render=function(){
+    const tools=document.querySelector('#jt-time .cc-time-tools');
+    if(tools&&!tools.querySelector('[data-fb29col]'))tools.insertAdjacentHTML('beforeend',colBtn('time'));
+    const tb=$('time-tbody');if(!tb)return;
+    const table=tb.closest('table');let host=$('fb29-time');
+    const entries=window._ccTimeFiltered||[];
+    if(!entries.length){table.style.display='';host?.remove();return;}
+    if(!host){host=document.createElement('div');host.id='fb29-time';table.before(host);}
+    const gb=(()=>{try{return _ccTimeGroupBy();}catch(e){return'person';}})();
+    const fh=h=>{try{return fmtH(h);}catch(e){return hrs(h*60);}};
+    const byDate=(a,b)=>b.date-a.date;
+    const groups=new Map();
+    const gkey=e=>{
+      if(gb==='person')return{k:e.personKey,label:e.personName||pname(e.personKey)||e.personKey,sort:String(e.personKey)};
+      const j=jobById(e.jobId);
+      if(gb==='job')return{k:'j:'+(e.jobId||'—'),label:j?`${j.id} · ${j.name}`:(e.jobId?'Job '+e.jobId:'No job'),sort:j?String(j.id).padStart(8,'0'):'~'};
+      if(gb==='client'){const c=(j&&j.company)||'No client';return{k:'c:'+c,label:c,sort:c.toLowerCase()};}
+      if(gb==='week'){const d=_localISO(_ccMonday(e.date));return{k:'w:'+d,label:'Week of '+fmtDate(d),sort:'~'+(99999999-+d.replace(/-/g,''))};}
+      return{k:'all',label:'',sort:''};
+    };
+    for(const e of entries){const g=gkey(e);let x=groups.get(g.k);if(!x){x={...g,rows:[]};groups.set(g.k,x);}x.rows.push(e);}
+    const list=[...groups.values()];
+    if(gb==='person')list.sort((a,b)=>a.sort.localeCompare(b.sort));else list.sort((a,b)=>a.sort<b.sort?-1:a.sort>b.sort?1:0);
+    const secs=[];
+    if(gb==='none')secs.push({rows:list.flatMap(g=>g.rows).sort(byDate)});
+    else{
+      const CG=window._timeCollapsedGroups||(window._timeCollapsedGroups={}),CC=G('_ccTimeCollapsed')||{};
+      const single=list.length===1;
+      list.forEach(g=>{
+        g.rows.sort(byDate);
+        const tot=g.rows.reduce((s,e)=>s+e.hours,0),bill=g.rows.reduce((s,e)=>s+(e.done&&e.billable?e.hours:0),0);
+        let collapsed,toggle,pre='';
+        if(gb==='person'){if(!(g.k in CG))CG[g.k]=!single;collapsed=!!CG[g.k];toggle=`toggleTimeGroup(${JSON.stringify(g.k)})`;const e0=g.rows[0];pre=`<span class="time-av" style="background:${E(e0.personColor||'#999')};">${E(e0.personInitials||'?')}</span>`;}
+        else{if(!(g.k in CC))CC[g.k]=true;collapsed=!!CC[g.k];toggle=`_ccToggleTimeGroup(${JSON.stringify(g.k)})`;}
+        secs.push({label:g.label,pre,sub:`${fh(tot)} total · ${fh(bill)} billable · ${NF.format(g.rows.length)} entr${g.rows.length!==1?'ies':'y'}`,collapsed,toggle,rows:g.rows});
+      });
+    }
+    table.style.display='none';
+    draw(TT,host,{secs});
+  };
+  // While fb29 draws the list, the Time list's own non-person grouping (every entry, as HTML) is skipped
+  wrapFn('_ccRenderTimeGrouped',f=>{origGrouped=f;return function(){if(timeOn)return;return f.apply(this,arguments);};});
+  wrapFn('renderTime',f=>function(){
+    const r=f.apply(this,arguments);
+    if(timeOn)try{TT.render();}catch(e){console.warn('fb29 time',e);timeOn=false;const t=$('time-tbody')?.closest('table');if(t)t.style.display='';$('fb29-time')?.remove();
+      try{const gb=_ccTimeGroupBy(),en=window._ccTimeFiltered||[];if(gb!=='person'&&en.length&&origGrouped)origGrouped(en,gb);}catch(x){}}
+    return r;
+  });
+
+  // ══ Expenses ════════════════════════════════════════════════════════════════════════════════
+  // x = {id, src:'st'|'local', jobId, e (the expense record), job}
+  function XN(x){ // normalised once per expense
+    const m=memo(x.e);if(m.fb29x)return m.fb29x;const e=x.e,j=x.job;
+    let o;
+    if(x.src==='st'){
+      const st=typeof e.loggedExpenseStatus==='string'?e.loggedExpenseStatus:((e.loggedExpenseStatus&&e.loggedExpenseStatus.name)||e.status||'draft');
+      const qty=+e.quantity||1;
+      o={date:iso(e.date),name:e.itemName||stripHTML(e.description)||'Expense',type:e.itemName||'',desc:e.itemName?stripHTML(e.description):'',cost:+e.totalCost||0,sell:+e.totalExTax||0,qty,
+        status:String(st).toLowerCase(),company:e.company||(j&&j.company)||'',supplier:e.supplierName||e.supplier||'',src:'Streamtime'};
+    }else{
+      const qty=+e.qty||1,unit=+e.cost||0;
+      o={date:iso(e.date),name:stripHTML(e.desc||e.name)||'Expense',type:e.name||e.type||'',desc:'',cost:unit*qty,sell:e.total!=null?+e.total:(+e.sell||0)*qty,qty,
+        status:String(e.status||'draft').toLowerCase(),company:(j&&j.company)||'',supplier:e.supplier||'',src:'Rosella'};
+    }
+    return m.fb29x=o;
+  }
+  const TX=makeTab({key:'expenses',noun:'expenses',noun1:'expense',foot:true,
+    groups:[['general','General'],['dates','Dates'],['money','Money']],
+    def:['date','jobclient','cost','sell','status'],
+    fixed:{id:'name',head:'Expense',name:'Expense',t:'s',left:1,v:x=>XN(x).name,
+      f:(v,x)=>{const o=XN(x);return`${E(v)}${x.src==='st'?'<span class="st-tag" title="From Streamtime">ST</span>':''}${o.desc&&o.desc!==o.name?`<span class="fb29-sub" title="${E(o.desc)}">${E(o.desc)}</span>`:''}`;}},
+    obj:x=>x.e,
+    btn:()=>document.querySelector('#jt-expenses [data-fb29col]'),
+    rowAttr:x=>x.jobId?{click:`openExpenseDetail('${String(x.id).replace(/'/g,'')}','${x.src}','${String(x.jobId).replace(/'/g,'')}')`}:{},
+    trail:x=>x.jobId?`<button type="button" class="fb19-ib del" title="Delete this expense" aria-label="Delete this expense" onclick="fb19ExpDel(event,'${E(String(x.id).replace(/'/g,''))}','${x.src}','${E(String(x.jobId).replace(/'/g,''))}')"><i class="ti ti-trash" aria-hidden="true"></i></button>`:''});
+  (()=>{const A=TX.add,M={money:true},MC={money:true,cost:true};
+    A('dates','date','Date','Date','ti-calendar',{t:'d',v:x=>XN(x).date,f:v=>v?`<span class="fb29-m">${E(fmtDate(v))}</span>`:DASH});
+    A('general','jobclient','Job / Client','Job / Client','ti-briefcase',{t:'s',hint:'Job number and client',v:x=>XN(x).company,sk:x=>jobSort(x.job),
+      f:(v,x)=>`<span title="${E(v)}">${x.jobId?E(x.jobId)+' ':''}<span class="fb29-m">${E(v)}</span></span>`,cls:'fb29-txt'});
+    A('general','job','Job','Job','ti-briefcase',{t:'s',v:x=>(x.job||{}).name||'',sk:x=>jobSort(x.job),f:(v,x)=>jobCell(x.job),cls:'fb29-txt'});
+    A('general','client','Client','Client','ti-building',{t:'s',v:x=>XN(x).company,cls:'fb29-txt'});
+    A('general','desc','Description','Description','ti-align-left',{t:'s',v:x=>XN(x).desc,cls:'fb29-txt'});
+    A('general','supplier','Supplier','Supplier','ti-truck',{t:'s',hint:'Expenses added in Rosella',v:x=>XN(x).supplier,cls:'fb29-txt'});
+    A('general','status','Status','Status','ti-circle-dot',{t:'s',v:x=>XN(x).status,f:v=>`<span class="exp-badg ${E(v)}">${E(v)}</span>`});
+    A('general','invoiced','Invoiced?','Invoiced?','ti-file-invoice',{t:'s',hint:'The expense’s status is Invoiced',v:x=>/invoic/.test(XN(x).status)?'Yes':'No'});
+    A('general','xero','Xero account','Xero account','ti-building-bank',{t:'s',hint:'Revenue account of the expense type (Settings → Expenses)',v:x=>xeroAcct(XN(x).type||XN(x).name)});
+    A('general','lead','Job lead','Job lead','ti-user-star',{t:'s',v:x=>jobLead(x.job)});
+    A('general','labels','Job labels','Labels','ti-tag',{t:'s',v:x=>((x.job||{}).labels||[])[0]||'',f:(v,x)=>labelsHTML(x.job)});
+    A('general','source','Source','Source','ti-database',{t:'s',hint:'Streamtime or added in Rosella',v:x=>XN(x).src});
+    A('dates','jdue','Job due date','Job due','ti-calendar-due',{t:'d',v:x=>iso((x.job||{}).dueDate)});
+    A('money','qty','Quantity','Qty','ti-hash',{t:'n',sum:false,v:x=>XN(x).qty});
+    A('money','cost','Cost','Cost','ti-receipt',Object.assign({t:'m',v:x=>XN(x).cost,f:v=>v>0?money(v):DASH},MC));
+    A('money','sell','Sell','Sell','ti-cash',Object.assign({t:'m',v:x=>XN(x).sell,f:v=>v>0?money(v):DASH},M));
+    A('money','ucost','Cost rate','Cost rate','ti-receipt',Object.assign({t:'m',sum:false,hint:'Cost ÷ quantity',v:x=>{const o=XN(x);return o.qty?o.cost/o.qty:null;}},MC));
+    A('money','usell','Sell rate','Sell rate','ti-cash',Object.assign({t:'m',sum:false,hint:'Sell ÷ quantity',v:x=>{const o=XN(x);return o.qty?o.sell/o.qty:null;}},M));
+    A('money','markup','Markup %','Markup','ti-percentage',Object.assign({t:'p',hint:'Sell ÷ cost − 1',v:x=>{const o=XN(x);return o.cost>0?o.sell/o.cost-1:null;}},MC));
+    A('money','profit','Profit','Profit','ti-trending-up',Object.assign({t:'m',v:x=>{const o=XN(x);return o.sell-o.cost;}},MC));
+    A('money','margin','Margin %','Margin','ti-percentage',Object.assign({t:'p',v:x=>{const o=XN(x);return o.sell>0?(o.sell-o.cost)/o.sell:null;}},MC));
+  })();
+  finish(TX);
+  TX.render=function(){
+    const bar=document.querySelector('#jt-expenses .qinv-toolbar');
+    if(bar&&!bar.querySelector('[data-fb29col]'))bar.insertAdjacentHTML('beforeend',colBtn('expenses'));
+    if(G('_fdExpMode')==='po')return;
+    const el=$('exp-list-wrap');const tb=el&&el.querySelector(':scope>table>tbody');if(!tb)return;
+    const rows=[];
+    for(const tr of tb.children){
+      const m=(tr.getAttribute('onclick')||'').match(/openExpenseDetail\('([^']*)','(st|local)','([^']*)'\)/);if(!m)return; // a row we can't place: keep the list as drawn
+      const job=jobById(m[3]);let e=null;
+      if(m[2]==='st')e=expById(m[1]);else e=job?(job.expenses||[]).find(z=>String(z.id)===m[1]):null;
+      if(!e)return;
+      rows.push({id:m[1],src:m[2],jobId:m[3],e,job});
+    }
+    draw(TX,el,{secs:[{rows}]});
+  };
+  wrapFn('renderExpensesList',f=>after(TX,f));
+
+  // ══ Quotes ══════════════════════════════════════════════════════════════════════════════════
+  const qStatus=q=>{const s=(typeof q.quoteStatus==='string'?q.quoteStatus:(q.quoteStatus&&q.quoteStatus.name)||'').toLowerCase();
+    if(s.includes('approv')&&!s.includes('pending'))return'approved';if(s.includes('declin'))return'declined';if(s.includes('pending')||s==='sent'||q.sentDate)return'sent';return'draft';};
+  const qJob=q=>jobBySt(q.jobId)||jobById(q.jobNumber);
+  const qVal=q=>{if(q.totalAmountExTax!=null)return+q.totalAmountExTax;const j=qJob(q);return j&&j._plannedSell!=null?+j._plannedSell:null;};
+  const qBalHTML=q=>{try{return window.fb18QtBal?window.fb18QtBal(q,qJob(q),qStatus(q),qVal(q)):DASH;}catch(e){return DASH;}};
+  const TQ=makeTab({key:'quotes',noun:'quotes',noun1:'quote',
+    groups:[['general','General'],['dates','Dates'],['money','Money']],
+    def:['job','name','company','val','bal','status','sent'],
+    fixed:{id:'num',head:'Quote #',name:'Quote number',t:'s',left:1,v:q=>String(q.quoteNumber||q.id),f:v=>`<span class="fb29-m">${E(v)}</span>`},
+    btn:()=>$('sf-view-btn-qt'),
+    rowAttr:q=>({click:`openQuoteDetail('${String(q.id).replace(/'/g,'')}')`}),
+    // was: the "Show columns" popup, cc_hidecols_qt (co, val, bal, status, date)
+    migrate:()=>{const o=lsGet('cc_hidecols_qt');if(o==null)return null;let h=[];try{h=JSON.parse(o)||[];}catch(e){}const map={co:'company',date:'sent'};const hid=h.map(x=>map[x]||x);return TQ.def.filter(id=>!hid.includes(id));},
+    saveOld:sh=>{const back={company:'co',sent:'date',val:'val',bal:'bal',status:'status'};lsSet('cc_hidecols_qt',JSON.stringify(Object.keys(back).filter(id=>!sh.includes(id)).map(id=>back[id])));}});
+  (()=>{const A=TQ.add,M={money:true};
+    A('general','job','Job','Job','ti-hash',{t:'s',v:q=>String(q.jobNumber||(qJob(q)||{}).id||''),sk:q=>{const n=Number(q.jobNumber||(qJob(q)||{}).id);return isFinite(n)&&n?n:null;},f:v=>v?`<span class="fb29-m">${E(v)}</span>`:DASH});
+    A('general','name','Name','Name','ti-file-text',{t:'s',v:q=>String(q.quoteName||q.jobName||'').replace(/^\[\d+\]\s*/,''),cls:'fb29-txt',
+      f:(v,q)=>`<span title="${E(v)}">${v?E(v):DASH}</span>${q._local?'<span class="st-tag">Local</span>':''}`});
+    A('general','company','Company','Company','ti-building',{t:'s',v:q=>(typeof q.company==='string'?q.company:(q.company&&q.company.name))||'',cls:'fb29-txt'});
+    A('general','status','Status','Status','ti-circle-dot',{t:'s',v:q=>qStatus(q),f:v=>v==='approved'?pill('Approved','approved'):v==='declined'?'<span class="inv-pill" style="background:var(--warn-bg);color:var(--warn-ink);border:none;">Declined</span>':v==='sent'?pill('Sent','sent'):pill('Draft','draft')});
+    A('general','jobname','Job name','Job name','ti-briefcase',{t:'s',v:q=>(qJob(q)||{}).name||q.jobName||'',cls:'fb29-txt'});
+    A('general','lead','Lead','Lead','ti-user-star',{t:'s',hint:'The job’s lead, else the client’s',v:q=>jobLead(qJob(q))});
+    A('general','contact','Contact','Contact','ti-address-book',{t:'s',hint:'The job’s primary contact',v:q=>(jobContact(qJob(q))||{}).name||''});
+    A('general','po','Purchase order number','PO','ti-file-certificate',{t:'s',hint:'The job’s PO',v:q=>(qJob(q)||{}).po||''});
+    A('general','sentby','Sent by','Sent by','ti-send',{t:'s',v:q=>{const s=q.sentByUser;if(!s)return'';if(typeof s==='string')return s;return(user(s.id)||{}).name||s.name||'';}});
+    A('general','jstatus','Job status','Job status','ti-progress',{t:'s',v:q=>jobWf(qJob(q))});
+    A('general','labels','Job labels','Labels','ti-tag',{t:'s',v:q=>((qJob(q)||{}).labels||[])[0]||'',f:(v,q)=>labelsHTML(qJob(q))});
+    A('dates','qdate','Quote date','Quote date','ti-calendar',{t:'d',v:q=>iso(q.quoteDate)});
+    A('dates','sent','Sent date','Sent','ti-send',{t:'d',v:q=>iso(q.sentDate)});
+    A('dates','approved','Approved date','Approved','ti-circle-check',{t:'d',v:q=>iso(q.approvedDate)});
+    A('dates','age','Age (days)','Age','ti-hourglass',{t:'n',hint:'Days since sent (else the quote date), while a draft or sent',v:q=>{const s=qStatus(q);if(s!=='draft'&&s!=='sent')return null;const d=iso(q.sentDate||q.quoteDate);if(!d)return null;const n=-dayDiff(d);return n>=0?n:null;}});
+    A('dates','sentrel','Sent (relative)','Sent (relative)','ti-clock',{t:'d',v:q=>iso(q.sentDate),f:v=>relHTML(v,false)});
+    A('money','val','Value ex tax','Value ex GST','ti-cash',Object.assign({t:'m',hint:'No total on the quote: the job’s planned sell',v:qVal,f:v=>v!=null?money(v):DASH},M));
+    A('money','inc','Value inc tax','Value inc GST','ti-cash',Object.assign({t:'m',v:q=>q.totalAmountIncTax!=null?+q.totalAmountIncTax:null},M));
+    A('money','bal','Balance to invoice','Balance to invoice','ti-scale',Object.assign({t:'m',hint:'Approved quotes: what is still to invoice',v:q=>{const t=String(qBalHTML(q)).replace(/<[^>]*>/g,'');return /\d/.test(t)?num(t):null;},f:(v,q)=>qBalHTML(q)},M));
+    A('money','jinv','Job invoiced','Job invoiced','ti-file-invoice',Object.assign({t:'m',hint:'The job’s issued invoices (Streamtime)',v:q=>{const j=qJob(q);return j?+j._stInvoiced||0:null;}},M));
+  })();
+  finish(TQ);
+  TQ.render=function(){
+    const list=$('quotes-list');if(!list||!list.querySelector(':scope>.qinv-card'))return;
+    const secs=[];let cur={rows:[]};secs.push(cur);
+    for(const el of list.children){
+      if(el.classList.contains('grp-hd')){const sp=el.querySelectorAll('span');cur={label:(sp[0]||el).textContent.trim(),sub:sp[1]?sp[1].textContent.trim().replace(/items?$/,m=>m==='item'?'quote':'quotes'):'',rows:[]};secs.push(cur);}
+      else if(el.classList.contains('qinv-card')){const q=quoteById(String(el.id||'').replace(/^qcard-/,''));if(!q)return;cur.rows.push(q);}
+    }
+    if(!secs[0].rows.length)secs.shift();
+    draw(TQ,list,{secs});
+  };
+  wrapFn('renderQuotes',f=>after(TQ,f));
+
+  // ══ Invoices ════════════════════════════════════════════════════════════════════════════════
+  const NOW0=()=>{const d=new Date();d.setHours(0,0,0,0);return d;};
+  const pD=s=>{try{return _pDate(s);}catch(e){return new Date(iso(s)+'T00:00:00');}};
+  const iStatus=i=>{const s=((i.invoiceStatus&&i.invoiceStatus.name)||i.status||'').toLowerCase();if(i._cn||s==='credit note')return'credit';if(s==='paid')return'paid';if(s==='voided')return'voided';if(s==='draft')return'draft';
+    const due=i.dueDate?pD(i.dueDate):null;if(due&&due<NOW0())return'overdue';if(s.includes('awaiting'))return'awaiting';if(i.sentDate)return'sent';return'draft';};
+  const iJob=i=>{if(i._native){const j=jobById(i.jobNumber);if(j)return j;}return jobBySt(i.jobId)||jobById(i.jobNumber);};
+  const iInc=i=>i.totalAmountIncTax!=null?+i.totalAmountIncTax:(i.totalAmountExTax!=null?+i.totalAmountExTax*1.15:null);
+  const iIssued=i=>{const s=iStatus(i);return s!=='draft'&&s!=='voided'&&s!=='credit';};
+  const TV=makeTab({key:'invoices',noun:'invoices',noun1:'invoice',
+    groups:[['general','General'],['dates','Dates'],['money','Money']],
+    def:['company','job','labels','po','sent','due','paid','status','inc'],
+    fixed:{id:'num',head:'Inv #',name:'Invoice number',t:'s',left:1,v:i=>String(i.number||i.id),
+      f:(v,i)=>`<span class="fb29-m">${E(v)}</span>${i._native?(i._cn?'<span class="st-tag fd-cn-tag" title="Credit note raised in the platform">Credit note</span>':'<span class="st-tag" title="Raised in the platform">Platform</span>'):''}`},
+    btn:()=>$('sf-view-btn-inv'),
+    rowAttr:i=>({click:i._native?`openInvoiceForJob('${String(i._jobId).replace(/'/g,'')}')`:`openInvoiceDocPreview('${String(i.id).replace(/'/g,'')}')`,
+      cls:i._cn?'fd-cn-row':'',style:iStatus(i)==='overdue'?'background:color-mix(in srgb,var(--danger-bg) 55%,transparent);':''}),
+    // was: the "Show columns" popup, cc_hidecols_inv (company, num, job, labels, po, sent, due, paid, status)
+    migrate:()=>{const o=lsGet('cc_hidecols_inv');if(o==null)return null;let h=[];try{h=JSON.parse(o)||[];}catch(e){}return TV.def.filter(id=>!h.includes(id));},
+    saveOld:sh=>{lsSet('cc_hidecols_inv',JSON.stringify(['company','job','labels','po','sent','due','paid','status'].filter(id=>!sh.includes(id))));}});
+  (()=>{const A=TV.add,M={money:true};
+    A('general','company','Company','Company','ti-building',{t:'s',v:i=>(i.company&&i.company.name)||'',cls:'fb29-txt'});
+    A('general','job','Job','Job','ti-briefcase',{t:'s',v:i=>(iJob(i)||{}).name||'',sk:i=>jobSort(iJob(i)),f:(v,i)=>jobCell(iJob(i)),cls:'fb29-txt'});
+    A('general','labels','Job labels','Labels','ti-tag',{t:'s',v:i=>((iJob(i)||{}).labels||[])[0]||'',f:(v,i)=>labelsHTML(iJob(i),true)});
+    A('general','po','Purchase order number','PO','ti-file-certificate',{t:'s',v:i=>i.purchaseOrderNumber||(iJob(i)||{}).po||''});
+    A('general','status','Status','Status','ti-circle-dot',{t:'s',v:i=>iStatus(i),f:(v,i)=>{
+      let p;if(v==='credit')p='<span class="inv-pill fd-cn">Credit</span>';else if(v==='paid')p=pill('Paid','paid');else if(v==='voided')p=pill('Voided','voided');
+      else if(v==='overdue'){const d=Math.round((NOW0()-pD(i.dueDate))/864e5);p=`<span class="inv-pill overdue">Overdue ${d}d</span>`;}
+      else if(v==='awaiting')p=pill('Awaiting','sent');else if(v==='sent')p=pill('Sent','sent');else p=pill('Draft','draft');
+      let x='';try{x=window.fb18Xero?window.fb18Xero(i):(i._native&&window.fb6Xero?window.fb6Xero(i.invoiceStatus&&i.invoiceStatus.name):'');}catch(e){}
+      return p+(x||'');}});
+    A('general','name','Invoice name','Name','ti-file-text',{t:'s',v:i=>i.name||'',cls:'fb29-txt'});
+    A('general','ref','Reference','Reference','ti-quote',{t:'s',v:i=>i.reference||'',cls:'fb29-txt'});
+    A('general','contact','Contact','Contact','ti-address-book',{t:'s',hint:'The job’s primary contact',v:i=>(jobContact(iJob(i))||{}).name||''});
+    A('general','lead','Lead','Lead','ti-user-star',{t:'s',hint:'The job’s lead, else the client’s',v:i=>jobLead(iJob(i))});
+    A('general','jstatus','Job status','Job status','ti-progress',{t:'s',v:i=>jobWf(iJob(i))});
+    A('dates','idate','Invoice date','Invoice date','ti-calendar',{t:'d',v:i=>iso(i.invoiceDate||i._issue)});
+    A('dates','sent','Sent date','Sent date','ti-send',{t:'d',v:i=>iso(i.sentDate),f:v=>v?`<span class="fb29-m">${E(fmtDate(v))}</span>`:DASH});
+    A('dates','due','Due date','Due date','ti-calendar-due',{t:'d',v:i=>iso(i.dueDate),f:(v,i)=>v?`<span class="${iStatus(i)==='overdue'?'fb29-over':'fb29-m'}">${E(fmtDate(v))}</span>`:DASH});
+    A('dates','paid','Paid date','Paid date','ti-calendar-check',{t:'d',v:i=>iso(i.paidDate),f:v=>v?`<span class="fb29-ok">${E(fmtDate(v))}</span>`:DASH});
+    A('dates','duerel','Due (relative)','Due (relative)','ti-hourglass',{t:'d',v:i=>iso(i.dueDate),f:(v,i)=>relHTML(v,iStatus(i)==='overdue')});
+    A('dates','overdue','Days overdue','Days overdue','ti-alert-triangle',{t:'n',hint:'Today − due date, while unpaid',v:i=>iStatus(i)==='overdue'?Math.round((NOW0()-pD(i.dueDate))/864e5):null,f:v=>v==null?DASH:`<span class="fb29-over">${NF.format(v)}</span>`});
+    A('dates','dtp','Days to pay','Days to pay','ti-clock-dollar',{t:'n',hint:'Paid date − sent date',v:i=>i.paidDate&&i.sentDate?daysBetween(i.sentDate,i.paidDate):null});
+    A('money','inc','Amount inc tax','Amount inc GST','ti-cash',Object.assign({t:'m',v:iInc,f:v=>v==null?DASH:(v<0?`−$${NF.format(Math.abs(Math.round(v)))}`:money(v))},M));
+    A('money','ex','Amount ex tax','Amount ex GST','ti-cash',Object.assign({t:'m',v:i=>i.totalAmountExTax!=null?+i.totalAmountExTax:null},M));
+    A('money','tax','GST','GST','ti-receipt-tax',Object.assign({t:'m',v:i=>i.totalAmountIncTax!=null&&i.totalAmountExTax!=null?i.totalAmountIncTax-i.totalAmountExTax:null},M));
+    A('money','paidamt','Paid','Paid (inc GST)','ti-coin',Object.assign({t:'m',v:i=>+i.amountPaidIncTax||0},M));
+    A('money','owing','Balance owing','Owing','ti-scale',Object.assign({t:'m',hint:'Inc GST − paid, on issued invoices',v:i=>iIssued(i)&&iStatus(i)!=='paid'?Math.max(0,(iInc(i)||0)-(+i.amountPaidIncTax||0)):null},M));
+  })();
+  finish(TV);
+  TV.render=function(){
+    if($('inv-show-tbi')?.checked)return; // the Uninvoiced jobs view stays as it is
+    const list=$('invoices-list');if(!list||!list.querySelector('table.inv-table tr.inv-tr'))return;
+    let nat=null;const natBy=k=>{if(!nat){nat=new Map();try{_nativeInvoiceRows({}).forEach(r=>nat.set(String(r._jobId),r));}catch(e){}}return nat.get(k)||null;};
+    const secs=[];let cur={rows:[]};secs.push(cur);
+    for(const el of list.children){
+      if(el.classList.contains('grp-hd')){const sp=el.querySelectorAll('span');cur={label:(sp[0]||el).textContent.trim(),sub:sp[1]?sp[1].textContent.trim():'',rows:[]};secs.push(cur);continue;}
+      if(el.tagName!=='TABLE')continue;
+      for(const tr of el.querySelectorAll('tbody>tr')){
+        const oc=tr.getAttribute('onclick')||'';let m,i=null;
+        if((m=oc.match(/openInvoiceDocPreview\('([^']*)'\)/)))i=stInvById(m[1]);
+        else if((m=oc.match(/openInvoiceForJob\('([^']*)'\)/)))i=natBy(m[1]);
+        if(!i)return; // can't place a row: keep the list as drawn
+        cur.rows.push(i);
+      }
+    }
+    if(!secs[0].rows.length)secs.shift();
+    draw(TV,list,{secs});
+  };
+  wrapFn('renderInvoices',f=>after(TV,f));
+
+  // ══ Clients ═════════════════════════════════════════════════════════════════════════════════
+  function CS(c){ // per-client figures, once per data load
+    const m=memo(c);if(m.fb29c)return m.fb29c;
+    const js=coJobs(c.name),y=new Date().getFullYear(),t=todayISO();
+    let invd=0,paid=0,live=0,last='',next='';
+    js.forEach(j=>{invd+=+j._stInvoiced||0;paid+=+j._stPaid||0;
+      const act=j.status!=='complete'&&j.status!=='archived';if(act)live++;
+      const s=iso(j.startDate);if(s&&s>last)last=s;
+      const d=iso(j.dueDate);if(act&&d&&d>=t&&(!next||d<next))next=d;});
+    let ty=0,ly=0,owe=0;
+    coInv(c.name).forEach(i=>{if(!iIssued(i))return;const d=iso(i.invoiceDate||i.sentDate||i._issue),yr=+d.slice(0,4);const ex=+i.totalAmountExTax||0;
+      if(yr===y)ty+=ex;else if(yr===y-1)ly+=ex;if(iStatus(i)!=='paid')owe+=Math.max(0,(iInc(i)||0)-(+i.amountPaidIncTax||0));});
+    const nC=(Array.isArray(c.contacts)?c.contacts.length:0)+(Array.isArray(c.localContacts)?c.localContacts.length:0)||(c.contact?1:0);
+    return m.fb29c={jobs:js.length,live,invd,paid,last,next,ty,ly,owe,nC};
+  }
+  const TC=makeTab({key:'clients',noun:'clients',noun1:'client',
+    groups:[['general','General'],['jobs','Jobs'],['money','Money']],
+    def:['contact','jobs','live','invoiced','paid','group','lead'],
+    fixed:{id:'name',head:'Client',name:'Client',t:'s',left:1,v:c=>c.nickname||c.name,
+      f:(v,c)=>{let st='';try{st=starBtnHTML('client',c.id,c.nickname||c.name);}catch(e){}return`${c.nickname?`${E(c.nickname)} <span class="fb29-m">— ${E(c.name)}</span>`:E(c.name)} ${st}`;}},
+    btn:()=>document.querySelector('#clients-wrap [data-fb29col]'),
+    rowAttr:c=>({click:`openClientDetail('${String(c.id).replace(/'/g,'')}')`,attrs:` draggable="true" data-cname="${E(c.name)}" ondragstart="_showClientDock(this.dataset.cname)" ondragend="_hideTaskDock()"`})});
+  (()=>{const A=TC.add,M={money:true};
+    A('general','contact','Contact','Contact','ti-address-book',{t:'s',v:c=>c.contact||''});
+    A('general','email','Contact email','Email','ti-mail',{t:'s',v:c=>c.email||'',f:v=>v?`<a href="mailto:${E(v)}" onclick="event.stopPropagation()">${E(v)}</a>`:DASH});
+    A('general','phone','Phone','Phone','ti-phone',{t:'s',v:c=>c.phone||c.companyPhone||''});
+    A('general','contacts','Contacts','Contacts','ti-users',{t:'n',hint:'People on file for the client',v:c=>CS(c).nC||null});
+    A('general','lead','Lead','Lead','ti-user-star',{t:'s',v:c=>pname(c.lead)});
+    A('general','group','Group','Group','ti-folder',{t:'s',v:c=>c.group||''});
+    A('general','ratecard','Rate card','Rate card','ti-cards',Object.assign({t:'s',v:c=>{const r=cardById(c.rateCard);return r?r.name||'':'';}},M));
+    A('general','website','Website','Website','ti-world',{t:'s',v:c=>c.website||'',f:v=>v?`<a href="${/^https?:/i.test(v)?E(v):'https://'+E(v)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${E(String(v).replace(/^https?:\/\//i,''))}</a>`:DASH,cls:'fb29-txt'});
+    A('general','address','Address','Address','ti-map-pin',{t:'s',v:c=>String(c.address||'').split('\n').filter(Boolean).join(', '),cls:'fb29-txt'});
+    A('jobs','jobs','Jobs','Jobs','ti-briefcase',{t:'n',v:c=>CS(c).jobs});
+    A('jobs','live','Active jobs','Active','ti-player-play',{t:'n',hint:'Not complete or archived',v:c=>CS(c).live});
+    A('jobs','last','Latest job start','Latest job','ti-calendar-event',{t:'d',hint:'The newest job start date',v:c=>CS(c).last});
+    A('jobs','next','Next due','Next due','ti-calendar-due',{t:'d',hint:'The soonest due date of an active job',v:c=>CS(c).next});
+    A('money','invoiced','Invoiced','Invoiced','ti-file-invoice',Object.assign({t:'m',hint:'All time, from the jobs (Streamtime)',v:c=>CS(c).invd||null},M));
+    A('money','paid','Paid','Paid','ti-coin',Object.assign({t:'m',hint:'All time, from the jobs (Streamtime)',v:c=>CS(c).paid||null},M));
+    A('money','ty','Billed this year','Billed this year','ti-chart-bar',Object.assign({t:'m',hint:'Issued invoices ex GST dated this calendar year',v:c=>CS(c).ty},M));
+    A('money','ly','Billed last year','Billed last year','ti-chart-bar',Object.assign({t:'m',hint:'Issued invoices ex GST dated last calendar year',v:c=>CS(c).ly},M));
+    A('money','owe','Outstanding','Outstanding','ti-alert-circle',Object.assign({t:'m',hint:'Issued, unpaid invoices: inc GST − paid',v:c=>CS(c).owe},M));
+  })();
+  finish(TC);
+  const cliView=()=>lsGet('cc_clients_view')==='cards'?'cards':'table';
+  window.fb29ClientsView=function(v){lsSet('cc_clients_view',v==='cards'?'cards':'table');try{renderClients();}catch(e){}requestAnimationFrame(()=>document.querySelector(`#clients-wrap .fb29-seg [data-v="${v}"]`)?.focus());};
+  TC.render=function(){
+    const wrap=$('clients-wrap');if(!wrap)return;
+    const bar=wrap.querySelector('.clients-toolbar'),v=cliView();
+    if(bar&&!bar.querySelector('.fb29-seg')){
+      const h=`<span class="fb29-seg" role="group" aria-label="Show clients as"><button type="button" data-v="table" aria-pressed="${v==='table'}" title="Table" aria-label="Table" onclick="fb29ClientsView('table')"><i class="ti ti-table" aria-hidden="true"></i></button><button type="button" data-v="cards" aria-pressed="${v==='cards'}" title="Cards" aria-label="Cards" onclick="fb29ClientsView('cards')"><i class="ti ti-layout-grid" aria-hidden="true"></i></button></span>${v==='table'?colBtn('clients'):''}`;
+      const imp=bar.querySelector('#fe-imp-btn');if(imp)imp.insertAdjacentHTML('beforebegin',h);else bar.insertAdjacentHTML('beforeend',h);
+    }
+    if(v==='cards')return;
+    const grid=wrap.querySelector('.clients-grid');if(!grid||grid.style.display==='none')return;
+    const folds=[],rows=[];
+    for(const el of grid.children){
+      if(el.classList.contains('client-card-full')){const m=(el.getAttribute('onclick')||'').match(/openClientDetail\('([^']*)'\)/);const c=m&&clientById(m[1]);if(!c)return;rows.push(c);continue;}
+      const f=el.querySelector('[onclick^="openClientGroup("]');
+      if(f){const g=(f.querySelector('span')||f).textContent.trim();const subs=[...f.querySelectorAll('span')].slice(1).map(s=>s.textContent.trim()).filter(Boolean);
+        folds.push({label:g,sub:subs.join(' · '),pre:'<i class="ti ti-folder" aria-hidden="true"></i>',fold:true,toggle:`openClientGroup(${JSON.stringify(g)})`,icon:'ti-chevron-right',collapsed:true,rows:[]});}
+    }
+    if(!rows.length&&!folds.length)return;
+    const host=document.createElement('div');host.className='fb29-cli';grid.replaceWith(host);
+    draw(TC,host,{secs:[...folds,{rows}]});
+    host.insertAdjacentHTML('beforeend',`<button type="button" class="d-action fb29-cli-add" onclick="openNewClientModal()"><i class="ti ti-plus" style="font-size:11px;" aria-hidden="true"></i> Add new client</button>`);
+  };
+  wrapFn('renderClients',f=>after(TC,f));
+
+  // ══ Deadlines ═══════════════════════════════════════════════════════════════════════════════
+  // d = {type:'job'|'inv', due, job, inv}
+  const dlJob=d=>d.type==='job'?d.job:(d.inv?iJob(d.inv):null);
+  const TD=makeTab({key:'deadlines',noun:'deadlines',noun1:'deadline',
+    groups:[['general','General'],['dates','Dates'],['time','Time'],['money','Money']],
+    def:['type','due','duerel','client','lead','status','uph'],
+    fixed:{id:'what',head:'Deadline',name:'Deadline',t:'s',left:1,cls:'fb29-txt',
+      v:d=>d.type==='job'?(d.job.name||''):String(d.inv.number||d.inv.id),
+      f:(v,d)=>d.type==='job'?jobCell(d.job):`<span class="fb29-id">${E(d.inv.number||'Invoice')}</span>${E((d.inv.company&&d.inv.company.name)||d.inv.jobName||'')}`},
+    obj:d=>d.type==='job'?d.job:d.inv,
+    btn:()=>document.querySelector('#jt-deadlines [data-fb29col]'),
+    rowAttr:d=>({click:d.type==='job'?`openJobDetail('${String(d.job.id).replace(/'/g,'')}')`:`openInvoiceDetail(${JSON.stringify(d.inv.id)})`})});
+  (()=>{const A=TD.add,M={money:true};
+    A('general','type','Type','Type','ti-category',{t:'s',v:d=>d.type==='job'?'Job due':'Invoice due',f:(v,d)=>`<span class="fb29-dot" style="background:${d.type==='job'?'var(--warn-ink)':'var(--info-ink)'}" aria-hidden="true"></span>${E(v)}`});
+    A('general','client','Client','Client','ti-building',{t:'s',v:d=>d.type==='job'?d.job.company||'':((d.inv.company&&d.inv.company.name)||''),cls:'fb29-txt'});
+    A('general','lead','Lead','Lead','ti-user-star',{t:'s',v:d=>jobLead(dlJob(d))});
+    A('general','status','Status','Status','ti-circle-dot',{t:'s',v:d=>d.type==='job'?jobWf(d.job):({overdue:'Overdue',awaiting:'Awaiting payment',sent:'Sent',draft:'Draft'}[iStatus(d.inv)]||iStatus(d.inv))});
+    A('general','job','Job','Job','ti-briefcase',{t:'s',v:d=>(dlJob(d)||{}).name||'',sk:d=>jobSort(dlJob(d)),f:(v,d)=>jobCell(dlJob(d)),cls:'fb29-txt'});
+    A('general','po','Purchase order number','PO','ti-file-certificate',{t:'s',v:d=>(d.inv&&d.inv.purchaseOrderNumber)||(dlJob(d)||{}).po||''});
+    A('general','labels','Job labels','Labels','ti-tag',{t:'s',v:d=>((dlJob(d)||{}).labels||[])[0]||'',f:(v,d)=>labelsHTML(dlJob(d))});
+    A('dates','due','Due date','Due','ti-calendar-due',{t:'d',v:d=>d.due,f:v=>v?`<span class="${v<todayISO()?'fb29-over':''}">${E(fmtDate(v))}</span>`:DASH});
+    A('dates','duerel','Due (relative)','Due (relative)','ti-hourglass',{t:'d',v:d=>d.due,f:v=>relHTML(v,true)});
+    A('dates','start','Job start date','Start','ti-calendar-event',{t:'d',v:d=>iso((dlJob(d)||{}).startDate)});
+    A('time','uph','Used / planned (h)','Hours','ti-clock',{t:'u',h:1,hint:'Job due dates: the job’s logged of planned hours',v:d=>{if(d.type!=='job')return null;const s=jobStats(d.job);return{u:+s.loggedMins||0,p:+s.plannedMins||0};}});
+    A('time','plan','Planned (h)','Planned','ti-clock',{t:'h',v:d=>d.type==='job'?+jobStats(d.job).plannedMins||0:null});
+    A('time','used','Used (h)','Used','ti-clock-check',{t:'h',v:d=>d.type==='job'?+jobStats(d.job).loggedMins||0:null});
+    A('time','rem','Remaining (h)','Remaining','ti-clock-pause',{t:'h',v:d=>{if(d.type!=='job')return null;const s=jobStats(d.job);return(+s.plannedMins||0)-(+s.loggedMins||0);}});
+    A('money','amount','Invoice amount','Amount inc GST','ti-cash',Object.assign({t:'m',v:d=>d.type==='inv'?iInc(d.inv):null},M));
+    A('money','owing','Owing','Owing','ti-scale',Object.assign({t:'m',hint:'Invoice due dates: inc GST − paid',v:d=>d.type==='inv'?Math.max(0,(iInc(d.inv)||0)-(+d.inv.amountPaidIncTax||0)):null},M));
+    A('money','sell','Used sell','Used sell','ti-clock-dollar',Object.assign({t:'m',hint:'Job due dates: time sell used',v:d=>d.type==='job'?+jobStats(d.job).sellUsed||0:null},M));
+  })();
+  finish(TD);
+  if(!TD.sort)TD.sort={id:'due',dir:'asc'}; // the list reads soonest first (not saved until someone picks a sort)
+  const dlView=()=>lsGet('cc_deadlines_view')==='list'?'list':'calendar';
+  window.fb29DeadlinesView=function(v){lsSet('cc_deadlines_view',v==='list'?'list':'calendar');try{renderDeadlinesCal();}catch(e){}requestAnimationFrame(()=>document.querySelector(`#jt-deadlines .fb29-seg [data-v="${v}"]`)?.focus());};
+  TD.render=function(){
+    const grid=$('dcal-grid');if(!grid)return;
+    const v=dlView(),panel=$('jt-deadlines');
+    const nav=panel&&[...panel.querySelectorAll('button')].find(b=>/_dcalOffset=0/.test(b.getAttribute('onclick')||''))?.parentElement;
+    if(nav&&!nav.querySelector('.fb29-seg'))nav.insertAdjacentHTML('afterbegin',`<span class="fb29-seg" role="group" aria-label="Show deadlines as"><button type="button" data-v="calendar" title="Calendar" aria-label="Calendar" onclick="fb29DeadlinesView('calendar')"><i class="ti ti-calendar-month" aria-hidden="true"></i></button><button type="button" data-v="list" title="List" aria-label="List" onclick="fb29DeadlinesView('list')"><i class="ti ti-list" aria-hidden="true"></i></button></span>${colBtn('deadlines')}`);
+    nav?.querySelectorAll('.fb29-seg [data-v]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));
+    const cb=nav?.querySelector('[data-fb29col]');if(cb)cb.hidden=v!=='list';
+    let host=$('fb29-dl');const legend=$('dcal-legend');
+    if(v!=='list'){grid.style.display='';if(legend)legend.style.display='flex';host?.remove();return;}
+    // the month the calendar shows: in-play jobs due then, unpaid invoices due then
+    const now=new Date(),base=new Date(now.getFullYear(),now.getMonth()+(+G('_dcalOffset')||0),1);
+    const pre=`${base.getFullYear()}-${String(base.getMonth()+1).padStart(2,'0')}`;
+    const rows=[];
+    arr('jobs').forEach(j=>{if(j.status==='inplay'&&j.dueDate&&iso(j.dueDate).slice(0,7)===pre)rows.push({type:'job',due:iso(j.dueDate),job:j});});
+    let owed=[];try{owed=_fdIssuedNativeRows().filter(r=>{const j=_fdJob(r._jobId);return j&&_fdOutstanding(j)>0.004;});}catch(e){}
+    [...arr('stInvoices'),...owed].forEach(i=>{if(!i.dueDate||iso(i.dueDate).slice(0,7)!==pre)return;const s=((i.invoiceStatus&&i.invoiceStatus.name)||'').toLowerCase();if(s==='paid'||s==='voided')return;rows.push({type:'inv',due:iso(i.dueDate),inv:i});});
+    rows.sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:(a.type===b.type?0:a.type==='job'?-1:1));
+    grid.style.display='none';if(legend)legend.style.display='none';
+    if(!host){host=document.createElement('div');host.id='fb29-dl';grid.after(host);}
+    if(!rows.length){host.innerHTML=`<div class="fb29-tw" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px;">Nothing due this month.</div>`;TD.last=null;return;}
+    draw(TD,host,{secs:[{rows}]});
+  };
+  wrapFn('renderDeadlinesCal',f=>after(TD,f));
+
+  // ── Quotes / Invoices: View → Choose columns… opens the panel; every tab switch closes it ─────
+  wrapFn('openColPicker',f=>function(e,key){
+    const T=key==='qt'?TQ:key==='inv'?TV:null;
+    if(!T)return f.apply(this,arguments);
+    try{e&&e.stopPropagation&&e.stopPropagation();}catch(x){}
+    document.getElementById('colpick-pop')?.remove();
+    window.fb28Panel.toggle(T.adapter,e&&(e.currentTarget||e.target)||T.btn());
+  });
+  wrapFn('applyColPrefs',f=>function(key){if(key==='inv'||key==='qt')return;return f.apply(this,arguments);});
+  wrapFn('switchJobsTab',f=>function(){try{window.fb28Panel.close();}catch(e){}return f.apply(this,arguments);});
+  wrapFn('saveData',f=>function(){bump();return f.apply(this,arguments);});
+  // the old hc-* hiding on the Quotes / Invoices lists would hide nothing in fb29's tables; drop it
+  ['invoices-list','quotes-list'].forEach(id=>{const el=$(id);if(el)[...el.classList].forEach(k=>{if(k.startsWith('hc-'))el.classList.remove(k);});});
+
+  window.fb29={tabs:TABS,bump,
+    shown:k=>TABS[k]?TABS[k].shown.slice():null,
+    visible:k=>TABS[k]?visCols(TABS[k]).map(c=>c.id):null,
+    value:(k,id,r)=>{const T=TABS[k],c=T&&T.by.get(id);return c?c.v(r):undefined;},
+    open:k=>{const T=TABS[k];if(T)window.fb28Panel.open(T.adapter,T.btn&&T.btn());},
+    close:()=>window.fb28Panel.close()};
 })();
 </script>
 </body>
