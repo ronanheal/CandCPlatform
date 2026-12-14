@@ -8090,7 +8090,7 @@ function renderJobs(){
       case 'lead':      filteredJobs=filteredJobs.filter(j=>j.lead===f.value);break;
       case 'member':    filteredJobs=filteredJobs.filter(j=>(j.members||[]).includes(f.value));break;
       case 'billable':  filteredJobs=filteredJobs.filter(j=>f.value==='Yes'?j.billable!==false:j.billable===false);break;
-      case 'po':        filteredJobs=filteredJobs.filter(j=>f.value==='Has PO'?!!j.po:!j.po);break;
+      case 'po':        filteredJobs=filteredJobs.filter(j=>f.value==='Has PO'?!!j.po:f.value==='No PO'?!j.po:String(j.po||'').toLowerCase().includes(String(f.value).toLowerCase()));break;
       case 'health':
         filteredJobs=filteredJobs.filter(j=>{
           if(j._bPct===undefined)computeJobStats(j);
@@ -30738,8 +30738,21 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       if(/before|by|until/.test(op))add(k+'_before',r[1]);
       else if(/after|since|from/.test(op))add(k+'_after',r[0]);
       else if(r[0]===r[1]&&has(k+'_on'))add(k+'_on',r[0]);
+      // One day on its own: "due 20 dec" means due by then, "starts monday" means from then.
+      // A single day as both before and after left almost nothing showing.
+      else if(r[0]===r[1]&&k==='due'&&has('due_before'))add('due_before',r[1]);
+      else if(r[0]===r[1]&&k==='start'&&has('start_after'))add('start_after',r[0]);
       else{add(k+'_after',r[0]);add(k+'_before',r[1]);}
       const sd=has('status');if(sd&&sd.opts){if(k==='paid'&&sd.opts.includes('Paid'))add('status','Paid');if(k==='approved'&&sd.opts.includes('Approved'))add('status','Approved');}
+    }
+    // PO: "no po", "has a po", "po 4471", "po december" (the PO number or text contains it)
+    if(has('po')){
+      if(eat(/\b(no|without(?: an?)?|missing(?: an?)?) (po|purchase order)s?\b/))add('po','No PO');
+      else if(eat(/\b(has|have|with)(?: an?)? (po|purchase order)s?\b/))add('po','Has PO');
+      else{const pm=/\b(?:po|purchase order)( (?:number|no\.?|#|ref(?:erence)?))? ?#?([a-z0-9][\w\-\/]*)?\b/.exec(t);
+        // "po 4471" / "po number abc": the PO contains it. "po december": a PO, and December stays for labels.
+        if(pm){const w=pm[2]||'';const kw=w&&(!!pm[1]||/\d/.test(w))&&!/^(due|starts?|sent|paid|approved|over|under|before|after)$/.test(w);
+          t=t.slice(0,pm.index)+' '+(kw?'':w+' ')+t.slice(pm.index+pm[0].length);add('po',kw?w:'Has PO');}}
     }
     // health (before amounts: "over budget" is not an amount)
     const hd=has('health');if(hd)(hd.opts||[]).slice().sort((a,b)=>b.length-a.length).forEach(o=>{if(eat(new RegExp(`\\b${nlEsc(o.toLowerCase())}\\b`)))add('health',o);});
@@ -40380,6 +40393,57 @@ window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,l
     $('fb26-xm')?.remove();rerender();
     undo(`Archived “${E(t)}”. It’s no longer offered on job plans`,()=>{const l2=lib();l2.archived=l2.archived.filter(x=>x!==t);saveLib(l2);if(!LINE_ITEMS.includes(t))LINE_ITEMS.splice(Math.min(i,LINE_ITEMS.length),0,t);saveTypes();rerender();});
   };
+})();
+</script>
+<style id="fb27-style">
+/* fb27 (Dec 2026): To Do cards with room show everything, like Streamtime: the title in full, the job and
+   client, the item and the phase each on their own line. Short cards stay the one-line summary.
+   Container queries on cards that have a set height, so a resize or a new hour scale just works. */
+#view-todo .task-card[style*="height"]{container-type:size;container-name:tcard;}
+#view-todo .task-card .fb27-co,#view-todo .task-card .fb27-ph{display:none;}
+@container tcard (min-height: 76px){
+  .tc-title{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;-webkit-line-clamp:unset!important;display:inline!important;}
+  .tc-meta{position:relative;flex-wrap:wrap!important;row-gap:2px!important;align-items:flex-start!important;}
+  .tc-meta .tc-sep{display:none!important;}
+  .tc-meta .tc-job{flex:1 1 100%!important;white-space:normal!important;overflow:hidden!important;display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-overflow:clip!important;padding-right:22px;}
+  .tc-meta .tc-item-tag{flex:1 1 100%!important;white-space:nowrap;}
+  .tc-meta .ux-copy{position:absolute!important;right:0;top:0;margin:0!important;}
+  .fb27-co{display:inline!important;}
+}
+@container tcard (min-height: 112px){
+  .fb27-ph{display:block!important;flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+}
+</style>
+<script id="fb27-script">
+(function(){
+  'use strict';
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const lc=s=>String(s||'').trim().toLowerCase();
+  function phaseOf(j,t){
+    if(!j||!(t.item||t.itemId))return'';
+    const phs=(typeof activeJobId!=='undefined'&&j.id===activeJobId&&Array.isArray(phases)&&phases.length)?phases:(j.phases||[]);
+    let hit=null;
+    for(const ph of phs){for(const it of (ph.items||[])){
+      if(t.itemId&&(String(it.id)===String(t.itemId)||String(it._stId)===String(t.itemId))){return ph.name||'';}
+      if(!hit&&t.item&&lc(it.name)===lc(t.item))hit=ph;}}
+    return hit?(hit.name||''):'';
+  }
+  function decorate(card,t){
+    if(!card||!t)return;
+    const m=String(t.job||'').match(/^(\d+)/),jid=t.jobId||(m&&m[1]);
+    const j=jid&&typeof jobs!=='undefined'?jobs.find(x=>String(x.id)===String(jid)):null;
+    const job=card.querySelector('.tc-job');
+    if(job&&j&&j.company&&!job.querySelector('.fb27-co'))job.insertAdjacentHTML('beforeend',`<span class="fb27-co">, ${E(j.company)}</span>`);
+    const item=card.querySelector('.tc-item-tag');
+    const ph=phaseOf(j,t);
+    if(item&&ph&&lc(ph)!==lc(t.item)&&!card.querySelector('.fb27-ph')){const s=document.createElement('span');s.className='fb27-ph';s.textContent=ph;item.after(s);}
+  }
+  function wrap(){
+    const oc=window.createTaskCard;if(typeof oc!=='function'||oc._fb27)return;
+    const w=function(t){const card=oc.apply(this,arguments);try{decorate(card,t);}catch(e){console.warn('fb27',e);}return card;};
+    w._fb27=1;w._pm2=oc._pm2;w._ux=oc._ux;window.createTaskCard=createTaskCard=w;
+  }
+  wrap();document.addEventListener('DOMContentLoaded',wrap);
 })();
 </script>
 </body>
