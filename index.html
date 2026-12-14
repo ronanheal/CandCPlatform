@@ -8086,6 +8086,7 @@ function renderJobs(){
       case 'workflow':  filteredJobs=filteredJobs.filter(j=>{const m={live:'Live',quote:'Quote',completed:'Completed',invoiced:'Invoiced'};return m[j.workflowStatus||'live']===f.value;});break;
       case 'company':   filteredJobs=filteredJobs.filter(j=>j.company===f.value);break;
       case 'label':     filteredJobs=filteredJobs.filter(j=>String(f.value).split('|').some(v=>(j.labels||[]).includes(v)));break;
+      case 'label_not': filteredJobs=filteredJobs.filter(j=>!String(f.value).split('|').some(v=>(j.labels||[]).includes(v)));break;
       case 'nolabel':   filteredJobs=filteredJobs.filter(j=>!(j.labels||[]).length);break;
       case 'lead':      filteredJobs=filteredJobs.filter(j=>j.lead===f.value);break;
       case 'member':    filteredJobs=filteredJobs.filter(j=>(j.members||[]).includes(f.value));break;
@@ -12708,6 +12709,7 @@ const JOBS_FILTER_DEFS=[
   {type:'workflow',  label:'Workflow',        input:'jobs_workflow'},
   {type:'company',   label:'Company',         input:'jobs_company'},
   {type:'label',     label:'Label',           input:'jobs_label'},
+  {type:'label_not', label:'Without label',   input:'jobs_label'},
   {type:'nolabel',   label:'No label',        input:'select',  opts:['Yes']},
   {type:'health',    label:'Health',          input:'select',  opts:['On track','At risk','Over budget','Needs attention']},
   {type:'po',        label:'PO',              input:'select',  opts:['Has PO','No PO']},
@@ -30788,7 +30790,21 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       else{m=eat(/\bpo ?#? ?([a-z0-9][\w-]{1,30})\b/);if(m)add('po',m[1].toUpperCase());}}
     m=eat(/\bjob ?#? ?(\d{3,6})\b/);if(m)add('job_number',m[1]);
     // labels
-    if(has('label'))try{globalLabels.map(l=>l.name).filter(Boolean).sort((a,b)=>b.length-a.length).forEach(n=>{if(eat(new RegExp(`\\b${nlEsc(n.toLowerCase())}\\b`)))add('label',n);});}catch(e){}
+    // "december and retainer" = both labels (one chip each), "december or retainer" = either (one chip),
+    // "no retainer label" / "without retainer" / "not retainer" = Without label.
+    if(has('label'))try{
+      const names=globalLabels.map(l=>l.name).filter(Boolean).sort((a,b)=>b.length-a.length),inc=[],exc=[];
+      const orWord=/ or /.test(t),t0=t;
+      names.forEach(n=>{const e=nlEsc(n.toLowerCase());
+        if(has('label_not')&&eat(new RegExp(`\\b(?:no|not|without|excluding|except|minus)(?: (?:the|a|an|any))? ${e}(?: labels?)?\\b`))){exc.push(n);return;}
+        const at=t0.search(new RegExp(`\\b${e}\\b`));if(at>=0&&eat(new RegExp(`\\b${e}\\b`))){inc.push(n);inc['@'+n]=at;}});
+      inc.sort((x,y)=>inc['@'+x]-inc['@'+y]);
+      const seen=v=>out.some(c=>c.type==='label'&&c.value===v);
+      if(inc.length>1&&orWord)out.push({type:'label',value:inc.join('|')});
+      else inc.forEach(n=>{if(!seen(n))out.push({type:'label',value:n});});
+      if(exc.length)out.push({type:'label_not',value:exc.join('|')});
+      if(inc.length||exc.length)t=t.replace(/\b(labels?|labelled|labeled|tagged|and|or|with|is|are)\b/g,' ');
+    }catch(e){}
     // company: the whole name, or its first word
     if(has('company')){let cos=[];try{cos=mode==='jobs'?jobs.map(j=>j.company):(mode==='qt'?stQuotes:stInvoices).map(x=>(typeof x.company==='string'?x.company:x.company?.name)||'');}catch(e){}
       cos=[...new Set(cos.filter(Boolean))].sort((a,b)=>b.length-a.length);
@@ -30819,7 +30835,7 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
   }
   function nlShow(mode,c){
     const d=_filterDefs(mode).find(x=>x.type===c.type);let v=c.value;
-    try{if(d.input==='lead')v=people[v]?.name||v;else if(d.input==='date')v=fmtDate(v);else if(d.input==='number')v=(+v).toLocaleString('en-NZ');}catch(e){}
+    try{if(d.input==='lead')v=people[v]?.name||v;else if(d.input==='date')v=fmtDate(v);else if(d.input==='number')v=(+v).toLocaleString('en-NZ');else if(d.input==='jobs_label')v=String(v).split('|').join(c.type==='label_not'?' or ':' or ');}catch(e){}
     return`<span class="sf-nl-chip"><b>${esc(d.label.replace(/ [≥≤] \$$/,x=>x.includes('≥')?' at least $':' up to $'))}</b> ${esc(v)}</span>`;
   }
   function nlOut(mode,text){
@@ -30840,7 +30856,8 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
     if(A.chips){
       const r=nlChips(mode,text);if(!r.chips.length&&!r.rest){toast('Couldn’t turn that into a filter','warn');return;}
       const types=r.chips.map(c=>c.type),st=A.get();
-      st.f=(st.f||[]).filter(f=>!types.includes(f.type)).concat(r.chips);if(r.rest)st.q=r.rest;
+      const STACK=['label','label_not'];
+      st.f=(st.f||[]).filter(f=>STACK.includes(f.type)?!r.chips.some(c=>c.type===f.type&&c.value===f.value):!types.includes(f.type)).concat(r.chips);if(r.rest)st.q=r.rest;
       n=r.chips.length+(r.rest?1:0);A.set(fill(mode,st));
     }else{
       const r=nlFields(mode,text);if(!r.labels.length&&!(r.rest&&r.canQ)){toast('Couldn’t turn that into a filter','warn');return;}
@@ -33921,12 +33938,12 @@ body.printing #inv-ref:empty::before,#print-area #inv-ref:empty::before{content:
   // ── 1 · Invoices can be filtered by job label, job status and an exact due date ──
   try{
     if(!INV_FILTER_DEFS.some(d=>d.type==='label')){
-      INV_FILTER_DEFS.splice(1,0,{type:'label',label:'Job label',input:'jobs_label'},{type:'job_status',label:'Job status',input:'jobs_status'});
+      INV_FILTER_DEFS.splice(1,0,{type:'label',label:'Job label',input:'jobs_label'},{type:'label_not',label:'Without job label',input:'jobs_label'},{type:'job_status',label:'Job status',input:'jobs_status'});
       const i=INV_FILTER_DEFS.findIndex(d=>d.type==='due_after');
       INV_FILTER_DEFS.splice(i<0?INV_FILTER_DEFS.length:i,0,{type:'due_on',label:'Due date',input:'date'});
     }
   }catch(e){}
-  const MINE=['status','label','job_status','due_on'];
+  const MINE=['status','label','label_not','job_status','due_on'];
   const _aif=window._applyInvFilters;
   if(typeof _aif==='function')window._applyInvFilters=_applyInvFilters=function(inv,jobByStId,getSt){
     const all=_invFilters,mine=all.filter(f=>f.value&&MINE.includes(f.type));
@@ -33936,6 +33953,7 @@ body.printing #inv-ref:empty::before,#print-area #inv-ref:empty::before{content:
       const vs=parts(f.value);
       if(f.type==='status'){const want=new Set();vs.forEach(v=>{if(v==='Unpaid')['sent','awaiting','overdue'].forEach(x=>want.add(x));else want.add(v.toLowerCase());});inv=inv.filter(i=>want.has(getSt(i)));}
       else if(f.type==='label')inv=inv.filter(i=>{const l=(job(i)||{}).labels||[];return vs.some(v=>l.includes(v));});
+      else if(f.type==='label_not')inv=inv.filter(i=>{const l=(job(i)||{}).labels||[];return!vs.some(v=>l.includes(v));});
       else if(f.type==='job_status')inv=inv.filter(i=>{const j=job(i);return!!j&&vs.includes(jobStatusLabel(j));});
       else if(f.type==='due_on')inv=inv.filter(i=>String(i.dueDate||'').slice(0,10)===f.value);
     });
@@ -33946,7 +33964,7 @@ body.printing #inv-ref:empty::before,#print-area #inv-ref:empty::before{content:
   };
 
   // ── 2 · Status and label chips take several values (ticked in a menu) ──
-  const MULTI={jobs:['status','label'],inv:['status','label','job_status'],qt:['status']};
+  const MULTI={jobs:['status','label','label_not'],inv:['status','label','label_not','job_status'],qt:['status']};
   function optsFor(mode,f){
     const def=_filterDefs(mode).find(d=>d.type===f.type)||{};
     if(def.input==='select')return(def.opts||[]).slice();
