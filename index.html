@@ -42011,5 +42011,420 @@ window.fb28Panel=(function(){
     close:()=>window.fb28Panel.close()};
 })();
 </script>
+<style id="fb30-style">
+/* ── fb30 · Job plan: additional information on every item, obvious click-to-rename on phases (Dec 2026) ── */
+tr.fb30-row>td{padding:0!important;border-top:0!important;background:transparent;}
+tr.fb30-row>td.fb30-c{padding:0 16px 8px 0!important;}
+tr.fb30-row.fb30-open>td{background:var(--off);border-bottom:0!important;}
+tr.fb30-row.fb30-open>td.fb30-c{padding-top:10px!important;padding-bottom:0!important;}
+.fb30-info{position:relative;display:flex;align-items:flex-start;gap:8px;max-width:78ch;margin-left:10px;padding:5px 8px;border-radius:var(--r-ctl,10px);outline:none;transition:background .12s;}
+.fb30-info.can{cursor:text;}
+.fb30-info.can:hover{background:var(--surface-2,var(--off));}
+tr.fb30-open .fb30-info.can:hover{background:var(--white);}
+.fb30-info.can:focus-visible{box-shadow:0 0 0 2px var(--ring,var(--ink));}
+.fb30-info .fb30-pen{font-size:13px;color:var(--muted);opacity:0;transition:opacity .12s;margin-top:3px;flex:none;}
+.fb30-info.can:hover .fb30-pen,.fb30-info.can:focus-visible .fb30-pen{opacity:1;}
+.fb30-rt{min-width:0;font-size:12.5px;line-height:1.55;color:var(--ink-2,var(--ink));overflow-wrap:anywhere;}
+.fb30-rt p{margin:0 0 4px;}
+.fb30-rt ul,.fb30-rt ol{margin:0 0 4px;padding-left:20px;}
+.fb30-rt ul{list-style:disc;}.fb30-rt ol{list-style:decimal;}
+.fb30-rt li{margin:0 0 2px;}
+.fb30-rt>:last-child{margin-bottom:0;}
+.fb30-rt code{font:500 11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface-2,var(--off));border:1px solid var(--border);border-radius:5px;padding:0 4px;}
+.fb30-info.fb30-clamp .fb30-rt{max-height:7.9em;overflow:hidden;}
+.fb30-info.fb30-over .fb30-rt{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);}
+.fb30-meta{display:flex;align-items:center;gap:10px;margin:2px 0 0 18px;font-size:11.5px;color:var(--muted);}
+.fb30-meta[hidden]{display:none;}
+.fb30-src{display:inline-flex;align-items:center;gap:4px;}
+.fb30-src i{font-size:12px;}
+.fb30-link{all:unset;cursor:pointer;font:500 11.5px/1.4 var(--font);color:var(--ink);text-decoration:underline;text-underline-offset:2px;border-radius:4px;}
+.fb30-link[hidden]{display:none;}
+.fb30-link:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+/* quick actions under an open item */
+.fb30-qa{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0 0 8px;}
+.fb30-qa button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--r-pill,999px);font:500 12px/1 var(--font);color:var(--ink-2,var(--muted));transition:background .12s,color .12s;}
+.fb30-qa button i{font-size:13px;}
+.fb30-qa button:hover{background:var(--white);color:var(--ink);}
+.fb30-qa button:focus-visible{box-shadow:0 0 0 2px var(--ring,var(--ink));}
+.fb30-qa .dot{color:var(--border-strong,var(--border));font-size:12px;user-select:none;}
+/* the editor */
+.fb30-ed{max-width:78ch;margin:2px 0 2px 6px;border:1px solid var(--border-strong,var(--ink));border-radius:var(--r-ctl,10px);background:var(--white);box-shadow:0 0 0 3px var(--ring,rgba(0,0,0,.08));overflow:hidden;}
+.fb30-tb{display:flex;align-items:center;gap:2px;padding:4px 6px;border-bottom:1px solid var(--border);}
+.fb30-tb button{all:unset;box-sizing:border-box;cursor:pointer;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-2,var(--muted));font-size:15px;}
+.fb30-tb button:hover{background:var(--surface-2,var(--off));color:var(--ink);}
+.fb30-tb button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink,#fff);}
+.fb30-tb button:focus-visible{box-shadow:0 0 0 2px var(--ring,var(--ink));}
+.fb30-tb .sep{width:1px;height:16px;background:var(--border);margin:0 4px;}
+.fb30-ce{min-height:54px;max-height:320px;overflow:auto;padding:9px 12px;outline:none!important;box-shadow:none!important;border:0!important;cursor:text;}
+.fb30-ce.fb30-rt{color:var(--ink);font-size:13px;}
+.fb30-ce.is-empty::before{content:attr(data-ph);color:var(--muted);pointer-events:none;float:left;height:0;}
+.fb30-ft{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-top:1px solid var(--border);background:var(--surface-2,var(--off));}
+.fb30-keys{font-size:11px;color:var(--muted);margin-right:auto;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;}
+.fb30-keys kbd{font:600 10px/1 var(--font);padding:2px 5px;border-radius:4px;background:var(--white);border:1px solid var(--border);color:var(--ink-2,var(--muted));}
+.fb30-btn{all:unset;box-sizing:border-box;cursor:pointer;height:28px;padding:0 12px;border-radius:var(--r-ctl,10px);font:500 12.5px/28px var(--font);color:var(--ink);}
+.fb30-btn:hover{background:var(--white);}
+.fb30-btn.pri{background:var(--ink);color:var(--on-ink,#fff);}
+.fb30-btn.pri:hover{opacity:.88;}
+.fb30-btn:focus-visible{box-shadow:0 0 0 2px var(--white),0 0 0 4px var(--ink);}
+/* the old plain note box and its markers are replaced by the row above */
+#phases-wrap .i-name .jb3-hint,#phases-wrap .i-name>.ti-note{display:none!important;}
+#phases-wrap .item-has-note .i-name::after{content:none;}
+/* Notes moved out of the details grid into the row above it */
+tr.jb3-detail .jb3-d>div:first-child{display:none;}
+@media (min-width:901px){tr.jb3-detail .jb3-d{grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,1fr);}}
+/* Phase titles: the pencil is always there, so it is plain the name can be clicked */
+.phase-head .ph-n.fb24-ren .fb24-pen{opacity:.45;}
+.phase-head .ph-n.fb24-ren:hover,.phase-head .ph-n.fb24-ren:focus-visible{box-shadow:inset 0 0 0 1px var(--border-strong,var(--border));}
+.phase-head .ph-n.fb24-ren:focus-visible{box-shadow:0 0 0 2px var(--ring,var(--ink));}
+.phase-head .ph-n.fb24-ren:hover .fb24-pen{opacity:1;}
+@media (prefers-reduced-motion:reduce){.fb30-info,.fb30-info .fb30-pen,.fb30-qa button{transition:none;}}
+</style>
+<script id="fb30-script">
+// ── fb30 · Job plan feedback (Dec 2026) ───────────────────────────────────────────────────
+//  1. Additional information on a job item: formatted text (bold, italic, underline, bullets,
+//     numbers, code) shown under the item and edited in place. Kept in j.itemX[itemId].info
+//     (the same place as the item checklist, team and non-billable flag; saved through
+//     _keepJobEdits, so it also holds for items that come from Streamtime). Nothing is written
+//     to Streamtime. Until someone edits it, the item's Streamtime description (item.description)
+//     or its older plain note (item.note) is shown and is the starting text.
+//     Stored HTML is cleaned on the way in and again on the way out: only b strong i em u ul ol
+//     li br p code, no attributes.
+//  2. Phase titles keep fb24's click-to-rename; the pencil now shows all the time.
+(function(){
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const $=id=>document.getElementById(id);
+  const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const C=k=>{try{return can(k);}catch(e){return true;}};
+  const job=()=>(typeof jobs!=='undefined'&&jobs.find(x=>x.id===activeJobId))||null;
+  const ro=()=>{const j=job();return !j||j.status==='archived'||j.status==='complete'||!C('editJobPlan');};
+  const find=id=>{for(const ph of (phases||[]))for(const it of (ph.items||[]))if(String(it.id)===String(id))return{ph,it};return null;};
+  const MAX=6000; // characters of text in one item's additional information
+  const PH='Enter additional information';
+
+  // ── Cleaning: rebuild the markup from an allow-list, in a document that never runs anything ──
+  const ALLOW={B:'b',STRONG:'strong',I:'i',EM:'em',U:'u',UL:'ul',OL:'ol',LI:'li',BR:'br',P:'p',CODE:'code',DIV:'p',H1:'p',H2:'p',H3:'p',H4:'p',H5:'p',H6:'p',BLOCKQUOTE:'p',PRE:'p'};
+  const DROP=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','TEMPLATE','NOSCRIPT','SVG','MATH','HEAD','TITLE','META','LINK','BASE','TEXTAREA','SELECT','OPTION','BUTTON','INPUT','AUDIO','VIDEO','CANVAS','IMG','PICTURE','FRAME','FRAMESET','APPLET']);
+  const cache=new Map();
+  function clean(html){
+    html=String(html==null?'':html);
+    if(!html.trim())return'';
+    if(cache.has(html))return cache.get(html);
+    let res='';
+    try{
+      const src=new DOMParser().parseFromString('<!doctype html><body>'+html.slice(0,MAX*6),'text/html');
+      const out=document.implementation.createHTMLDocument('');
+      const inside=(el,names)=>{for(let n=el;n&&n!==out.body;n=n.parentNode)if(names.includes(n.nodeName))return true;return false;};
+      const walk=(from,to,depth)=>{
+        from.childNodes.forEach(n=>{
+          if(n.nodeType===3){to.appendChild(out.createTextNode(n.nodeValue));return;}
+          if(n.nodeType!==1)return;
+          const tag=String(n.tagName).toUpperCase();
+          if(DROP.has(tag))return;
+          if(depth>10){to.appendChild(out.createTextNode(n.textContent||''));return;}
+          let name=ALLOW[tag]||null;
+          if(name==='br'){to.appendChild(out.createElement('br'));return;}
+          if(name==='li'&&!inside(to,['UL','OL']))name='p';            // a list line with no list
+          if(name==='p'&&inside(to,['P','LI','B','STRONG','I','EM','U','CODE'])){ // no paragraph inside a paragraph or a list line
+            if(to.lastChild&&to.lastChild.nodeName!=='BR')to.appendChild(out.createElement('br'));
+            walk(n,to,depth+1);return;
+          }
+          if((name==='ul'||name==='ol')&&inside(to,['P'])){to.appendChild(out.createTextNode(n.textContent||''));return;}
+          if(!name){walk(n,to,depth+1);return;}
+          const el=out.createElement(name);walk(n,el,depth+1);to.appendChild(el);
+        });
+      };
+      walk(src.body,out.body,0);
+      // drop empty wrappers and trailing blank lines
+      out.body.querySelectorAll('p,li,ul,ol,b,strong,i,em,u,code').forEach(el=>{if(!el.textContent.trim())el.remove();});
+      while(out.body.lastChild&&(out.body.lastChild.nodeName==='BR'||(out.body.lastChild.nodeType===3&&!out.body.lastChild.nodeValue.trim())))out.body.lastChild.remove();
+      const text=out.body.textContent||'';
+      if(!text.trim())res='';
+      else if(text.length>MAX)res='<p>'+E(text.slice(0,MAX))+'</p>';
+      else{
+        // loose text at the top level becomes a paragraph, so every line is spaced the same way
+        const loose=[...out.body.childNodes].some(n=>n.nodeType===3&&n.nodeValue.trim()||(n.nodeType===1&&!['P','UL','OL'].includes(n.nodeName)));
+        if(loose){
+          const b2=out.createElement('div');let p=null;
+          [...out.body.childNodes].forEach(n=>{
+            if(n.nodeType===1&&['P','UL','OL'].includes(n.nodeName)){p=null;b2.appendChild(n);return;}
+            if(n.nodeName==='BR'){p=null;return;}
+            if(!p){if(n.nodeType===3&&!n.nodeValue.trim())return;p=out.createElement('p');b2.appendChild(p);}
+            p.appendChild(n);
+          });
+          res=b2.innerHTML;
+        }else res=out.body.innerHTML;
+      }
+    }catch(e){res='<p>'+E(String(html).replace(/<[^>]*>?/g,' ').slice(0,MAX))+'</p>';}
+    if(cache.size>800)cache.clear();
+    cache.set(html,res);
+    return res;
+  }
+  window.fb30Clean=clean;
+  const toText=html=>{try{return _stHtmlText(html);}catch(e){return String(html||'').replace(/<[^>]*>?/g,' ').trim();}};
+  // plain text (an older note, or a Streamtime description with no markup) → paragraphs and bullets
+  function fromText(t){
+    let html='',list=[];
+    const flush=()=>{if(list.length){html+='<ul>'+list.map(l=>'<li>'+E(l)+'</li>').join('')+'</ul>';list=[];}};
+    String(t||'').split('\n').forEach(l=>{const m=/^\s*[•·\-*]\s+(.*)$/.exec(l);if(m){list.push(m[1]);return;}flush();if(l.trim())html+='<p>'+E(l.trim())+'</p>';});
+    flush();return html;
+  }
+  const fromSt=raw=>{raw=String(raw||'');return clean(/<[a-z!\/]/i.test(raw)?raw:fromText(toText(raw)));};
+  // What an item shows: Rosella's own text, else its older plain note, else Streamtime's description
+  function infoOf(j,it){
+    const x=j&&j.itemX&&j.itemX[it.id];
+    if(x&&typeof x.info==='string')return{html:clean(x.info),src:'own'};
+    if(it.note&&String(it.note).trim())return{html:clean(fromText(it.note)),src:'note'};
+    if(it.description){const h=fromSt(it.description);if(h)return{html:h,src:'st'};}
+    return{html:'',src:''};
+  }
+  window.fb30InfoOf=it=>infoOf(job(),it);
+
+  // ── Saving ──
+  function store(itemId,html,quiet){
+    const j=job(),f=find(itemId);if(!j||!f)return;
+    const it=f.it;
+    const was=infoOf(j,it).html;
+    html=clean(html);
+    if(html===was)return false;
+    const hadX=!!(j.itemX&&j.itemX[it.id]&&typeof j.itemX[it.id].info==='string');
+    const prev={info:hadX?j.itemX[it.id].info:undefined,note:it.note};
+    const put=(info,note)=>{
+      j.itemX=j.itemX||{};const x=j.itemX[it.id]=j.itemX[it.id]||{};
+      if(info===undefined)delete x.info;else x.info=info;
+      if(note===undefined)delete it.note;else it.note=note;   // the plain copy still pre-fills a to-do made from this item
+      try{_keepJobEdits(j,['itemX']);}catch(e){try{saveData();}catch(x2){}}
+    };
+    put(html,toText(html));
+    try{logActivity(activeJobId,MY_PERSON,'item_edit',`${html?(was?'Updated':'Added'):'Removed'} additional information on <strong>${E(it.name)}</strong>`);}catch(e){}
+    if(!quiet){
+      const msg=html?(was?'Additional information updated':'Additional information added'):'Additional information removed';
+      const back=()=>{const f2=find(itemId);if(!f2||!job())return;put(prev.info,prev.note);try{renderPhases();}catch(e){}};
+      if(typeof window.fb20Undo==='function')window.fb20Undo(msg,back,'success');else toast(msg,'success');
+    }
+    return true;
+  }
+
+  // ── The editor (one at a time). It is one DOM node that is moved back in if the plan redraws under it. ──
+  let ED=null; // {id, el, ce, start, sel}
+  const TOOLS=[['bold','Bold','ti-bold','B'],['italic','Italic','ti-italic','I'],['underline','Underline','ti-underline','U'],null,['insertUnorderedList','Bullet list','ti-list'],['insertOrderedList','Numbered list','ti-list-numbers'],['code','Code','ti-code']];
+  const MOD=/Mac|iPhone|iPad/.test(navigator.platform||'')?'⌘':'Ctrl';
+  function saveSel(){if(!ED)return;const s=window.getSelection();if(s&&s.rangeCount&&ED.ce.contains(s.anchorNode)){const r=s.getRangeAt(0);ED.sel={sc:r.startContainer,so:r.startOffset,ec:r.endContainer,eo:r.endOffset};}}
+  function restoreSel(){
+    if(!ED)return;ED.ce.focus({preventScroll:true});
+    const s=window.getSelection();if(!s)return;
+    try{const r=document.createRange();const q=ED.sel;
+      if(q&&ED.ce.contains(q.sc)&&ED.ce.contains(q.ec)){r.setStart(q.sc,Math.min(q.so,q.sc.nodeType===3?q.sc.length:q.sc.childNodes.length));r.setEnd(q.ec,Math.min(q.eo,q.ec.nodeType===3?q.ec.length:q.ec.childNodes.length));}
+      else{r.selectNodeContents(ED.ce);r.collapse(false);}
+      s.removeAllRanges();s.addRange(r);}catch(e){}
+  }
+  function inTag(name){const s=window.getSelection();if(!s||!s.rangeCount||!ED)return null;for(let n=s.anchorNode;n&&n!==ED.ce;n=n.parentNode)if(n.nodeName===name)return n;return null;}
+  function toggleCode(){
+    const c=inTag('CODE');
+    if(c){const p=c.parentNode;while(c.firstChild)p.insertBefore(c.firstChild,c);c.remove();return;}
+    const s=window.getSelection();if(!s||!s.rangeCount||s.isCollapsed)return;
+    const t=s.toString();if(!t.trim())return;
+    document.execCommand('insertHTML',false,'<code>'+E(t)+'</code>');
+  }
+  function exec(cmd){
+    if(!ED)return;
+    if(document.activeElement!==ED.ce)restoreSel(); // a toolbar button reached by keyboard took the focus
+    try{document.execCommand('styleWithCSS',false,false);}catch(e){}
+    if(cmd==='code')toggleCode();else{try{document.execCommand(cmd,false,null);}catch(e){}}
+    saveSel();marks();empty();
+  }
+  function marks(){
+    if(!ED)return;
+    ED.el.querySelectorAll('.fb30-tb button').forEach(b=>{
+      const c=b.dataset.cmd;let on=false;
+      try{on=c==='code'?!!inTag('CODE'):document.queryCommandState(c);}catch(e){}
+      b.setAttribute('aria-pressed',on?'true':'false');
+    });
+  }
+  function empty(){if(ED)ED.ce.classList.toggle('is-empty',!ED.ce.textContent.trim()&&!ED.ce.querySelector('li'));}
+  function close(save){
+    const e=ED;if(!e)return;ED=null;
+    let changed=false;
+    if(save){try{changed=store(e.id,e.ce.innerHTML);}catch(err){console.warn('fb30 save',err);}}
+    e.el.remove();
+    if(!changed)decorate();else{try{renderPhases();}catch(err){decorate();}}
+    // hand focus back to the text that was clicked
+    setTimeout(()=>{const v=document.querySelector('#fb30r_'+CSS.escape(String(e.id))+' .fb30-info.can')||document.querySelector('#fb30r_'+CSS.escape(String(e.id))+' .fb30-qa button:last-child');if(v&&e.kb)v.focus({preventScroll:true});},0);
+  }
+  function build(it,html){
+    const el=document.createElement('div');el.className='fb30-ed';
+    const stHtml=it.description?fromSt(it.description):'';
+    el.innerHTML=`<div class="fb30-tb" role="toolbar" aria-label="Text formatting">${TOOLS.map(t=>t?`<button type="button" data-cmd="${t[0]}" aria-pressed="false" aria-label="${t[1]}" title="${t[1]}${t[3]?` (${MOD}+${t[3]})`:''}"><i class="ti ${t[2]}" aria-hidden="true"></i></button>`:'<span class="sep" aria-hidden="true"></span>').join('')}</div>
+      <div class="fb30-ce fb30-rt" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" aria-label="Additional information for ${E(it.name||'item')}" data-ph="${PH}"></div>
+      <div class="fb30-ft"><span class="fb30-keys" aria-hidden="true"><kbd>${MOD} Enter</kbd> save <kbd>Esc</kbd> cancel</span>${stHtml?'<button type="button" class="fb30-link" data-act="st" title="Replace this text with the description from Streamtime">Use the Streamtime text</button>':''}<button type="button" class="fb30-btn" data-act="cancel">Cancel</button><button type="button" class="fb30-btn pri" data-act="save">Save</button></div>`;
+    const ce=el.querySelector('.fb30-ce');ce.innerHTML=html;
+    const stBtn=el.querySelector('[data-act="st"]');
+    const stShow=()=>{if(stBtn)stBtn.hidden=clean(ce.innerHTML)===stHtml;};stShow();
+    // keep clicks inside the editor from reaching the row (drag, collapse) or closing it
+    ['click','dblclick'].forEach(ev=>el.addEventListener(ev,e=>e.stopPropagation()));
+    el.addEventListener('mousedown',e=>{e.stopPropagation();if(e.target.closest('button'))e.preventDefault();}); // buttons never take the caret away
+    el.addEventListener('click',e=>{
+      const b=e.target.closest('button');if(!b)return;
+      if(b.dataset.cmd){exec(b.dataset.cmd);stShow();return;}
+      if(b.dataset.act==='save')close(true);
+      else if(b.dataset.act==='cancel')close(false);
+      else if(b.dataset.act==='st'){ce.innerHTML=stHtml;empty();stShow();ED.sel=null;restoreSel();}
+    });
+    el.addEventListener('keydown',e=>{
+      e.stopPropagation();
+      if(e.key==='Escape'){e.preventDefault();if(ED)ED.kb=true;close(false);}
+      else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();if(ED)ED.kb=true;close(true);}
+    });
+    ce.addEventListener('input',()=>{empty();stShow();});
+    ce.addEventListener('keyup',()=>{saveSel();marks();});
+    ce.addEventListener('mouseup',()=>{saveSel();marks();});
+    ce.addEventListener('blur',saveSel);
+    ce.addEventListener('paste',e=>{
+      e.preventDefault();
+      const d=e.clipboardData;if(!d)return;
+      const h=d.getData('text/html'),t=d.getData('text/plain');
+      try{
+        if(h)document.execCommand('insertHTML',false,clean(h));
+        else if(t)document.execCommand('insertText',false,t);
+      }catch(err){}
+      empty();stShow();
+    });
+    ce.addEventListener('drop',e=>e.preventDefault());
+    // leaving the editor saves (one write); moving between its own buttons does not
+    el.addEventListener('focusout',e=>{
+      const me=ED;if(!me||me.el!==el||me.moving)return;
+      if(e.relatedTarget&&el.contains(e.relatedTarget))return;
+      setTimeout(()=>{if(ED!==me||me.moving||!el.isConnected)return;if(el.contains(document.activeElement))return;close(true);},0);
+    });
+    return{el,ce};
+  }
+  document.addEventListener('selectionchange',()=>{if(ED&&document.activeElement===ED.ce)saveSel();});
+  window.fb30Edit=function(itemId,viaKeyboard){
+    const j=job(),f=find(itemId);if(!j||!f)return;
+    if(ro()){toast('This job plan is read-only','info');return;}
+    if(ED){if(String(ED.id)===String(itemId)){restoreSel();return;}close(true);}
+    const html=infoOf(j,f.it).html;
+    const b=build(f.it,html);
+    ED={id:f.it.id,el:b.el,ce:b.ce,start:html,sel:null,kb:!!viaKeyboard};
+    decorate();
+    try{document.execCommand('defaultParagraphSeparator',false,'p');}catch(e){}
+    empty();restoreSel();marks();
+    try{b.el.scrollIntoView({block:'nearest'});}catch(e){}
+  };
+
+  // ── The row under each item ──
+  function rowHTML(j,it,open,can){
+    const info=infoOf(j,it);
+    const nm=E(it.name||'item');
+    let h='';
+    if(info.html){
+      h+=`<div class="fb30-info${can?' can':''}${open?'':' fb30-clamp'}" data-fb30-edit="${E(it.id)}"${can?` role="button" tabindex="0" title="Click to edit" aria-label="Edit additional information for ${nm}"`:''}><div class="fb30-rt">${info.html}</div>${can?'<i class="ti ti-pencil fb30-pen" aria-hidden="true"></i>':''}</div>`;
+      h+=`<div class="fb30-meta"${info.src==='st'?'':' hidden'}>${info.src==='st'?'<span class="fb30-src" title="This text is the item description from Streamtime. Editing it here changes Rosella only."><i class="ti ti-refresh" aria-hidden="true"></i>From Streamtime</span>':''}<button type="button" class="fb30-link" data-fb30-more="${E(it.id)}" hidden>Show all</button></div>`;
+    }
+    if(open&&can){
+      h+=`<div class="fb30-qa" role="group" aria-label="Add to ${nm}"><button type="button" data-fb30-qa="member" data-id="${E(it.id)}"><i class="ti ti-user-plus" aria-hidden="true"></i>Add team member</button><span class="dot" aria-hidden="true">·</span><button type="button" data-fb30-qa="check" data-id="${E(it.id)}"><i class="ti ti-list-check" aria-hidden="true"></i>Add checklist item</button><span class="dot" aria-hidden="true">·</span><button type="button" data-fb30-qa="note" data-id="${E(it.id)}"><i class="ti ti-pencil" aria-hidden="true"></i>${info.html?'Edit':'Add'} additional information</button></div>`;
+    }
+    return h;
+  }
+  function decorate(){
+    const j=job();if(!j||!$('phases-wrap'))return;
+    const can=!ro();
+    const measure=[];
+    (phases||[]).forEach(ph=>(ph.items||[]).forEach(it=>{
+      const tr=$('item_'+it.id);if(!tr)return;
+      // the older plain note box: its text now lives in the row below; notes from linked to-dos stay
+      const nr=$('note_'+it.id);
+      if(nr&&!nr.dataset.fb30){nr.dataset.fb30='1';nr.querySelector('.item-note-lbl')?.remove();nr.querySelector('.item-note-inp')?.remove();if(!nr.querySelector('.item-task-notes'))nr.style.display='none';}
+      const open=!!$('jb3d_'+it.id);
+      const editing=!!(ED&&String(ED.id)===String(it.id));
+      let row=$('fb30r_'+it.id);
+      const info=infoOf(j,it);
+      if(!info.html&&!editing&&!(open&&can)){if(row)row.remove();return;}
+      if(!row){row=document.createElement('tr');row.className='fb30-row';row.id='fb30r_'+it.id;}
+      row.classList.toggle('fb30-open',open);
+      if(tr.nextElementSibling!==row)tr.after(row);
+      const sig=(editing?'E':'V')+(open?1:0)+(can?1:0)+info.src+'|'+info.html;
+      if(row.dataset.sig!==sig||(editing&&!row.contains(ED.el))){
+        row.dataset.sig=sig;
+        row.innerHTML=`<td></td><td class="fb30-c" colspan="${Math.max(1,tr.children.length-1)}"></td>`;
+        const td=row.lastElementChild;
+        if(editing)td.appendChild(ED.el);
+        else td.innerHTML=rowHTML(j,it,open,can);
+      }
+      if(!editing&&!open&&info.html)measure.push(row);
+    }));
+    // long text is cut to about five lines until the item is opened
+    measure.forEach(row=>{const box=row.querySelector('.fb30-info'),rt=box&&box.querySelector('.fb30-rt'),more=row.querySelector('[data-fb30-more]');if(!rt||!more)return;const over=rt.scrollHeight>rt.clientHeight+2;box.classList.toggle('fb30-over',over);more.hidden=!over;if(over)more.parentNode.hidden=false;});
+    if(ED&&!ED.el.isConnected){ED=null;} // its item is gone (deleted, another job)
+  }
+  // a redraw of the plan must not throw away what is being typed
+  let depth=0; // renderPhases calls renderItems once per phase: tidy up once, at the end
+  const guard=f=>function(){
+    if(depth)return f.apply(this,arguments);
+    const live=ED&&ED.el.isConnected,had=live&&ED.el.contains(document.activeElement);
+    if(live){saveSel();ED.moving=true;}
+    depth++;
+    let r;
+    try{r=f.apply(this,arguments);}
+    finally{depth--;
+      try{decorate();}catch(e){console.warn('fb30 plan',e);}
+      if(live&&ED){if(had&&ED.el.isConnected)restoreSel();ED.moving=false;}}
+    return r;
+  };
+  wrapFn('renderPhases',guard);
+  wrapFn('renderItems',guard);
+  if(typeof window._jb3ToggleItem==='function'){const _t=window._jb3ToggleItem;window._jb3ToggleItem=function(){const r=_t.apply(this,arguments);try{decorate();}catch(e){}return r;};}
+  // leaving the job with the editor open: keep what was typed
+  wrapFn('openJobDetail',f=>function(id){if(ED&&id!==activeJobId){try{close(true);}catch(e){ED=null;}}return f.apply(this,arguments);});
+
+  // ── Clicks and keys on the row ──
+  function quick(a,id,btn){
+    const f=find(id);if(!f)return;
+    if(a==='note'){window.fb30Edit(id,true);return;}
+    try{ctxTarget={itemId:f.it.id,phId:f.ph.id};window._ctxRect=btn.getBoundingClientRect();ctxDo(a);}catch(e){console.warn('fb30 quick',e);}
+  }
+  document.addEventListener('click',e=>{
+    const t=e.target;if(!t||!t.closest)return;
+    const q=t.closest('[data-fb30-qa]');if(q){e.stopPropagation();quick(q.dataset.fb30Qa,q.dataset.id,q);return;}
+    const m=t.closest('[data-fb30-more]');if(m){e.stopPropagation();const id=m.dataset.fb30More;if(!$('jb3d_'+id)&&typeof window._jb3ToggleItem==='function')window._jb3ToggleItem(id);return;}
+    const v=t.closest('.fb30-info.can');if(v){if(window.getSelection&&String(window.getSelection()).length)return;e.stopPropagation();window.fb30Edit(v.dataset.fb30Edit,false);}
+  });
+  document.addEventListener('keydown',e=>{
+    const v=e.target&&e.target.classList&&e.target.classList.contains('fb30-info')&&e.target.classList.contains('can')?e.target:null;
+    if(v&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();window.fb30Edit(v.dataset.fb30Edit,true);}
+  });
+
+  // ── Item menu: "additional information" opens the same editor ──
+  wrapFn('ctxDo',f=>function(a){
+    if(a==='note'){const t=typeof ctxTarget!=='undefined'?ctxTarget:null;$('ctx')?.classList.remove('on');if(t)window.fb30Edit(t.itemId,true);return;}
+    return f.apply(this,arguments);
+  });
+  wrapFn('showCtx',f=>function(e,itemId){
+    const r=f.apply(this,arguments);
+    try{const row=[...document.querySelectorAll('#ctx .ctx-r')].find(x=>/ctxDo\('note'\)/.test(x.getAttribute('onclick')||''));const fi=find(itemId);
+      if(row&&fi)row.lastChild.textContent=infoOf(job(),fi.it).html?' Edit additional information':' Add additional information';}catch(err){}
+    return r;
+  });
+
+  // ── "Edit item…" screen: its Notes box is the same text, as plain text ──
+  wrapFn('fb24EditItem',f=>function(phId,itemId){
+    const r=f.apply(this,arguments);
+    try{const ta=$('fb24-note'),fi=find(itemId);if(ta&&fi){const t=toText(infoOf(job(),fi.it).html);ta.value=t;ta.dataset.fb30=t;ta.maxLength=MAX;}}catch(e){}
+    return r;
+  });
+  wrapFn('fb24SaveItem',f=>function(phId,itemId){
+    const ta=$('fb24-note'),fi=find(itemId);
+    if(!ta||!fi||ta.dataset.fb30===undefined)return f.apply(this,arguments);
+    const shown=ta.value||'',val=shown.trim(),same=val===ta.dataset.fb30.trim();
+    ta.value=fi.it.note||'';              // the screen itself never counts the notes as changed: they are saved below
+    const r=f.apply(this,arguments);
+    const still=$('fb24-note');
+    if(still){still.value=shown;return r;} // the screen stayed open on an error
+    try{if(!same&&store(itemId,fromText(val)))renderPhases();}catch(e){console.warn('fb30 item screen',e);}
+    return r;
+  });
+
+  try{if(job()&&$('phases-wrap')&&$('phases-wrap').children.length)decorate();}catch(e){}
+})();
+</script>
 </body>
 </html>
