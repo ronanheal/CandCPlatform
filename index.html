@@ -4712,6 +4712,7 @@ async function initStreamtime(silent){
     // The sync slims a quote's company to {id,name}; the app reads it as text everywhere (lists,
     // filters, search), which showed "[object Object]". Keep the name as text and the id beside it.
     try{stQuotes.forEach(q=>{if(q&&q.company&&typeof q.company==='object'){q.companyId=q.companyId||q.company.id;q.company=q.company.name||'';}});}catch(e){}
+    try{window.fb31QuoteOverlay&&fb31QuoteOverlay();}catch(e){} // quote edits made here (fb31), kept in this browser
     await _stYield();
     // Expenses
     if(expRes.ok){stExpenses=await expRes.json();try{stExpenses=_expDropHidden(stExpenses);}catch(e){}try{window.fb20ExpOverlay&&fb20ExpOverlay();}catch(e){}try{stExpenses.forEach(e=>{if(e&&typeof e.description==='string'&&/[<&]/.test(e.description))e.description=_stHtmlText(e.description);});}catch(e){}}
@@ -9689,7 +9690,7 @@ function renderQuoteTab(){
           <table style="margin-left:auto;border-collapse:collapse;">
             ${opts.showJobNum?`<tr><td style="font-size:11px;color:var(--muted);padding:2px 0;padding-right:16px;text-align:left;">Job</td><td style="font-size:11px;padding:2px 0;font-weight:500;">${j.id}</td></tr>`:''}
             ${opts.showQuoteNum?`<tr><td style="font-size:11px;color:var(--muted);padding:2px 0;padding-right:16px;text-align:left;">Quote</td><td style="font-size:11px;padding:2px 0;font-weight:500;">${j.quoteNum}</td></tr>`:''}
-            <tr><td style="font-size:11px;color:var(--muted);padding:2px 0;padding-right:16px;text-align:left;">PO Number</td><td style="font-size:11px;padding:2px 0;"><input style="border:none;border-bottom:1px dashed var(--border);font-size:11px;width:90px;outline:none;font-family:var(--font);text-align:right;" placeholder="—" value="${j.poNum||''}" oninput="updateQuoteField('${j.id}','poNum',this.value)"></td></tr>
+            <tr><td style="font-size:11px;color:var(--muted);padding:2px 0;padding-right:16px;text-align:left;">PO Number</td><td style="font-size:11px;padding:2px 0;"><input style="border:none;border-bottom:1px dashed var(--border);font-size:11px;width:90px;outline:none;font-family:var(--font);text-align:right;" placeholder="—" value="${j.poNum||''}" onchange="updateQuoteField('${j.id}','poNum',this.value)"></td></tr>
             <tr><td style="font-size:11px;color:var(--muted);padding:2px 0;padding-right:16px;text-align:left;">Issued</td><td style="font-size:11px;padding:2px 0;">${issuedDateFmt}</td></tr>
           </table>
         </div>
@@ -42443,6 +42444,705 @@ tr.fb30-open .fb30-info{background:var(--white);}
   });
 
   try{if(job()&&$('phases-wrap')&&$('phases-wrap').children.length)decorate();}catch(e){}
+})();
+</script>
+<style id="fb31-style">
+/* fb31 (Dec 2026): quotes you can edit, approve and send. One quote screen (the invoice page's paper, lines and side panel),
+   a status control (Draft, Sent, Approved, Declined) and a Send dialog that opens your mail app. */
+.fb31-bg{padding:16px;align-items:stretch!important;}
+.fb31-sheet{flex:1;min-height:0;width:100%;max-width:1180px;margin:0 auto;display:flex;flex-direction:column;background:var(--off);border-radius:var(--r-lg,20px);box-shadow:var(--e-4,0 28px 80px rgba(0,0,0,.2));overflow:hidden;color:var(--ink);font-family:var(--font);animation:fb31up .2s ease-out;}
+@keyframes fb31up{from{transform:translateY(12px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.fb31-sheet{animation:none;}}
+.fb31-top{display:flex;align-items:center;gap:8px;padding:16px 16px 12px 24px;flex:none;}
+.fb31-ttl{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+.fb31-ttl>span{font:750 20px/1.2 var(--display);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fb31-ttl>small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fb31-tag{display:inline-block;vertical-align:middle;margin-left:8px;padding:0 8px;height:20px;line-height:20px;border-radius:var(--r-pill,999px);background:var(--faint);font:600 11px/20px var(--font);letter-spacing:0;color:var(--muted);}
+.fb31-x{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:var(--r-pill,999px);background:var(--white);border:1px solid var(--border);color:var(--muted);cursor:pointer;flex:none;margin-left:4px;}
+.fb31-x:hover{color:var(--ink);border-color:var(--border-strong,var(--ink));}
+.fb31-x:focus-visible,.fb31-sheet .fb19-btn:focus-visible,.fb31-jq .fb19-btn:focus-visible{outline:none;box-shadow:var(--ring);}
+.fb31-sheet .fb19-btn[aria-pressed="true"]{background:var(--surface-2,var(--off));border-color:var(--ink);}
+.fb31-sheet .fb19-btn[disabled]{opacity:.45;cursor:default;}
+.fb31-stripwrap{flex:none;padding:0 24px 16px;}
+.fb31-strip{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 12px 12px 16px;background:var(--white);border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:var(--r-card,16px);box-shadow:var(--e-1);}
+.fb31-seg{display:inline-flex;gap:2px;padding:3px;background:var(--faint);border-radius:var(--r-pill,999px);flex:none;}
+.fb31-seg button{all:unset;box-sizing:border-box;height:30px;padding:0 14px;border-radius:var(--r-pill,999px);font:600 12.5px/30px var(--font);color:var(--muted);cursor:pointer;white-space:nowrap;}
+.fb31-seg button:hover{color:var(--ink);}
+.fb31-seg button:focus-visible{box-shadow:var(--ring);}
+.fb31-seg button.on{background:var(--white);color:var(--ink);box-shadow:var(--e-1);}
+.fb31-seg button.on.fb31-s-sent{background:var(--warn-bg);color:var(--warn-ink);}
+.fb31-seg button.on.fb31-s-approved{background:var(--ok-bg);color:var(--ok-ink);}
+.fb31-seg button.on.fb31-s-declined{background:var(--danger-bg,#FBE7E4);color:var(--danger-ink,#B3261E);}
+.fb31-cap{font-size:12.5px;color:var(--muted);min-width:0;}
+.fb31-sp{flex:1;}
+.fb31-main{flex:1;min-height:0;display:flex;border-top:1px solid var(--faint);}
+.fb31-scroll{flex:1;min-width:0;overflow:auto;padding:8px 24px 40px;}
+.fb31-paperwrap{max-width:880px;margin:0 auto;}
+.fb31-main>.fb31-side{position:static;display:none;flex:none;width:304px;box-sizing:border-box;border-left:1px solid var(--faint);overflow:auto;}
+.fb31-side-on .fb31-main>.fb31-side{display:block;}
+.fb31-f{display:flex;flex-direction:column;gap:6px;margin:0 0 12px;}
+.fb31-f>label{font:500 12px/1.2 var(--font);color:var(--muted);}
+.fb31-f>input{height:36px;box-sizing:border-box;width:100%;border:1px solid var(--border);border-radius:var(--r-ctl,10px);background:var(--white);font:inherit;font-size:13px;color:var(--ink);padding:0 10px;}
+.fb31-f>input:focus{outline:none;border-color:var(--ink);box-shadow:var(--ring);}
+.fb31-side .fb19-btn{width:100%;justify-content:center;margin-top:8px;box-shadow:none;}
+.fb31-side p.h{margin:8px 0 0;font-size:11.5px;line-height:1.45;color:var(--muted);}
+/* the paper */
+.fb31-paper{margin-top:16px;}
+.fb31-meta{display:flex;justify-content:space-between;gap:32px;margin:0 0 24px;font-size:12.5px;line-height:1.6;}
+.fb31-meta .k{font-size:11px;font-weight:600;color:var(--muted);}
+.fb31-meta .co{font-size:14px;font-weight:600;}
+.fb31-meta .c{color:var(--muted);overflow-wrap:anywhere;}
+.fb31-meta dl{margin:0;display:grid;grid-template-columns:auto auto;gap:2px 16px;align-content:start;text-align:right;flex:none;}
+.fb31-meta dl>div{display:contents;}
+.fb31-meta dt{font-weight:700;}
+.fb31-meta dd{margin:0;font-variant-numeric:tabular-nums;}
+.fb31-name{font:700 18px/1.3 var(--display);letter-spacing:-.01em;margin:0 0 16px;}
+input.fb31-name{display:block;width:100%;box-sizing:border-box;height:40px;border:1px dashed var(--border);border-radius:8px;background:none;color:var(--ink);padding:0 12px;}
+input.fb31-name:focus{outline:none;border-style:solid;border-color:var(--ink);}
+.fb31-intro{margin:0 0 20px;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;}
+.fb31-paper .inv-ln{display:flex;flex-direction:column;min-width:0;}
+.fb31-nt{display:block;margin-top:2px;font-size:11.5px;line-height:1.45;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;}
+.fb31-paper.fb31-view .inv-line{padding-top:8px!important;padding-bottom:8px!important;align-items:flex-start;}
+.fb31-note{height:24px;font-size:11.5px;color:var(--muted);}
+.fb31-paper .fb19-q .fb19-in{width:72px;}
+.fb31-terms{margin-top:28px;padding-top:16px;border-top:1px solid var(--faint);font-size:11.5px;line-height:1.6;color:var(--muted);}
+.fb31-terms b{display:block;font-size:12px;color:var(--ink);margin-bottom:4px;}
+.fb31-terms p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;}
+.fb31-terms textarea{width:100%;box-sizing:border-box;min-height:88px;border:1px dashed var(--border);border-radius:8px;background:none;font:inherit;color:var(--ink);padding:8px 12px;resize:vertical;}
+.fb31-terms textarea:focus{outline:none;border-style:solid;border-color:var(--ink);}
+.fb31-foot{margin-top:40px;padding-top:16px;border-top:1px solid var(--faint);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10.5px;color:var(--muted);}
+.fb31-foot b{color:var(--ink);font-weight:600;}
+.fb31-paper .fb31-drag{opacity:.45;}
+.fb31-paper .fb31-dt{box-shadow:0 -2px 0 0 var(--ink);}
+.fb31-paper .fb31-db{box-shadow:0 2px 0 0 var(--ink);}
+.fb31-bar{border:1px solid var(--border);border-radius:var(--r-ctl,10px);margin:16px 0 0;}
+.fb31-bar .n{font-weight:600;margin-right:auto;}
+/* show / hide parts of the quote */
+.fb31-off-desc .fb31-nt,.fb31-off-desc .fb31-note,.fb31-off-heads .inv-sec-h,.fb31-off-subs .fb20-hs,.fb31-off-amts .inv-line .inv-lv,.fb31-off-qty .fb19-qq,.fb31-off-rate .fb19-qr,
+.fb31-off-qty .fb19-qx,.fb31-off-rate .fb19-qx,.fb31-off-terms .fb31-terms,.fb31-off-po [data-k="po"],.fb31-off-job [data-k="job"]{display:none!important;}
+/* the job's Quote tab */
+.fb31-jq{margin:0 0 16px;}
+.fb31-jq-hd{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:0 0 12px;}
+.fb31-jq-hd .t{font:700 16px/1.3 var(--display);letter-spacing:-.01em;}
+.fb31-jq-hd .s{font-size:12.5px;line-height:1.5;color:var(--muted);max-width:640px;}
+/* Send quote dialog */
+.fb25b-m.fb31-sendm{width:600px!important;}
+.fb31-sendm .fb25b-fld{margin-bottom:12px;}
+.fb31-sendm textarea.tm-field-sel{width:100%;box-sizing:border-box;min-height:176px;resize:vertical;line-height:1.5;cursor:text;}
+.fb31-sendm input.tm-field-sel{cursor:text;}
+.fb31-how{display:flex;align-items:flex-start;gap:8px;margin:0 0 16px;padding:10px 12px;border-radius:var(--r-ctl,10px);background:var(--surface-2,var(--off));border:1px solid var(--faint);font-size:12.5px;line-height:1.45;color:var(--ink-2,var(--ink));}
+.fb31-how i{font-size:15px;margin-top:1px;color:var(--muted);}
+.fb31-sendm .tm-ft .fb19-btn{box-shadow:none;}
+.fb31-sendm .fb25b-hint:empty{display:none;}
+body.dark .fb31-sheet{background:#141416;}
+body.dark .fb31-strip,body.dark .fb31-x{background:#1c1c1f;}
+body.dark .fb31-seg button.on{background:#2a2a2e;}
+body.dark .fb31-seg button.on.fb31-s-sent{background:var(--warn-bg);}
+body.dark .fb31-seg button.on.fb31-s-approved{background:var(--ok-bg);}
+body.dark .fb31-seg button.on.fb31-s-declined{background:rgba(239,83,80,.18);color:#F28B82;}
+@media (max-width:900px){.fb31-main{flex-direction:column;overflow:auto;}.fb31-scroll{overflow:visible;}.fb31-main>.fb31-side{width:auto;border-left:none;border-top:1px solid var(--faint);overflow:visible;}.fb31-meta{flex-direction:column;gap:12px;}.fb31-meta dl{text-align:left;justify-content:start;}}
+@media print{#print-area .fb31-paper{background:#fff!important;box-shadow:none;padding:0;margin:0;}}
+</style>
+<script id="fb31-script">
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  fb31 (Dec 2026) · Quotes you can edit, approve and send
+//  Team feedback: "How do I edit quotes?", "How do I approve a quote?", "Send shows Print PDF".
+//  · One quote screen for every quote (Streamtime or made here): fb31.open(id). openQuoteDetail and
+//    openQuoteDocPreview both land on it. "Edit quote" turns the paper into the invoice page's
+//    editor: headings, lines (name, description, quantity or hours, rate), drag or Alt+arrows to
+//    reorder, tick to merge, a Details side panel (name, date, contact, PO, what shows) and History.
+//  · Status: Draft, Sent, Approved, Declined, with who and when, and Undo on the toast. The same
+//    strip sits on the job's Quote tab for the quote drawn from the job plan.
+//  · Send: a dialog (To, subject, message) with Download PDF, Open in email (a mailto: link that
+//    carries only to, subject and body) and Mark as sent. Rosella has no email service.
+//  Where it is kept: quotes made here stay in cc_local_quotes; changes to a Streamtime quote are
+//  an overlay in cc_quote_edits (this browser), put back over stQuotes after every data load.
+//  The job-plan quote's status lives on the job (quoteStatus, quoteSentDate, …) via _keepJobEdits.
+//  Nothing is ever written to Streamtime or Xero.
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const C=k=>{try{return typeof can!=='function'||can(k);}catch(e){return true;}};
+  const R=n=>_c2r(n),N=n=>_c2num(n),M=n=>_c2m2(n);
+  const SEP=' — ';
+  const split=d=>{const s=String(d||''),i=s.indexOf(SEP);return i>0?[s.slice(0,i),s.slice(i+SEP.length)]:['',s];};
+  const fd=iso=>{try{return iso?fmtDate(String(iso).slice(0,10)):'';}catch(e){return String(iso||'');}};
+  const meName=()=>{try{return(people[MY_PERSON]&&people[MY_PERSON].name)||'';}catch(e){return'';}};
+  const coS=()=>{try{return window._co?window._co():{};}catch(e){return{};}};
+  const canView=()=>C('viewFinancials');
+  const canEdit=()=>C('viewFinancials')&&C('editJobPlan');
+  const canPdf=()=>C('viewFinancials')&&C('export');
+  const deny=()=>toast('Changing a quote needs the “Edit job plan” and “View financials” permissions','info');
+  const undoToast=(msg,fn)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn,'success');else toast(msg,'success');};
+  const setGlobal=(name,fn)=>{window[name]=fn;try{(0,eval)(name+'=window["'+name+'"]');}catch(e){}};
+  const EMAIL=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+  // ───────── Where edits are kept ─────────
+  const KEY='cc_quote_edits';
+  const FIELDS=['quoteName','quoteDate','quoteStatus','sentDate','sentByUser','sentTo','approvedDate','approvedBy','declinedDate','po','contactName','contactEmail','intro','terms',
+    'lines','discount','noGst','show','log','subtotalExTax','discountExTax','totalAmountExTax','taxAmount','totalAmountIncTax'];
+  let EDITS=null;
+  const edits=()=>{if(!EDITS){try{EDITS=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){EDITS={};}if(typeof EDITS!=='object'||Array.isArray(EDITS))EDITS={};}return EDITS;};
+  const BASE=new WeakMap(); // a Streamtime quote as it was synced
+  const copy=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+  const snap=q=>{const o={};FIELDS.forEach(k=>{o[k]=copy(q[k]);});return o;};
+  const restore=(q,o)=>{FIELDS.forEach(k=>{if(o[k]===undefined)delete q[k];else q[k]=copy(o[k]);});};
+  const isLocal=q=>!!q&&localQuotes.indexOf(q)>=0;
+  const base=q=>{if(!isLocal(q)&&!BASE.has(q))BASE.set(q,snap(q));return q;};
+  function overlayOne(q){
+    base(q);const b=BASE.get(q),e=edits()[String(q.id)];
+    FIELDS.forEach(k=>{const v=e&&Object.prototype.hasOwnProperty.call(e,k)?copy(e[k]):copy(b[k]);if(v===undefined)delete q[k];else q[k]=v;});
+  }
+  // Called after every Streamtime load (see the quotes fetch) so lists, filters and the job all read the edited quote.
+  window.fb31QuoteOverlay=function(){
+    try{const ids=new Set(Object.keys(edits()));if(!ids.size||typeof stQuotes==='undefined')return;
+      stQuotes.forEach(q=>{if(q&&ids.has(String(q.id)))overlayOne(q);});}catch(e){console.warn('fb31 overlay',e);}
+  };
+  function persist(q){
+    if(isLocal(q)){try{saveLocalQuotes();}catch(e){toast('Couldn’t save the quote in this browser','warn');}return;}
+    const ed=edits(),b=BASE.get(q)||{},o={};
+    FIELDS.forEach(k=>{if(JSON.stringify(q[k]===undefined?null:q[k])!==JSON.stringify(b[k]===undefined?null:b[k]))o[k]=q[k]===undefined?null:q[k];});
+    if(Object.keys(o).length){o._at=Date.now();ed[String(q.id)]=o;}else delete ed[String(q.id)];
+    try{localStorage.setItem(KEY,JSON.stringify(ed));}catch(e){toast('Couldn’t save the quote in this browser','warn');}
+  }
+  const edited=q=>!isLocal(q)&&!!edits()[String(q.id)];
+
+  // ───────── Reading a quote ─────────
+  const ORDER=['draft','sent','approved','declined'];
+  const LABEL={draft:'Draft',sent:'Sent',approved:'Approved',declined:'Declined'};
+  const stOf=q=>{const s=String(typeof q.quoteStatus==='string'?q.quoteStatus:(q.quoteStatus&&q.quoteStatus.name)||'').toLowerCase();
+    if(s.includes('approv')&&!s.includes('pending'))return'approved';if(s.includes('declin'))return'declined';if(s.includes('pending')||s==='sent'||q.sentDate)return'sent';return'draft';};
+  const jobOf=q=>{if(!q)return null;const a=q.jobId!=null?jobs.find(j=>j._stId&&String(j._stId)===String(q.jobId)):null;return a||(q.jobNumber!=null?jobs.find(j=>j.id===String(q.jobNumber)):null)||null;};
+  const numOf=q=>String(q.quoteNumber||q.id);
+  const nameOf=q=>String(q.quoteName||q.jobName||'Quote').replace(/^\[\d+\]\s*/,'');
+  const coOf=q=>typeof q.company==='string'?q.company:((q.company&&q.company.name)||'');
+  const whoSent=q=>{const s=q.sentByUser;if(!s)return'';if(typeof s==='string')return s;try{const p=people['st_'+s.id];return(p&&p.name)||s.name||'';}catch(e){return'';}};
+  const hasLines=q=>Array.isArray(q.lines)&&q.lines.length>0;
+  const amt=r=>_c2Totals([r],null).rows[0].amount;
+  // the lines as the editor works on them: [{g,name,note,qty,unit,mins?}]
+  function model(q){
+    if(hasLines(q))return q.lines.map(l=>{let g,name;if(typeof l.name==='string'){g=String(l.g||'');name=l.name;}else[g,name]=split(l.desc);
+      const o={g,name,note:String(l.note||''),qty:N(l.qty),unit:N(l.unit)};if(l.mins!=null&&isFinite(+l.mins)){o.mins=+l.mins;o.qty=o.mins/60;}return o;});
+    const v=N(q.totalAmountExTax);
+    return v?[{g:'',name:nameOf(q),note:'',qty:1,unit:R(v)}]:[];
+  }
+  const toLines=m=>m.map(r=>{const o={desc:(r.g?r.g+SEP:'')+r.name,g:r.g||'',name:r.name,qty:r.qty,unit:r.unit,amount:amt(r)};if(r.note)o.note=r.note;if(r.mins!=null)o.mins=r.mins;return o;});
+  const grpOf=m=>{const out=[];m.forEach((r,i)=>{const last=out[out.length-1];if(last&&last.name===r.g)last.idx.push(i);else out.push({name:r.g,idx:[i]});});return out;};
+  const qtyTxt=r=>r.mins!=null?(formatHrs(r.mins/60)||'0h'):String(Math.round(r.qty*10000)/10000);
+  function totals(q){
+    if(hasLines(q)){const t=_c2Totals(q.lines,q.discount);return{sub:t.subtotal,disc:t.discount,ex:t.ex,gst:q.noGst?0:t.gst,inc:q.noGst?t.ex:t.inc};}
+    const ex=R(N(q.totalAmountExTax)),inc=q.totalAmountIncTax!=null?R(N(q.totalAmountIncTax)):R(ex*1.15);
+    return{sub:ex,disc:0,ex,gst:R(inc-ex),inc};
+  }
+  function retotal(q){const t=totals(q);q.subtotalExTax=t.sub;q.discountExTax=t.disc;q.totalAmountExTax=t.ex;q.taxAmount=t.gst;q.totalAmountIncTax=t.inc;}
+  function contacts(job,company){
+    const out=[],seen=new Set();
+    const add=(n,e)=>{n=String(n||'').trim();e=String(e||'').trim();if(!n&&!e)return;const k=(e||n).toLowerCase();if(seen.has(k))return;seen.add(k);out.push({name:n,email:e});};
+    try{if(job&&typeof window._jpJobContacts==='function')(window._jpJobContacts(job)||[]).slice().sort((a,b)=>(b.primary?1:0)-(a.primary?1:0)).forEach(c=>add(c.name,c.email));}catch(e){}
+    try{const cl=(clientsData||[]).find(c=>c.name===company);
+      if(cl){if(cl.contact||cl.email)add(cl.contact,cl.email);(cl.contacts||[]).forEach(c=>add(c.name||[c.firstName,c.lastName].filter(Boolean).join(' '),c.email));}}catch(e){}
+    return out;
+  }
+  function contactOf(q){
+    if(q.contactName||q.contactEmail)return{name:q.contactName||'',email:q.contactEmail||''};
+    const cs=contacts(jobOf(q),coOf(q));return cs.find(c=>c.email)||cs[0]||{name:'',email:''};
+  }
+  const SHOW=[['desc','Descriptions'],['heads','Headings'],['subs','Heading subtotals'],['qty','Quantities'],['rate','Rates'],['amts','Line amounts'],['po','PO number'],['job','Job number'],['terms','Terms']];
+  const showOf=q=>{const o={};SHOW.forEach(([k])=>o[k]=true);return Object.assign(o,q.show||{});};
+  const DEF_TERMS='This quote is valid for 30 days from the quote date. Our full terms apply on acceptance: content-co.nz/terms';
+  const termsOf=q=>{if(typeof q.terms==='string')return q.terms;const c=coS();return(c.quoteTerms&&c.quoteTerms.trim())||DEF_TERMS;};
+  function note(q,text){const l=Array.isArray(q.log)?q.log.slice(-49):[];l.push({at:Date.now(),by:meName(),t:text});q.log=l;}
+
+  // ───────── One handle for "a quote": a quote record, or the quote drawn from a job's plan ─────────
+  function recRef(q){
+    base(q);
+    return{kind:'rec',key:'q:'+q.id,q,job:jobOf(q),num:numOf(q),name:nameOf(q),company:coOf(q),
+      read:()=>({status:stOf(q),sentDate:q.sentDate||null,sentBy:whoSent(q),sentTo:q.sentTo||'',approvedDate:q.approvedDate||null,approvedBy:q.approvedBy||'',declinedDate:q.declinedDate||null}),
+      totals:()=>totals(q),
+      contact:()=>contactOf(q),
+      snap:()=>snap(q),
+      restore:o=>{restore(q,o);persist(q);return false;},
+      write:(s,text)=>{q.quoteStatus=LABEL[s.status];q.sentDate=s.sentDate;if(s.sentBy!==whoSent(q))q.sentByUser=s.sentBy;q.sentTo=s.sentTo;q.approvedDate=s.approvedDate;q.approvedBy=s.approvedBy;q.declinedDate=s.declinedDate;
+        note(q,text);persist(q);
+        try{const j=jobOf(q);if(j)logActivity(j.id,MY_PERSON,'quote_status',`Quote ${E(numOf(q))} ${E(text.charAt(0).toLowerCase()+text.slice(1))}`);}catch(e){}
+        return false;}};
+  }
+  const JK=['quoteStatus','quoteSentDate','quoteSentBy','quoteSentTo','quoteApprovedDate','quoteApprovedBy','quoteDeclinedDate'];
+  function jobRef(j){
+    return{kind:'job',key:'job:'+j.id,j,job:j,num:String(j.quoteNum||'Q-'+j.id),name:String(j.name||''),company:String(j.company||''),
+      read:()=>({status:ORDER.includes(j.quoteStatus)?j.quoteStatus:'draft',sentDate:j.quoteSentDate||null,sentBy:j.quoteSentBy||'',sentTo:j.quoteSentTo||'',approvedDate:j.quoteApprovedDate||null,approvedBy:j.quoteApprovedBy||'',declinedDate:j.quoteDeclinedDate||null}),
+      totals:()=>{let ex=0;try{_c2JobPhases(j).forEach(ph=>(ph.items||[]).forEach(i=>{ex+=_num(i.total);}));}catch(e){} // the same sum the plan's quote shows
+        const gst=Math.round(ex*0.15);return{sub:ex,disc:0,ex,gst,inc:ex+gst};},
+      contact:()=>{const cs=contacts(j,j.company);return cs.find(c=>c.email)||cs[0]||{name:'',email:''};},
+      snap:()=>{const o={};JK.concat('workflowStatus').forEach(k=>o[k]=j[k]);return o;},
+      restore:o=>{const moved=o.workflowStatus!==j.workflowStatus;JK.forEach(k=>{j[k]=o[k];});if(moved)j.workflowStatus=o.workflowStatus;_keepJobEdits(j,moved?JK.concat('workflowStatus'):JK);return moved;},
+      write:(s,text)=>{j.quoteStatus=s.status;j.quoteSentDate=s.sentDate;j.quoteSentBy=s.sentBy;j.quoteSentTo=s.sentTo;j.quoteApprovedDate=s.approvedDate;j.quoteApprovedBy=s.approvedBy;j.quoteDeclinedDate=s.declinedDate;
+        // as before: approving the plan's quote moves a job still at Quote on to Live job
+        const moved=s.status==='approved'&&(j.workflowStatus||'quote')==='quote';
+        if(moved)j.workflowStatus='live';
+        _keepJobEdits(j,moved?JK.concat('workflowStatus'):JK);
+        try{logActivity(j.id,MY_PERSON,'quote_status',`Quote ${E(text.charAt(0).toLowerCase()+text.slice(1))}`);if(moved)logActivity(j.id,MY_PERSON,'workflow_change','Job moved to <strong>Live job</strong> on quote approval');}catch(e){}
+        return moved;}};
+  }
+  function refOf(key){
+    const s=String(key||''),i=s.indexOf(':'),k=s.slice(0,i),id=s.slice(i+1);
+    if(k==='job'){const j=jobs.find(x=>x.id===id);return j?jobRef(j):null;}
+    const q=_findQuote(id);return q?recRef(q):null;
+  }
+
+  // ───────── Status: Draft → Sent → Approved (or Declined) ─────────
+  function capOf(s){ // plain text
+    const by=n=>n?' by '+n:'';
+    if(s.status==='draft')return'Not sent yet';
+    const sent=s.sentDate?`Sent ${fd(s.sentDate)}${by(s.sentBy)}${s.sentTo?' to '+s.sentTo:''}`:'';
+    if(s.status==='sent')return sent||'Sent';
+    if(s.status==='approved')return`Approved${s.approvedDate?' '+fd(s.approvedDate):''}${by(s.approvedBy)}`;
+    return`Declined${s.declinedDate?' '+fd(s.declinedDate):''}`;
+  }
+  function refreshAll(){
+    try{const l=$('quotes-list');if(l&&l.offsetParent&&typeof renderQuotes==='function')renderQuotes();}catch(e){console.warn('fb31 list',e);}
+    try{const t=$('dtab-quote');if(t&&t.offsetParent&&activeJobId&&typeof renderQuoteTab==='function')renderQuoteTab();}catch(e){console.warn('fb31 job tab',e);}
+    try{if(CUR)draw();}catch(e){console.warn('fb31 draw',e);}
+  }
+  function jobMoved(j){ // the job page shows the workflow step: redraw it and come back to the Quote tab
+    try{const v=$('view-detail');if(!j||activeJobId!==j.id||!v||v.classList.contains('hidden'))return;
+      openJobDetail(j.id);const b=[...document.querySelectorAll('.d-tab')].find(x=>/^quote$/i.test(x.textContent.trim()));if(b)switchDTab(b,'quote');}catch(e){console.warn('fb31 job redraw',e);}
+  }
+  function setStatus(ref,to,opt){
+    opt=opt||{};
+    if(!ref||!ORDER.includes(to))return false;
+    if(!canEdit()){deny();return false;}
+    const before=ref.read();if(before.status===to&&!opt.again)return false;
+    const raw=ref.snap(),s={...before,status:to},t=_localISO(),me=meName();
+    if(to==='draft'){s.sentDate=null;s.sentBy='';s.sentTo='';s.approvedDate=null;s.approvedBy='';s.declinedDate=null;}
+    if(to==='sent'){if(!before.sentDate||before.status==='draft'||opt.again){s.sentDate=t;s.sentBy=me;}if(opt.sentTo!=null)s.sentTo=opt.sentTo;s.approvedDate=null;s.approvedBy='';s.declinedDate=null;}
+    if(to==='approved'){s.sentDate=s.sentDate||t;s.approvedDate=t;s.approvedBy=me;s.declinedDate=null;}
+    if(to==='declined'){s.sentDate=s.sentDate||t;s.approvedDate=null;s.approvedBy='';s.declinedDate=t;}
+    const text={draft:'Moved back to draft',sent:'Marked as sent'+(s.sentTo?' to '+s.sentTo:''),approved:'Approved',declined:'Marked as declined'}[to];
+    const moved=ref.write(s,text);
+    refreshAll();if(moved)jobMoved(ref.job);
+    const msg={draft:`Quote ${E(ref.num)} is a draft again`,sent:`Quote ${E(ref.num)} marked as sent`,approved:`Quote ${E(ref.num)} approved`+(moved?'. Job moved to Live job':''),declined:`Quote ${E(ref.num)} marked as declined`}[to];
+    undoToast(msg,()=>{const r=refOf(ref.key);if(!r)return;const back=r.restore(raw);refreshAll();if(back)jobMoved(r.job);});
+    return true;
+  }
+  const btn=(act,ref,icon,label,pri,title)=>`<button type="button" class="fb19-btn${pri?' pri':''}" data-fb31="${act}" data-ref="${E(ref.key)}"${title?` title="${E(title)}"`:''}>${icon?`<i class="ti ${icon}" aria-hidden="true"></i>`:''}${E(label)}</button>`;
+  function stripHTML(ref){
+    const s=ref.read(),ed=canEdit();
+    const seg=ed
+      ?`<div class="fb31-seg" role="group" aria-label="Quote status">${ORDER.map(k=>`<button type="button" class="fb31-s-${k}${k===s.status?' on':''}" aria-pressed="${k===s.status}" data-fb31="status" data-to="${k}" data-ref="${E(ref.key)}">${LABEL[k]}</button>`).join('')}</div>`
+      :`<span class="inv-pill ${({draft:'draft',sent:'sent',approved:'approved',declined:'overdue'})[s.status]}">${LABEL[s.status]}</span>`;
+    let acts=canPdf()?btn('pdf',ref,'ti-download','Download PDF',false,'Opens the print window: choose Save as PDF'):'';
+    if(ed){
+      if(s.status==='draft')acts+=btn('send',ref,'ti-send','Send quote',true,'Write the email to the client and mark the quote as sent');
+      else acts+=btn('send',ref,'ti-send',s.status==='sent'?'Send again':'Send',false,'Write the email to the client');
+      if(s.status==='sent')acts+=btn('decline',ref,'','Decline',false,'The client said no')+btn('approve',ref,'ti-check','Approve',true,'The client said yes: records today as the approval date');
+      if(s.status==='declined')acts+=btn('reopen',ref,'','Reopen as draft');
+      if(s.status==='approved'&&ref.kind==='rec'&&ref.job&&C('editJobs'))acts+=btn('invoice',ref,'ti-file-invoice','Create invoice',false,'Start an invoice on the job from this quote');
+    }
+    return`<div class="fb31-strip" data-fb31-strip="${E(ref.key)}">${seg}<span class="fb31-cap">${E(capOf(s))}</span><span class="fb31-sp"></span>${acts}</div>`;
+  }
+
+  // ───────── PDF and Send ─────────
+  function pdf(ref){
+    if(!ref)return;
+    if(!canPdf()){toast('Downloading a PDF needs the “Export” permission','info');return;}
+    if(ref.kind==='job'){printQuote(ref.j.id);return;}
+    const d=document.createElement('div');d.innerHTML=paperHTML(ref.q,false);
+    printElement(d.firstElementChild,`Quote ${ref.num} — ${ref.company}`);
+  }
+  function sendDialog(ref){
+    if(!ref)return;
+    if(!canEdit()){deny();return;}
+    if(typeof window.fb25bDialog!=='function')return;
+    const s=ref.read(),co=coS(),cs=contacts(ref.job,ref.company),who=ref.contact(),t=ref.totals();
+    const first=(who.name||'').trim().split(/\s+/)[0]||'',me=meName().split(' ')[0]||'';
+    const money=t.gst?`${M(t.ex)} plus GST (${M(t.inc)} including GST)`:M(t.inc);
+    const body=(co.quoteMsg&&co.quoteMsg.trim())||`Hi${first?' '+first:''},\n\nPlease find attached our quote ${ref.num} for ${ref.name}.\n\nThe total is ${money}.\n\nIf you’re happy with it, reply to this email to approve it and we’ll get started. Any questions, just ask.\n\nThanks${me?',\n'+me:''}`;
+    const subject=`Quote ${ref.num} from ${co.display||co.name||'us'}: ${ref.name}`;
+    const okLabel=s.status==='draft'?'Mark as sent':s.status==='sent'?'Mark as sent today':'Done';
+    const d=window.fb25bDialog({id:'fb31-send',title:`Send quote ${ref.num}`,cls:'fb31-sendm',ok:okLabel,cancel:'Cancel',select:false,focus:who.email?'#fb31-m-body':'#fb31-m-to',
+      extra:`${canPdf()?'<button type="button" class="fb19-btn" data-fb31-pdf title="Opens the print window: choose Save as PDF"><i class="ti ti-download" aria-hidden="true"></i>Download PDF</button>':''}<button type="button" class="fb19-btn" data-fb31-mail title="Opens this email in your own mail app"><i class="ti ti-mail" aria-hidden="true"></i>Open in email</button>`,
+      body:`<p class="fb31-how"><i class="ti ti-paperclip" aria-hidden="true"></i><span>The PDF isn’t attached for you: download it, then attach it in your mail app.</span></p>
+        <div class="fb25b-fld"><label for="fb31-m-to">To</label><input type="text" class="tm-field-sel" id="fb31-m-to" list="fb31-m-dl" value="${E(who.email)}" placeholder="client@example.com" autocomplete="off" inputmode="email"><datalist id="fb31-m-dl">${cs.filter(c=>c.email).map(c=>`<option value="${E(c.email)}">${E(c.name)}</option>`).join('')}</datalist></div>
+        <div class="fb25b-fld"><label for="fb31-m-sub">Subject</label><input type="text" class="tm-field-sel" id="fb31-m-sub" value="${E(subject)}" maxlength="200" autocomplete="off"></div>
+        <div class="fb25b-fld"><label for="fb31-m-body">Message</label><textarea class="tm-field-sel" id="fb31-m-body" rows="9">${E(body)}</textarea></div>
+        <p class="fb25b-hint" id="fb31-m-st" role="status">${s.status==='draft'?'':E(capOf(s))}</p>`,
+      onOk:m=>{
+        if(okLabel==='Done')return;
+        const to=toList(m);
+        if(to.some(x=>!EMAIL.test(x)))return bad(m,'Check the email address in To');
+        const r=refOf(ref.key);if(r)setStatus(r,'sent',{sentTo:to.join(', '),again:true});
+      }});
+    const m=d.el;
+    const toList=mm=>String(mm.querySelector('#fb31-m-to').value||'').split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean);
+    const bad=(mm,msg)=>{d.err(msg);mm.querySelector('#fb31-m-to').focus();return false;};
+    // Enter in a field must not mark the quote as sent
+    m.querySelectorAll('#fb31-m-to,#fb31-m-sub').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();}));
+    m.addEventListener('click',e=>{
+      if(e.target.closest('[data-fb31-pdf]')){pdf(refOf(ref.key));return;}
+      if(!e.target.closest('[data-fb31-mail]'))return;
+      const to=toList(m);
+      if(!to.length){bad(m,'Add the client’s email address first');return;}
+      if(to.some(x=>!EMAIL.test(x))){bad(m,'Check the email address in To');return;}
+      d.err('');
+      const sub=m.querySelector('#fb31-m-sub').value||'',msg=m.querySelector('#fb31-m-body').value||'';
+      // only the address, subject and message travel in the link
+      const url='mailto:'+to.map(x=>encodeURIComponent(x).replace(/%40/g,'@')).join(',')+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(msg.replace(/\r?\n/g,'\r\n'));
+      window._fb31LastMail=url;
+      try{const a=document.createElement('a');a.href=url;a.style.display='none';document.body.appendChild(a);a.click();a.remove();}catch(err){}
+      const st=m.querySelector('#fb31-m-st');
+      if(st)st.textContent=(url.length>1900?'Opened in your mail app. Long messages can be cut short by some mail apps: check it there. ':'Opened in your mail app. ')+(okLabel==='Done'?'Attach the PDF before you send.':'Attach the PDF, send it, then choose '+okLabel+'.');
+    });
+  }
+
+  // ───────── The quote screen ─────────
+  let CUR=null; // {id,edit,side,tab,undo:[],sel:Set,dirty,back}
+  const cur=()=>CUR?_findQuote(CUR.id):null;
+  const sidePref=()=>{try{return localStorage.getItem('cc_quote_side')!=='0';}catch(e){return true;}};
+  function metaHTML(q){
+    const j=jobOf(q),c=contactOf(q),po=q.po!=null?q.po:((j&&j.po)||'');
+    return`<div class="fb31-meta">
+      <div><div class="k">Prepared for</div><div class="co">${E(coOf(q)||'—')}</div>${c.name?`<div class="c">${E(c.name)}</div>`:''}${c.email?`<div class="c">${E(c.email)}</div>`:''}</div>
+      <dl><div><dt>Quote number</dt><dd>${E(numOf(q))}</dd></div><div><dt>Date</dt><dd>${E(fd(q.quoteDate)||'—')}</dd></div>${po?`<div data-k="po"><dt data-k="po">PO number</dt><dd data-k="po">${E(po)}</dd></div>`:''}${j?`<div data-k="job"><dt data-k="job">Job</dt><dd data-k="job">${E(j.id)}</dd></div>`:''}</dl></div>`;
+  }
+  function linesHTML(q,edit){
+    const m=model(q),gs=grpOf(m);
+    const th=`<div class="fb20-th"><span class="d">Description</span><span class="q"><span class="fb19-qq">Qty</span><span class="fb19-qx"> </span><span class="fb19-qr">Rate</span></span><span class="a">Amount</span>${edit?'<span class="x"></span>':''}</div>`;
+    if(!m.length)return th+`<div class="fb19-none" style="margin-top:12px;">No lines on this quote yet.</div>`+(edit?`<div class="fb19-addh"><button type="button" class="fb19-btn" data-act="addh"><i class="ti ti-plus" aria-hidden="true"></i>Add a line</button></div>`:'');
+    return th+gs.map((g,gi)=>{
+      const sub=R(g.idx.reduce((a,i)=>a+amt(m[i]),0));
+      const head=edit
+        ?`<div class="inv-sec-h"><span class="fb22-grip" draggable="true" data-dg="${gi}" data-fk="h${gi}" role="button" tabindex="0" title="Drag to move this heading and its lines. Alt and the arrow keys also move it" aria-label="Move heading ${E(g.name||'(no heading)')}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></span><input class="fb19-in fb19-gh" data-fk="g${gi}" data-gh="${gi}" value="${E(g.name)}" placeholder="Heading (a phase or group of lines)" aria-label="Heading" maxlength="120"><span class="fb20-hs" data-hs="${gi}">${M(sub)}</span></div>`
+        :(g.name?`<div class="inv-sec-h"><span class="fb19-gh">${E(g.name)}</span><span class="fb20-hs">${M(sub)}</span></div>`:'');
+      const rows=g.idx.map(i=>{const r=m[i],a=amt(r);
+        if(!edit)return`<div class="inv-line${a<0?' c2-inv-line-neg':''}"><span class="inv-ln"><span>${E(r.name)}</span>${r.note?`<span class="fb31-nt">${E(r.note)}</span>`:''}</span><span class="fb19-q"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span><span class="inv-lv">${M(a)}</span></div>`;
+        return`<div class="inv-line${a<0?' c2-inv-line-neg':''}" data-li="${i}">
+          <span class="fb22-h"><input type="checkbox" class="fb22-cb" data-sel="${i}" aria-label="Tick ${E(r.name)} to merge or remove it"><span class="fb22-grip" draggable="true" data-dl="${i}" data-fk="l${i}" role="button" tabindex="0" title="Drag to move. Alt and the arrow keys also move it" aria-label="Move ${E(r.name)}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></span></span>
+          <span class="inv-ln"><input class="fb19-in fb19-d" data-fk="d${i}" data-ed="${i},name" value="${E(r.name)}" placeholder="Line name" aria-label="Line name" maxlength="200"><input class="fb19-in fb19-d fb31-note" data-fk="n${i}" data-ed="${i},note" value="${E(r.note)}" placeholder="Description (optional)" aria-label="Description" maxlength="600"></span>
+          <span class="fb19-q"><span class="fb19-qq"><input class="fb19-in" data-fk="q${i}" data-ed="${i},qty" value="${E(qtyTxt(r))}" aria-label="Quantity or hours" title="A number, or hours such as 2h 30m"></span><span class="fb19-qx"> × </span><span class="fb19-qr"><input class="fb19-in u" data-fk="u${i}" data-ed="${i},unit" inputmode="decimal" value="${E(r.unit.toFixed(2))}" aria-label="Rate"></span></span>
+          <span class="inv-lv" data-amt="${i}">${M(a)}</span>
+          <button type="button" class="fb19-ib del" data-act="del" data-i="${i}" title="Remove line" aria-label="Remove ${E(r.name)}"><i class="ti ti-x" aria-hidden="true"></i></button></div>`;}).join('');
+      return`<div class="inv-sec fb19-sec" data-gi="${gi}">${head}${rows}${edit?`<button type="button" class="fb19-add" data-act="add" data-i="${gi}"><i class="ti ti-plus" aria-hidden="true"></i>Add line</button>`:''}</div>`;
+    }).join('')+(edit?`<div class="fb19-addh"><button type="button" class="fb19-btn" data-act="addh"><i class="ti ti-plus" aria-hidden="true"></i>Add heading</button></div>`:'');
+  }
+  function totalsHTML(q,edit){
+    const t=totals(q),d=q.discount||{},pct=d.type==='pct'?N(d.value):0,amtDisc=d.type==='amt';
+    const discRow=edit
+      ?`<div class="fb20-tr"><span class="l"><label for="fb31-disc">Discount</label></span><span class="p"><input class="fb19-in" id="fb31-disc" data-fk="disc" data-disc="1" inputmode="decimal" value="${pct||''}" placeholder="0"> %</span><span class="v" data-tv="disc">${t.disc?'−'+M(t.disc):'—'}</span></div>`
+      :(t.disc?`<div class="fb20-tr"><span class="l">${E(amtDisc?'Discount':(_c2DiscLabel(d)||'Discount'))}</span><span class="v">−${M(t.disc)}</span></div>`:'');
+    return`<div class="fb20-tots">
+      <div class="fb20-tr"><span class="l">Subtotal</span><span class="v" data-tv="sub">${M(t.sub)}</span></div>${discRow}
+      <div class="fb20-tr"><span class="l" data-tv="gstl">${t.gst||!t.ex?'GST (15%)':'GST (not charged)'}</span><span class="v" data-tv="gst">${M(t.gst)}</span></div>
+      <div class="fb20-tr tot"><span class="l">Total (NZD)</span><span class="v" data-tv="inc">${M(t.inc)}</span></div></div>`;
+  }
+  function paperHTML(q,edit){
+    const sh=showOf(q),co=coS(),terms=termsOf(q);
+    const off=SHOW.filter(([k])=>!sh[k]).map(([k])=>' fb31-off-'+k).join('');
+    const addr=(()=>{try{return window._coAddr?_coAddr(' · '):'';}catch(e){return'';}})();
+    return`<div class="fb20-paper fb31-paper${edit?'':' fb31-view'}${off}">
+      <div class="inv-print-head"><div>${ccLogoSVG(42,'#ED1E24')}</div><div style="text-align:right;"><div>Quote</div><div class="fb20-stat no-print">${LABEL[stOf(q)]}</div></div></div>
+      ${metaHTML(q)}
+      ${edit?`<input class="fb31-name" data-fk="qname" data-qf="quoteName" value="${E(nameOf(q))}" aria-label="Quote name" maxlength="160">`:`<h2 class="fb31-name">${E(nameOf(q))}</h2>`}
+      ${edit?`<div class="fb19-intro"><textarea data-fk="intro" data-qf="intro" aria-label="Introduction" placeholder="Introduction: a line or two for the client above the lines" maxlength="2000">${E(q.intro||'')}</textarea></div>`:(q.intro?`<p class="fb31-intro">${E(q.intro)}</p>`:'')}
+      ${linesHTML(q,edit)}
+      ${totalsHTML(q,edit)}
+      <div class="fb31-terms"><b>Terms</b>${edit?`<textarea data-fk="terms" data-qf="terms" aria-label="Terms" maxlength="4000">${E(terms)}</textarea>`:`<p>${E(terms)}</p>`}</div>
+      <div class="fb31-foot"><b>${E(co.display||co.name||'Content & Co')}</b><span>${addr}</span><span>${E(co.website||'')}</span></div>
+    </div>`;
+  }
+  const barHTML=()=>`<div class="fb22-bar fb31-bar" id="fb31-bar" hidden><span class="n" id="fb31-bar-n"></span><button type="button" class="fb19-btn" data-act="merge" title="Make one line from the ticked lines: their amounts are added up"><i class="ti ti-arrows-join" aria-hidden="true"></i>Merge into one line</button><button type="button" class="fb19-btn" data-act="delsel"><i class="ti ti-trash" aria-hidden="true"></i>Remove</button><button type="button" class="fb19-btn" data-act="clearsel">Clear</button></div>`;
+  function histHTML(q){
+    const rows=(Array.isArray(q.log)?q.log:[]).slice().reverse();
+    const dt=at=>{const d=new Date(at||0);return isNaN(d)?'':d.toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'});};
+    let old=[];try{old=(JSON.parse(localStorage.getItem('cc_quote_versions')||'{}')||{})[q.id]||[];}catch(e){}
+    const origin=isLocal(q)?`Made in Rosella${q.quoteDate?' on '+E(fd(q.quoteDate)):''}`:`Synced from Streamtime${edited(q)?'. Changes made here stay in this browser':''}`;
+    return`<h3>History</h3>${rows.length?`<ol class="fb23-hist">${rows.map(a=>`<li><b>${E(dt(a.at))}</b><span>${E(a.t)}${a.by?` by <strong>${E(a.by)}</strong>`:''}</span></li>`).join('')}</ol>`:'<p class="fb23-none">Nothing has happened to this quote here yet. Sending, approving and edits will show here.</p>'}
+      ${old.length?`<h4>Earlier versions</h4><ol class="fb23-hist">${old.map((r,i)=>`<li><b>v${i+2} · ${E(fd(r.date))}</b><span>${M(N(r.valueExTax))} ex GST${r.note?' · '+E(r.note):''}</span></li>`).join('')}</ol>`:''}
+      <p class="h">${origin}.</p>`;
+  }
+  function sideHTML(q){
+    const tabs=`<div class="fb23-tabs" role="group" aria-label="Side panel">${[['details','Details','ti-adjustments-horizontal'],['history','History','ti-history']].map(([k,l,i])=>`<button type="button" class="fb23-tab${CUR.tab===k?' on':''}" aria-pressed="${CUR.tab===k}" data-act="tab" data-i="${k}"><i class="ti ${i}" aria-hidden="true"></i>${l}</button>`).join('')}</div>`;
+    if(CUR.tab==='history')return tabs+histHTML(q);
+    const j=jobOf(q),c=contactOf(q),cs=contacts(j,coOf(q)),sh=showOf(q),po=q.po!=null?q.po:((j&&j.po)||'');
+    const f=(id,label,k,val,extra)=>`<div class="fb31-f"><label for="${id}">${label}</label><input id="${id}" data-fk="${id}" data-qf="${k}" value="${E(val)}" autocomplete="off" ${extra||'type="text"'}></div>`;
+    return tabs+`<h3>Details</h3>
+      ${f('fb31-f-date','Quote date','quoteDate',String(q.quoteDate||'').slice(0,10),'type="date"')}
+      ${f('fb31-f-cn','Contact','contactName',c.name,'type="text" list="fb31-dl-cn" maxlength="120" placeholder="Who the quote is for"')}
+      <datalist id="fb31-dl-cn">${cs.filter(x=>x.name).map(x=>`<option value="${E(x.name)}">${E(x.email)}</option>`).join('')}</datalist>
+      ${f('fb31-f-ce','Contact email','contactEmail',c.email,'type="email" list="fb31-dl-ce" maxlength="160" placeholder="client@example.com"')}
+      <datalist id="fb31-dl-ce">${cs.filter(x=>x.email).map(x=>`<option value="${E(x.email)}">${E(x.name)}</option>`).join('')}</datalist>
+      ${f('fb31-f-po','PO number','po',po,'type="text" maxlength="60"')}
+      <label class="tg"><span>Charge GST (15%)</span><span class="fb19-sw"><input type="checkbox" data-gst="1"${q.noGst?'':' checked'}><span></span></span></label>
+      <h4>Show on the quote</h4>
+      ${SHOW.map(([k,l])=>`<label class="tg"><span>${l}</span><span class="fb19-sw"><input type="checkbox" data-show="${k}"${sh[k]?' checked':''}><span></span></span></label>`).join('')}
+      ${j||edited(q)?`<h4>Lines</h4>`:''}
+      ${j?`<button type="button" class="fb19-btn" data-act="plan" title="Replace the lines with the job plan’s items, hours and rates"><i class="ti ti-list-details" aria-hidden="true"></i>Use the job plan’s lines</button>`:''}
+      ${edited(q)?`<button type="button" class="fb19-btn" data-act="reset"><i class="ti ti-restore" aria-hidden="true"></i>Go back to the Streamtime quote</button>`:''}
+      <p class="h">${isLocal(q)?'This quote is kept in this browser.':'Changes to a Streamtime quote are kept in this browser. Nothing is sent to Streamtime.'}</p>`;
+  }
+  function topHTML(q,edit){
+    const j=jobOf(q),ed=canEdit(),sub=[coOf(q),j?`${j.id} ${j.name}`:''].filter(Boolean).join(' · ');
+    const tag=isLocal(q)?'':`<span class="fb31-tag" title="${edited(q)?'A Streamtime quote with changes made here. The changes stay in this browser':'Synced from Streamtime'}">${edited(q)?'Streamtime · edited here':'Streamtime'}</span>`;
+    return`<div class="fb31-ttl"><span id="fb31-t">Quote ${E(numOf(q))}${tag}</span><small>${E(sub)}</small></div>
+      ${edit?`<button type="button" class="fb19-btn" data-act="undo" id="fb31-undo" title="Undo the last change to this quote"${CUR.undo.length?'':' disabled'}><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Undo</button>
+        <button type="button" class="fb19-btn" data-act="side" aria-pressed="${!!CUR.side}" title="Show or hide the details panel"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>Details</button>
+        <button type="button" class="fb19-btn pri" data-act="done" title="Changes are saved as you make them"><i class="ti ti-check" aria-hidden="true"></i>Done</button>`
+      :`${j?`<button type="button" class="fb19-btn" data-act="job"><i class="ti ti-external-link" aria-hidden="true"></i>Open job</button>`:''}${ed?`<button type="button" class="fb19-btn" data-act="edit" id="fb31-edit" title="Change the lines, headings, text, date, contact and PO"><i class="ti ti-pencil" aria-hidden="true"></i>Edit quote</button>`:''}`}
+      <button type="button" class="fb31-x" data-act="close" aria-label="Close" title="Close (Esc)"><i class="ti ti-x" aria-hidden="true"></i></button>`;
+  }
+  function draw(){
+    const m=$('fb31-quote'),q=cur();if(!m||!q){if(m)close();return;}
+    const edit=!!CUR.edit&&canEdit();CUR.edit=edit;CUR.sel=new Set();
+    m.querySelector('.fb31-top').innerHTML=topHTML(q,edit);
+    m.querySelector('.fb31-stripwrap').innerHTML=stripHTML(recRef(q));
+    m.querySelector('.fb31-paperwrap').innerHTML=(edit?barHTML():'')+paperHTML(q,edit);
+    m.querySelector('.fb31-side').innerHTML=edit?sideHTML(q):'';
+    m.querySelector('.fb31-sheet').classList.toggle('fb31-side-on',edit&&!!CUR.side);
+  }
+  const focusFk=fk=>{const f=fk&&$('fb31-quote')?.querySelector(`[data-fk="${fk}"]`);if(f){try{f.focus();if(f.tagName==='INPUT'&&f.type==='text'&&f.select)f.select();}catch(e){}}return!!f;};
+  function pushUndo(q){CUR.undo.push(snap(q));if(CUR.undo.length>60)CUR.undo.shift();const b=$('fb31-undo');if(b)b.disabled=false;CUR.dirty=true;}
+  function saveLines(q,m,what){pushUndo(q);q.lines=toLines(m);retotal(q);if(what)note(q,what);persist(q);}
+  function ensureLines(q){if(!hasLines(q)){const m=model(q);if(m.length)q.lines=toLines(m);}}
+  // after a field edit nothing is redrawn (the next click must still land): the sums are patched in place
+  function patchSums(q){
+    const m=$('fb31-quote');if(!m)return;const mm=model(q),gs=grpOf(mm),t=totals(q);
+    mm.forEach((r,i)=>{const c=m.querySelector(`[data-amt="${i}"]`);if(c)c.textContent=M(amt(r));});
+    gs.forEach((g,gi)=>{const c=m.querySelector(`[data-hs="${gi}"]`);if(c)c.textContent=M(R(g.idx.reduce((a,i)=>a+amt(mm[i]),0)));});
+    const tv=(k,v)=>{const c=m.querySelector(`[data-tv="${k}"]`);if(c)c.textContent=v;};
+    tv('sub',M(t.sub));tv('disc',t.disc?'−'+M(t.disc):'—');tv('gst',M(t.gst));tv('inc',M(t.inc));tv('gstl',t.gst||!t.ex?'GST (15%)':'GST (not charged)');
+  }
+  function patchHead(q){
+    const m=$('fb31-quote');if(!m)return;
+    const meta=m.querySelector('.fb31-meta');if(meta)meta.outerHTML=metaHTML(q);
+    const t=$('fb31-t');if(t&&t.firstChild)t.firstChild.textContent='Quote '+numOf(q);
+  }
+  function selBar(){
+    const b=$('fb31-bar');if(!b)return;const n=CUR.sel.size;b.hidden=!n;
+    const l=$('fb31-bar-n');if(l)l.textContent=n===1?'1 line ticked':`${n} lines ticked`;
+    const mg=b.querySelector('[data-act="merge"]');if(mg)mg.disabled=n<2;
+  }
+  function moveLine(m,from,to,before,g){const r=m[from];if(g==null)g=m[to].g;let at=before?to:to+1;m.splice(from,1);if(from<at)at--;r.g=g;m.splice(at,0,r);return at;}
+  function moveGroup(m,from,to){const gs=grpOf(m),order=gs.map((_,i)=>i);const x=order.splice(from,1)[0];order.splice(to,0,x);return order.flatMap(gi=>gs[gi].idx.map(i=>m[i]));}
+  function onChange(e){
+    const t=e.target,q=cur();if(!q||!CUR.edit||!t||!t.dataset)return;
+    if(t.dataset.sel!=null){const i=+t.dataset.sel;if(t.checked)CUR.sel.add(i);else CUR.sel.delete(i);const ln=t.closest('.inv-line');if(ln)ln.classList.toggle('fb22-on',t.checked);selBar();return;}
+    if(t.dataset.ed){
+      const[si,f]=t.dataset.ed.split(','),m=model(q),r=m[+si];if(!r)return;const v=String(t.value||'');
+      if(f==='name'){const nm=v.replace(/\s+/g,' ').trim();if(!nm){t.value=r.name;return;}if(nm===r.name)return;r.name=nm;}
+      else if(f==='note'){const nt=v.trim();if(nt===r.note)return;r.note=nt;}
+      else if(f==='qty'){
+        if(/\d/.test(v)&&/[hm]/i.test(v)){const h=_c2hrs(v);r.mins=Math.round(h*60);r.qty=r.mins/60;}
+        else{const n=N(v);r.qty=Math.round(n*10000)/10000;delete r.mins;}
+        t.value=qtyTxt(r);
+      }
+      else if(f==='unit'){r.unit=R(N(v));t.value=r.unit.toFixed(2);}
+      saveLines(q,m);patchSums(q);return;
+    }
+    if(t.dataset.gh!=null){const m=model(q),g=grpOf(m)[+t.dataset.gh];if(!g)return;const v=String(t.value||'').replace(/\s+/g,' ').trim();if(v===g.name)return;g.idx.forEach(i=>{m[i].g=v;});saveLines(q,m);return;}
+    if(t.dataset.disc!=null){ensureLines(q);pushUndo(q);const v=Math.max(0,Math.min(100,N(t.value)));q.discount=v?{type:'pct',value:v}:{type:'none',value:0};t.value=v||'';retotal(q);persist(q);patchSums(q);return;}
+    if(t.dataset.gst!=null){ensureLines(q);pushUndo(q);q.noGst=!t.checked;retotal(q);persist(q);patchSums(q);return;}
+    if(t.dataset.show){pushUndo(q);q.show=Object.assign({},q.show,{[t.dataset.show]:!!t.checked});persist(q);const p=$('fb31-quote').querySelector('.fb31-paper');if(p)p.classList.toggle('fb31-off-'+t.dataset.show,!t.checked);return;}
+    if(t.dataset.qf){
+      const k=t.dataset.qf;let v=String(t.value||'');
+      if(k==='quoteName'){v=v.replace(/\s+/g,' ').trim();if(!v){t.value=nameOf(q);return;}}
+      if(k==='quoteDate'&&!/^\d{4}-\d{2}-\d{2}$/.test(v)){t.value=String(q.quoteDate||'').slice(0,10);return;}
+      if(k==='contactEmail'){v=v.trim();if(v&&!EMAIL.test(v)){toast('That email address doesn’t look right','warn');t.value=contactOf(q).email;return;}}
+      if(k==='contactName'||k==='po')v=v.trim();
+      if(k==='intro'||k==='terms')v=v.replace(/\s+$/,'');
+      pushUndo(q);
+      if(k==='contactName'){
+        // picking a known contact brings their email with them
+        const was=contactOf(q),hit=contacts(jobOf(q),coOf(q)).find(c=>c.name&&c.name.toLowerCase()===v.toLowerCase());
+        // someone new: the last person's address must not stay beside the new name
+        const all=contacts(jobOf(q),coOf(q)),stale=!!was.email&&all.some(c=>c.email&&c.email.toLowerCase()===was.email.toLowerCase()&&c.name.toLowerCase()!==v.toLowerCase());
+        q.contactName=v;q.contactEmail=hit&&hit.email?hit.email:(stale?'':was.email);
+        const em=$('fb31-f-ce');if(em)em.value=q.contactEmail||'';
+      }else if(k==='contactEmail'){const was=contactOf(q);if(q.contactName==null)q.contactName=was.name;q.contactEmail=v;}
+      else q[k]=v;
+      persist(q);
+      if(k==='quoteName'||k==='quoteDate'||k==='po'||k==='contactName'||k==='contactEmail')patchHead(q);
+      return;
+    }
+  }
+  function onAct(act,el){
+    const q=cur();if(!q)return;
+    if(act==='close'){close();return;}
+    if(act==='job'){const j=jobOf(q);close();if(j)try{openJobDetail(j.id);}catch(e){}return;}
+    if(act==='edit'){if(!canEdit()){deny();return;}CUR.edit=true;CUR.side=sidePref();draw();focusFk('qname');return;}
+    if(!CUR.edit)return;
+    if(act==='done'){CUR.edit=false;draw();const b=$('fb31-edit');if(b)b.focus();return;}
+    if(act==='side'){CUR.side=!CUR.side;try{localStorage.setItem('cc_quote_side',CUR.side?'1':'0');}catch(e){}draw();$('fb31-quote').querySelector('[data-act="side"]')?.focus();return;}
+    if(act==='tab'){CUR.tab=el.dataset.i==='history'?'history':'details';const s=$('fb31-quote').querySelector('.fb31-side');s.innerHTML=sideHTML(q);s.querySelector('.fb23-tab.on')?.focus();return;}
+    if(act==='undo'){const u=CUR.undo.pop();if(!u){toast('Nothing to undo on this quote','info');return;}restore(q,u);persist(q);draw();($('fb31-undo')&&!$('fb31-undo').disabled?$('fb31-undo'):$('fb31-quote').querySelector('[data-act="done"]'))?.focus();return;}
+    if(act==='clearsel'){CUR.sel.clear();$('fb31-quote').querySelectorAll('.fb22-cb').forEach(c=>{c.checked=false;c.closest('.inv-line')?.classList.remove('fb22-on');});selBar();return;}
+    if(act==='reset'){
+      const raw=snap(q),u=CUR.undo.slice();delete edits()[String(q.id)];overlayOne(q);persist(q);CUR.undo=[];CUR.dirty=true;draw();
+      undoToast(`Quote ${E(numOf(q))} is back to the Streamtime version`,()=>{const x=_findQuote(q.id);if(!x)return;restore(x,raw);persist(x);if(CUR&&CUR.id===String(x.id))CUR.undo=u;refreshAll();});
+      return;
+    }
+    const m=model(q);
+    if(act==='plan'){
+      const j=jobOf(q);let pl=[];try{pl=j?_c2PlanLines(j):[];}catch(e){}
+      if(!pl.length){toast('The job plan has no priced items yet','warn');return;}
+      const nm=pl.map(l=>{const[g,name]=split(l.desc);const o={g,name,note:'',qty:N(l.qty),unit:N(l.unit)};if(l.mins!=null){o.mins=+l.mins;o.qty=o.mins/60;}return o;});
+      saveLines(q,nm,'Lines replaced with the job plan');draw();toast('Lines replaced with the job plan. Undo puts the old lines back','success');return;
+    }
+    if(act==='add'){const g=grpOf(m)[+el.dataset.i];if(!g)return;const at=g.idx[g.idx.length-1]+1;m.splice(at,0,{g:g.name,name:'New line',note:'',qty:1,unit:0});saveLines(q,m);draw();focusFk('d'+at);return;}
+    if(act==='addh'){
+      if(!m.length){m.push({g:'',name:'New line',note:'',qty:1,unit:0});saveLines(q,m);draw();focusFk('d0');return;}
+      let n='New heading',k=2;const used=new Set(m.map(r=>r.g));while(used.has(n))n='New heading '+(k++);
+      m.push({g:n,name:'New line',note:'',qty:1,unit:0});saveLines(q,m);draw();focusFk('g'+(grpOf(m).length-1));return;
+    }
+    if(act==='del'){if(m.length<2){toast('A quote needs at least one line','warn');return;}const i=+el.dataset.i;m.splice(i,1);saveLines(q,m);draw();focusFk('d'+Math.min(i,m.length-1));return;}
+    if(act==='delsel'){const ix=[...CUR.sel];if(!ix.length)return;if(ix.length>=m.length){toast('A quote needs at least one line','warn');return;}const left=m.filter((_,i)=>!CUR.sel.has(i));saveLines(q,left);draw();return;}
+    if(act==='merge'){
+      const ix=[...CUR.sel].sort((a,b)=>a-b);if(ix.length<2){toast('Tick two or more lines to merge','info');return;}
+      const first=m[ix[0]],sum=R(ix.reduce((a,i)=>a+amt(m[i]),0)),notes=ix.map(i=>m[i].note).filter(Boolean);
+      const merged={g:first.g,name:first.name,note:[...new Set(notes)].join(' '),qty:1,unit:sum};
+      const out=[];m.forEach((r,i)=>{if(i===ix[0])out.push(merged);else if(!CUR.sel.has(i))out.push(r);});
+      saveLines(q,out);draw();focusFk('d'+ix[0]);return;
+    }
+  }
+  function onKey(e){
+    const m=$('fb31-quote');if(!m)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();return;}
+    if(e.key==='Tab'){
+      const f=[...m.querySelectorAll('input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(x=>x.getClientRects().length>0);
+      if(!f.length)return;const a=f[0],z=f[f.length-1];
+      if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}
+      return;
+    }
+    const t=e.target;if(!t||!t.dataset||!CUR||!CUR.edit)return;
+    if(e.key==='Enter'&&t.tagName==='INPUT'&&t.type!=='checkbox'&&(t.dataset.ed||t.dataset.gh!=null||t.dataset.qf||t.dataset.disc!=null)){e.preventDefault();t.blur();t.focus();return;} // Enter keeps what you typed
+    if((e.key==='ArrowUp'||e.key==='ArrowDown')&&e.altKey&&(t.dataset.dl!=null||t.dataset.dg!=null)){
+      e.preventDefault();const q=cur();if(!q)return;const up=e.key==='ArrowUp',mm=model(q);
+      if(t.dataset.dl!=null){
+        let i=+t.dataset.dl;const o=up?i-1:i+1;if(o<0||o>=mm.length)return;
+        if(mm[o].g!==mm[i].g)mm[i].g=mm[o].g; // step into the heading above or below first
+        else{const x=mm[i];mm[i]=mm[o];mm[o]=x;i=o;}
+        saveLines(q,mm);draw();focusFk('l'+i);
+      }else{
+        const gi=+t.dataset.dg,n=grpOf(mm).length,to=up?gi-1:gi+1;if(to<0||to>=n)return;
+        saveLines(q,moveGroup(mm,gi,to));draw();focusFk('h'+to);
+      }
+    }
+  }
+  // drag to reorder
+  let DRAG=null;
+  const clearMarks=m=>m.querySelectorAll('.fb31-dt,.fb31-db').forEach(x=>x.classList.remove('fb31-dt','fb31-db'));
+  function dropTarget(e){
+    if(!DRAG)return null;const t=e.target.closest?e.target:e.target.parentElement;if(!t)return null;
+    if(DRAG.t==='l'){
+      const ln=t.closest('.inv-line[data-li]');if(ln){const r=ln.getBoundingClientRect();return{el:ln,li:+ln.dataset.li,before:e.clientY<r.top+r.height/2};}
+      const sec=t.closest('.inv-sec[data-gi]');if(sec&&t.closest('.inv-sec-h'))return{el:sec.querySelector('.inv-sec-h'),gi:+sec.dataset.gi,before:false,head:true};
+      return null;
+    }
+    const sec=t.closest('.inv-sec[data-gi]');if(!sec)return null;const r=sec.getBoundingClientRect();return{el:sec,gi:+sec.dataset.gi,before:e.clientY<r.top+r.height/2};
+  }
+  function bind(m){
+    m.addEventListener('click',e=>{
+      if(e.target===m){close();return;}
+      const b=e.target.closest('[data-act]');if(b&&!b.disabled)onAct(b.dataset.act,b);
+    });
+    m.addEventListener('change',e=>{try{onChange(e);}catch(err){console.warn('fb31 change',err);}});
+    m.addEventListener('keydown',onKey);
+    m.addEventListener('dragstart',e=>{
+      const g=e.target.closest&&e.target.closest('[data-dl],[data-dg]');if(!g||!CUR||!CUR.edit)return;
+      DRAG=g.dataset.dl!=null?{t:'l',i:+g.dataset.dl}:{t:'g',i:+g.dataset.dg};
+      try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','line');}catch(err){}
+      (DRAG.t==='l'?g.closest('.inv-line'):g.closest('.inv-sec'))?.classList.add('fb31-drag');
+    });
+    m.addEventListener('dragover',e=>{const tg=dropTarget(e);if(!tg)return;e.preventDefault();clearMarks(m);tg.el.classList.add(tg.before?'fb31-dt':'fb31-db');});
+    m.addEventListener('dragend',()=>{DRAG=null;clearMarks(m);m.querySelectorAll('.fb31-drag').forEach(x=>x.classList.remove('fb31-drag'));});
+    m.addEventListener('drop',e=>{
+      const tg=dropTarget(e),d=DRAG;DRAG=null;if(!tg||!d)return;e.preventDefault();
+      const q=cur();if(!q)return;let mm=model(q);
+      if(d.t==='l'){
+        if(tg.head){const g=grpOf(mm)[tg.gi];if(!g)return;moveLine(mm,d.i,g.idx[0],true,g.name);}
+        else{if(tg.li===d.i)return draw();moveLine(mm,d.i,tg.li,tg.before);}
+      }else{
+        let to=tg.before?tg.gi:tg.gi+1;if(d.i<to)to--;if(to===d.i)return draw();
+        mm=moveGroup(mm,d.i,to);
+      }
+      saveLines(q,mm);draw();
+    });
+  }
+  function close(quiet){
+    const m=$('fb31-quote'),c=CUR;CUR=null;if(m)m.remove();
+    $('fb31-send')?.remove();
+    if(quiet||!c)return;
+    if(c.dirty)refreshAll();
+    try{if(c.back&&c.back.isConnected&&c.back.getClientRects().length)c.back.focus({preventScroll:true});}catch(e){}
+  }
+  function open(id,opt){
+    if(!canView()){toast('Seeing quotes needs the “View financials” permission','info');return;}
+    const q=_findQuote(id);if(!q){toast('That quote isn’t here any more','warn');return;}
+    base(q);
+    const back=document.activeElement&&document.activeElement!==document.body?document.activeElement:null;
+    try{if($('detail-drawer')?.classList.contains('open'))closeDetailDrawer();}catch(e){}
+    $('doc-preview-modal')?.remove();
+    close(true);
+    CUR={id:String(q.id),edit:!!(opt&&opt.edit)&&canEdit(),side:sidePref(),tab:'details',undo:[],sel:new Set(),dirty:false,back};
+    const m=document.createElement('div');m.id='fb31-quote';m.className='modal-bg on fb31-bg';
+    m.innerHTML=`<div class="fb31-sheet" role="dialog" aria-modal="true" aria-labelledby="fb31-t"><div class="fb31-top"></div><div class="fb31-stripwrap"></div><div class="fb31-main"><div class="fb31-scroll"><div class="fb31-paperwrap"></div></div><aside class="fb19-side fb31-side" aria-label="Quote details and history"></aside></div></div>`;
+    document.body.appendChild(m);bind(m);draw();
+    requestAnimationFrame(()=>{if(CUR&&CUR.edit&&focusFk('qname'))return;(m.querySelector('.fb31-strip .fb19-btn.pri')||m.querySelector('#fb31-edit')||m.querySelector('.fb31-x'))?.focus();});
+  }
+
+  // ───────── Buttons on the strip, wherever it is drawn ─────────
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('[data-fb31]');if(!b||b.disabled)return;
+    const ref=refOf(b.dataset.ref),act=b.dataset.fb31;if(!ref)return;
+    if(act==='status')setStatus(ref,b.dataset.to);
+    else if(act==='approve')setStatus(ref,'approved');
+    else if(act==='decline')setStatus(ref,'declined');
+    else if(act==='reopen')setStatus(ref,'draft');
+    else if(act==='send')sendDialog(ref);
+    else if(act==='pdf')pdf(ref);
+    else if(act==='plan'){const t=[...document.querySelectorAll('.d-tab')].find(x=>/^job plan$/i.test(x.textContent.trim()));if(t)switchDTab(t,'plan');}
+    else if(act==='invoice'){
+      const j=ref.job;if(!j)return;close();
+      try{openJobDetail(j.id);setTimeout(()=>{try{if(window.fb19Wiz&&activeJobId===j.id)window.fb19Wiz.open('new');}catch(err){console.warn('fb31 invoice',err);}},250);}catch(err){}
+    }
+    // keep the keyboard where it was after the strip redraws
+    setTimeout(()=>{if(document.activeElement&&document.activeElement!==document.body&&document.activeElement.isConnected)return;
+      const s=document.querySelector(`[data-fb31-strip="${CSS.escape(ref.key)}"]`);(s&&(s.querySelector('.fb19-btn.pri')||s.querySelector('.fb31-seg .on')))?.focus();},0);
+  });
+
+  // ───────── The job's Quote tab: the same status strip for the quote drawn from the job plan ─────────
+  function jobTab(){
+    const j=jobs.find(x=>x.id===activeJobId),doc=$('quote-doc');if(!j||!doc)return;
+    const ref=jobRef(j),s=ref.read();
+    const old=doc.querySelector('[onclick^="setQuoteStatus"]');if(old&&old.parentElement&&old.parentElement!==doc)old.parentElement.remove();
+    const pill=doc.querySelector('[onclick^="cycleQuoteStatus"]');
+    if(pill){pill.removeAttribute('onclick');pill.removeAttribute('title');pill.style.cursor='default';pill.textContent=LABEL[s.status];}
+    const host=doc.parentElement;if(!host||!host.parentElement)return;
+    $('fb31-jq')?.remove();
+    const d=document.createElement('div');d.className='fb31-jq';d.id='fb31-jq';
+    d.innerHTML=`<div class="fb31-jq-hd"><div><div class="t">Quote from the job plan · ${E(ref.num)}</div><div class="s">This quote follows the job plan, so its lines change when the plan does. For a quote you can edit line by line, use New quote.</div></div><span class="fb31-sp"></span>${C('editJobPlan')?btn('plan',ref,'ti-pencil','Edit the job plan'):''}</div>${stripHTML(ref)}`;
+    host.parentElement.insertBefore(d,host);
+  }
+  if(typeof renderQuoteTab==='function'){const f=renderQuoteTab;setGlobal('renderQuoteTab',function(){const r=f.apply(this,arguments);try{jobTab();}catch(e){console.warn('fb31 job tab',e);}return r;});}
+  // The old buttons and anything else that still calls these land on the new flow
+  setGlobal('sendQuote',function(jobId){const j=jobs.find(x=>x.id===jobId);if(j)sendDialog(jobRef(j));});
+  setGlobal('setQuoteStatus',function(jobId,status){const j=jobs.find(x=>x.id===jobId);if(j)setStatus(jobRef(j),String(status||'').toLowerCase());});
+  setGlobal('cycleQuoteStatus',function(){});
+  setGlobal('c2SetQuoteStatus',function(qtId,val){const q=_findQuote(qtId);if(q)setStatus(recRef(q),String(val||'').toLowerCase());});
+  setGlobal('openC2QuoteLines',function(qtId){open(qtId,{edit:true});});
+  // Every way of opening a quote lands on the one screen
+  setGlobal('openQuoteDetail',function(qtId){open(qtId);});
+  setGlobal('openQuoteDocPreview',function(qtId){open(qtId);});
+  // A new quote opens straight in the editor
+  if(typeof saveNewQuote==='function'){const f=saveNewQuote;setGlobal('saveNewQuote',function(){
+    const n=localQuotes.length,r=f.apply(this,arguments);
+    try{if(localQuotes.length>n&&canEdit()){const q=localQuotes[localQuotes.length-1];note(q,'Quote made');saveLocalQuotes();open(q.id,{edit:true});}}catch(e){console.warn('fb31 new quote',e);}
+    return r;});}
+
+  try{window.fb31QuoteOverlay();}catch(e){}
+  window.fb31={open,close,send:key=>sendDialog(refOf(key)),status:(key,to)=>setStatus(refOf(key),to),pdf:key=>pdf(refOf(key)),ref:refOf,
+    _t:{model,totals,stOf,edits,persist,overlayOne,contacts,paperHTML}};
 })();
 </script>
 </body>
