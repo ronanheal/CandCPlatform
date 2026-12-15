@@ -8800,7 +8800,7 @@ function _jobStatTilesHTML(j){
     _statBlock('Time used / planned',`${logStr} <span class="stat-of">/ ${planStr}</span>`,plannedMins>0?`${hPct}% of plan`:null,plannedMins>0?hPct:null,hCol)+
     _statBlock('Sell used / planned',`$${Math.round(sellUsed).toLocaleString()} <span class="stat-of">/ $${Math.round(plannedSell).toLocaleString()}</span>`,plannedSell>0?`${bPct}% of plan`:null,plannedSell>0?bPct:null,bCol)+
     _statBlock('Budget from quote',plannedSell>0?`$${plannedSell.toLocaleString()}`:'—',billLabel,null)+
-    _statBlock('Invoiced ex GST',j._streamtime?(j._stInvoiced>0?`$${j._stInvoiced.toLocaleString()}`:'—'):((j.invStatus==='sent'||j.invStatus==='paid')&&(j.invTotal||plannedSell)?`$${(j.invTotal||plannedSell).toLocaleString()}`:'—'),j._streamtime?(j._stInvoiced>0?(j._stPaid>=j._stInvoiced?'Paid':j._stAwaitingPayment>0?'Awaiting payment':'Sent'):null):((j.invStatus==='sent'||j.invStatus==='paid')?(j.invStatus==='paid'?'Paid':'Sent'):null),null)+
+    _statBlock('Invoiced ex GST',window.fb33Issued&&fb33Issued(j).v>0?'$'+Math.round(fb33Issued(j).v).toLocaleString():window.fb33Issued?'—':j._streamtime?(j._stInvoiced>0?`$${j._stInvoiced.toLocaleString()}`:'—'):((j.invStatus==='sent'||j.invStatus==='paid')&&(j.invTotal||plannedSell)?`$${(j.invTotal||plannedSell).toLocaleString()}`:'—'),window.fb33Issued?(fb33Issued(j).label||null):j._streamtime?(j._stInvoiced>0?(j._stPaid>=j._stInvoiced?'Paid':j._stAwaitingPayment>0?'Awaiting payment':'Sent'):null):((j.invStatus==='sent'||j.invStatus==='paid')?(j.invStatus==='paid'?'Paid':'Sent'):null),null)+
     _statBlock('Expenses',`$${Math.round(expUsed).toLocaleString()}`,null,null);
 }
 
@@ -27333,7 +27333,7 @@ body.dark #view-todo .day-done{background:linear-gradient(180deg,color-mix(in sr
     if(money()){
       const value=j._finalBudget||s.plannedSell;
       const bCol=s.bPct>=100?'var(--red)':s.bPct>=80?'var(--warn)':'var(--ok)';
-      const inv=j._streamtime?(j._stInvoiced||0):((j.invStatus==='sent'||j.invStatus==='paid')?(j.invTotal||s.plannedSell||0):0);
+      const inv=window.fb33Issued?fb33Issued(j).v:(j._streamtime?(j._stInvoiced||0):((j.invStatus==='sent'||j.invStatus==='paid')?(j.invTotal||s.plannedSell||0):0));
       html+=_statBlock('Job value',value>0?$(value):'—',j.billable!==false?'Billable':'Non-billable',null)
         +_statBlock('Time sell used / planned',`${$(s.sellUsed)} <span class="stat-of">/ ${$(s.plannedSell)}</span>`,s.plannedSell>0?`${s.bPct}% of plan`:null,s.plannedSell>0?s.bPct:null,bCol)
         +_statBlock('Expenses',$(s.expUsed),value>0?`${$(Math.max(0,value-s.sellUsed-s.expUsed))} budget left`:null,null)
@@ -31477,8 +31477,8 @@ body.dark .pm-ck:hover{background:rgba(255,255,255,.06);}
       if(money){
         const value=j._finalBudget||s.plannedSell;
         const st=!!j._streamtime,sent=j.invStatus==='sent'||j.invStatus==='paid';
-        const inv=st?(j._stInvoiced||0):(sent?(j.invTotal||s.plannedSell||0):0);
-        const invSub=st?(j._stInvoiced>0?(j._stPaid>=j._stInvoiced?'Paid':j._stAwaitingPayment>0?'Awaiting payment':'Sent'):null):(sent?(j.invStatus==='paid'?'Paid':'Sent'):null);
+        const inv=window.fb33Issued?fb33Issued(j).v:(st?(j._stInvoiced||0):(sent?(j.invTotal||s.plannedSell||0):0));
+        const invSub=window.fb33Issued?(fb33Issued(j).label||null):st?(j._stInvoiced>0?(j._stPaid>=j._stInvoiced?'Paid':j._stAwaitingPayment>0?'Awaiting payment':'Sent'):null):(sent?(j.invStatus==='paid'?'Paid':'Sent'):null);
         h+=_statBlock('Job value',value>0?$(value):'—',j.billable!==false?'Billable':'Non-billable',null)
           +_statBlock('Sell used / planned',`${$(s.sellUsed)} <span class="stat-of">/ ${s.plannedSell>0?$(s.plannedSell):'—'}</span>`,s.plannedSell>0?`${s.bPct}% of plan`:null,s.plannedSell>0?s.bPct:null,col(s.bPct))
           +_statBlock('Expenses',$(s.expUsed),value>0?`${$(Math.max(0,value-s.sellUsed-s.expUsed))} budget left`:null,null)
@@ -33026,8 +33026,8 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
     const pSell=j._plannedTimeSell||s.plannedSell||0,used=s.sellUsed||0,bp=pctOf(used,pSell);
     const exp=s.expUsed||0,expPlan=j._expPlanned||0,ep=pctOf(exp,expPlan);
     const st=!!j._streamtime,sent=j.invStatus==='sent'||j.invStatus==='paid';
-    const inv=st?(j._stInvoiced||0):(sent?(j.invTotal||s.plannedSell||0):0);
-    const invSt=st?(j._stInvoiced>0?(j._stPaid>=j._stInvoiced?'Paid':j._stAwaitingPayment>0?'Awaiting payment':'Sent'):''):(sent?(j.invStatus==='paid'?'Paid':'Sent'):'');
+    const inv=window.fb33Issued?fb33Issued(j).v:(st?(j._stInvoiced||0):(sent?(j.invTotal||s.plannedSell||0):0));
+    const invSt=window.fb33Issued?fb33Issued(j).label:st?(j._stInvoiced>0?(j._stPaid>=j._stInvoiced?'Paid':j._stAwaitingPayment>0?'Awaiting payment':'Sent'):''):(sent?(j.invStatus==='paid'?'Paid':'Sent'):'');
     const left=value-used-exp;
     let bud=row('Time sell used',`<b class="${bp>=100&&pSell>0?'over':''}">${$$(used)}</b> / ${pSell>0?$$(pSell):'—'}`,pSell>0?bar1(bp,col(bp)):'',
       pSell>0?(used<=pSell?`${bp}% of planned sell · ${$$(pSell-used)} left`:`<span class="over">${$$(used-pSell)} over planned sell</span>`):'No planned sell yet');
@@ -36757,7 +36757,7 @@ body.dark .fb17-disp-pop{background:#1c1c1f;}
   // /api/jobedits (lib/jobedits.js). Newer change wins per job and field. Pulled when the app loads,
   // when the window regains focus and when Invoices or an invoice is opened (at most once a minute);
   // pushed a few seconds after a change. No background polling. Nothing goes to Streamtime or Xero.
-  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap','invAlloc','invIntro','invTerms','invAdj','invTaxOff','invMore'];
+  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap','invAlloc','invIntro','invTerms','invAdj','invTaxOff','invMore','invBillTo'];
   const LIVE=()=>{try{return typeof R5_PROD!=='undefined'&&!!R5_PROD&&money();}catch(e){return false;}};
   const hash=v=>{const s=JSON.stringify(v===undefined?null:v);let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h+':'+s.length;};
   const SKEY='cc_je_state';
@@ -37251,7 +37251,7 @@ body.printing .fb19-pt{display:inline!important;}
         return`<div class="fb19-row${r.on?'':' off'}" data-i="${i}"><input type="checkbox" data-c="${i}"${r.on?' checked':''} aria-label="Include ${E(r.name)}"><span class="nm" title="${E(r.name)}">${E(r.name)}${done?'<span class="fb19-tag">Invoiced</span>':''}</span>
           <span class="r c-full">${M(r.full)}</span><span class="r m c-prev">${r.prev>0?M(r.prev):'—'}</span>
           <input type="number" data-p="${i}" min="0" step="1" value="${r.on?pct:''}"${r.on?'':' disabled'} aria-label="Percent of ${E(r.name)}">
-          <input type="number" data-a="${i}" step="0.01" value="${r.on?r.amt.toFixed(2):''}"${r.on?'':' disabled'} aria-label="Amount for ${E(r.name)}"></div>`;}).join('')}</div>`;}).join('');
+          <input type="text" inputmode="decimal" class="fb33-wa" data-a="${i}" value="${r.on?r.amt.toFixed(2):''}"${r.on?'':' disabled'} aria-label="Amount for ${E(r.name)}"></div>`;}).join('')}</div>`;}).join('');
     const tools=`<div class="fb19-tools">
       ${W.type==='time'?`<label>From <input type="date" value="${E(W.from)}" onchange="fb19Wiz.range('from',this.value)" aria-label="Time from"></label><label>to <input type="date" value="${E(W.to)}" onchange="fb19Wiz.range('to',this.value)" aria-label="Time to"></label>`:''}
       <span class="sp"></span><button type="button" class="fb19-btn" onclick="fb19Wiz.all(true)">Select all</button><button type="button" class="fb19-btn" onclick="fb19Wiz.all(false)">Clear</button></div>`;
@@ -37445,9 +37445,9 @@ body.printing .fb19-pt{display:inline!important;}
     const row=(k,label,pct,val,show)=>`<div class="fb20-tr${show?'':' fb19-pe'}"><span class="l">${label}</span>${edit?`<span class="p fb19-pe"><input class="fb19-in" data-adj="${k}" inputmode="decimal" value="${pct||''}" placeholder="0" aria-label="${label} percent"> %</span>`:''}<span class="p fb19-pt">${pct||0}%</span><span class="v">${val}</span></div>`;
     return`<div class="fb20-tots">
       <div class="fb20-tr"><span class="l">Subtotal</span><span class="v">${M(base)}</span></div>
-      ${edit||ip?row('inst','Installment',ip,ip?M(instAmt):'—',!!ip):''}
+      ${edit||ip?row('inst','Instalment',ip,ip?M(instAmt):'—',!!ip):''}
       ${edit||disc?row('disc','Discount',a.disc||0,disc?'−'+M(disc):'—',!!disc):''}
-      <div class="fb20-tr"><span class="l">${j.invNoGst?'GST (not charged)':'15% GST on income'}</span><span class="v">${M(t.gst)}</span></div>
+      <div class="fb20-tr"><span class="l">${j.invNoGst?'GST (not charged)':'GST 15%'}</span><span class="v">${M(t.gst)}</span></div>
       <div class="fb20-tr tot"><span class="l">Total (${E(cur)})</span><span class="v">${M(t.inc)}</span></div></div>`;
   }
   // Display options. Keys heads, subs, amts, qty and pay are the ones saved before; the rest are new.
@@ -37509,7 +37509,7 @@ body.printing .fb19-pt{display:inline!important;}
   }
   function page(j){
     const b=$('inv-body'),modal=document.querySelector('#inv-modal .inv-modal');if(!b||!modal||!j)return;
-    const edit=C('editJobs')&&C('viewFinancials')&&j.invStatus!=='paid'&&j.status!=='archived';
+    const edit=C('editJobs')&&C('viewFinancials')&&(j.invStatus!=='paid'||!!(window.fb33&&window.fb33.mode()==='edit'))&&j.status!=='archived';
     b.querySelector('.fb17-disp')?.remove();
     // label the header cells so each can be switched off
     const F={'job number':'job','invoice #':'num','issued':'issued','due':'due','client':'client','reference':'ref'};
@@ -43536,7 +43536,7 @@ input.fb31-name{padding:0 10px;margin-left:-10px;width:calc(100% + 20px);}
 
   // ───────── Delete a draft invoice ─────────
   const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts'];
-  const PERNUM=['invAlloc','invKeys','invMore','invAdj','invTaxOff','invShow','invIntro','invTerms','invRefs','invSentTo','invXero'];
+  const PERNUM=['invAlloc','invKeys','invMore','invAdj','invTaxOff','invShow','invIntro','invTerms','invRefs','invSentTo','invXero','invBillTo'];
   function canDeleteDraft(j){
     return!!j&&!!j.invNum&&(!j.invStatus||j.invStatus==='draft')&&!(Array.isArray(j.invPayments)&&j.invPayments.length)&&!(Array.isArray(j.creditNotes)&&j.creditNotes.length)
       &&C('editJobs')&&fin()&&j.status!=='archived';
@@ -43871,6 +43871,868 @@ input.fb31-name{padding:0 10px;margin-left:-10px;width:calc(100% + 20px);}
 
   // Undo on the invoice restores the extras too
   try{const f=F();if(f&&!f.SNAP.includes('invMore'))f.SNAP.push('invMore');}catch(e){}
+})();
+</script>
+<style id="fb33-style">
+/* fb33 (Dec 2026): the invoice flow, read over as a designer. One sheet (the quote screen's top, status strip
+   and paper), a draft you edit, a read-over you approve and send from, and sent and paid invoices that read
+   locked. The lines table sits on one column grid with its row controls in the paper's margins, money reads
+   $1,950.00 everywhere, and the wizard, send and payment windows speak the same language as the rest.
+   Rules under #inv-modal are screen-only chrome; rules under #inv-body also reach the printed copy. */
+
+/* ── the sheet ── */
+:is(html,#z6#z6#z6#z6#z6#z6) #inv-modal{padding:16px;align-items:stretch!important;justify-content:center;}
+:is(html,#z6#z6#z6#z6#z6#z6) #inv-modal .inv-modal{flex:1;min-height:0;width:100%!important;max-width:1240px!important;max-height:none!important;height:auto!important;margin:0 auto;background:var(--off)!important;border:0!important;border-radius:var(--r-lg,20px)!important;box-shadow:var(--e-4,0 28px 80px rgba(0,0,0,.2));color:var(--ink);font-family:var(--font);}
+body.dark :is(html,#z6#z6#z6#z6#z6#z6) #inv-modal .inv-modal{background:#141416!important;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px!important;padding:16px 16px 0 24px!important;background:transparent!important;border-bottom:1px solid var(--faint)!important;flex:none;}
+.inv-top.fb33-top>*{display:none!important;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.fb33-ttl{display:flex!important;order:1;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.fb33-undo{display:inline-flex!important;order:2;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.fb33-acts{display:inline-flex!important;order:3;align-items:center;gap:8px;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.inv-x{display:inline-flex!important;order:4;align-items:center;justify-content:center;flex:none;width:36px!important;height:36px!important;min-width:36px!important;margin-left:4px;border:1px solid var(--border)!important;border-radius:var(--r-pill,999px)!important;background:var(--white)!important;color:var(--muted)!important;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.inv-x:hover{color:var(--ink)!important;border-color:var(--border-strong,var(--ink))!important;background:var(--white)!important;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.inv-x:focus-visible{outline:none!important;box-shadow:var(--ring);}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.inv-x i{font-size:16px;}
+:is(html,#z6#z6#z6#z6#z6#z6) .inv-top.fb33-top>.fb33-strip{display:flex!important;order:5;flex:0 0 calc(100% - 8px);box-sizing:border-box;min-width:0;max-width:calc(100% - 8px);margin:4px 8px 16px 0;}
+:is(html,#z6#z6#z6#z6#z6#z6) .fb33-read .inv-top.fb33-top>.fb33-undo{display:none!important;}
+body.dark .inv-top.fb33-top>.inv-x{background:#1c1c1f!important;}
+.fb33-top .fb19-btn{box-shadow:none;}
+.fb33-top .fb19-btn:focus-visible{outline:none;box-shadow:var(--ring);}
+.fb33-top .fb19-btn[aria-pressed="true"],.fb33-top .fb19-btn[aria-expanded="true"]{background:var(--surface-2,var(--off));border-color:var(--ink);}
+.fb33-top .fb19-btn.ic{width:36px;padding:0;justify-content:center;}
+.fb33-top .fb19-btn i{font-size:15px;}
+body.dark .fb33-top .fb19-btn:not(.pri){background:#1c1c1f;}
+body.dark .fb33-top .fb19-btn.pri{color:#191714;}
+.fb33-strip .fb33-pill{flex:none;}
+.fb33-strip{flex-wrap:nowrap;}
+.fb33-strip .fb31-cap{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fb33-strip .fb19-btn,.fb33-strip .fb31-seg{flex:none;}
+@media (max-width:760px){.fb33-strip{flex-wrap:wrap;}.fb33-strip .fb31-cap{flex-basis:100%;order:9;}}
+.fb31-seg button.on.fb33-s-paid{background:var(--ok-bg);color:var(--ok-ink);}
+body.dark .fb31-seg button.on.fb33-s-paid{background:var(--ok-bg);}
+.fb33-xero{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12.5px;color:var(--muted);}
+.fb33-xero svg{width:14px;height:14px;flex:none;}
+/* the More menu wears the Job plan's menu */
+.fb33-menu{z-index:1300;min-width:232px;max-width:320px;}
+.fb33-menu .ctx-r{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:8px 14px;font:400 13px/1.3 var(--font);color:var(--ink);cursor:pointer;}
+.fb33-menu .ctx-r:hover,.fb33-menu .ctx-r:focus-visible{background:var(--off);}
+.fb33-menu .ctx-r i{font-size:15px;color:var(--muted);flex:none;}
+.fb33-menu .ctx-r.danger{color:var(--red);}
+.fb33-menu .ctx-r.danger i{color:var(--red);}
+
+/* ── the page behind the paper ── */
+:is(html,#z6#z6#z6#z6#z6#z6) #inv-modal .inv-body{padding:24px max(24px,calc((100% - 880px)/2)) 56px!important;background:transparent!important;}
+:is(html,#z6#z6#z6#z6#z6#z6) #inv-modal .inv-modal.fb19-side-on .inv-body{padding-right:calc(304px + max(24px,(100% - 304px - 880px)/2))!important;padding-left:max(24px,calc((100% - 304px - 880px)/2))!important;}
+@media (max-width:1100px){:is(html,#z6#z6#z6#z6#z6#z6) #inv-modal .inv-modal.fb19-side-on .inv-body{padding-inline:24px!important;}}
+#inv-modal .c2-inv-bar{display:none!important;}
+#inv-modal .fb20-paper{margin-top:0;border-radius:var(--r-ctl,10px);box-shadow:0 1px 2px rgba(46,36,20,.05),0 12px 40px rgba(46,36,20,.10);}
+body.dark #inv-modal .fb20-paper{box-shadow:none;border:1px solid var(--faint);}
+#inv-modal .fb19-side{border-left:1px solid var(--faint);background:var(--surface-2,var(--white));}
+body.dark #inv-modal .fb19-side{background:#19191b;}
+#inv-modal .fb19-side h3{display:none;}
+#inv-modal .fb19-side h4{font:500 12px/1.2 var(--font);color:var(--muted);}
+#inv-modal .fb19-side .f label{font-size:12.5px;white-space:nowrap;}
+#inv-modal .fb19-side .f select{width:148px;flex:none;}
+.fb33-read .fb23-tabs{display:none;}
+.fb33-read .fb19-side::before{content:"History";display:block;font:600 15px/1.3 var(--display,var(--font));letter-spacing:-.01em;margin:0 0 16px;}
+#inv-modal .fb23-hist{gap:0;}
+#inv-modal .fb23-hist li{padding:12px 0;background:none;border-radius:0;border-bottom:1px solid var(--faint);}
+#inv-modal .fb23-hist li b{font:500 12px/1.2 var(--font);color:var(--muted);}
+body.dark .fb19-sw input:checked+span::after{background:#1c1c1f;}
+
+/* ── read it over (a draft, before it goes out) ── */
+.fb33-check{margin:0 0 16px;padding:16px 20px;background:var(--white);border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:var(--r-card,16px);font-size:12.5px;line-height:1.5;color:var(--ink);}
+body.dark .fb33-check{background:#1c1c1f;}
+.fb33-check .t{font:600 15px/1.3 var(--display,var(--font));letter-spacing:-.01em;margin:0 0 2px;}
+.fb33-check .s{color:var(--muted);margin:0;}
+.fb33-check dl{display:flex;flex-wrap:wrap;gap:8px 40px;margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--faint);}
+.fb33-check dl>div{min-width:0;}
+.fb33-check dt{font:500 12px/1.3 var(--font);color:var(--muted);margin:0 0 2px;}
+.fb33-check dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.fb33-check dd small{font-size:12px;font-weight:400;color:var(--muted);}
+.fb33-check ul{list-style:none;margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--faint);display:flex;flex-direction:column;gap:8px;}
+.fb33-check li{display:flex;align-items:baseline;gap:8px;color:var(--ink-2,var(--ink));}
+.fb33-check li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--warn-ink,#A04A06);transform:translateY(-1px);}
+
+/* ── the paper's header ── */
+#inv-body .fb20-paper .inv-print-head{margin:0 0 36px!important;}
+#inv-body .fb20-stat{margin-top:8px;font:500 12px/1.3 var(--font);color:var(--muted);}
+#inv-body .fb20-stat:empty{display:none;}
+#inv-body .fb20-paper .inv-meta-grid{grid-template-areas:none!important;grid-template-rows:auto auto auto 1fr auto auto;gap:0 32px!important;margin:0 0 28px!important;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="client"]{grid-area:1/1/5/2;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="job"]{grid-area:5/1/6/2;padding-top:12px;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="ref"]{grid-area:6/1/7/2;padding-top:12px;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="num"]{grid-area:1/2/2/3;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="issued"]{grid-area:2/2/3/3;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="due"]{grid-area:3/2/4/3;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="num"],#inv-body .fb20-paper .inv-meta-grid>[data-f="issued"],#inv-body .fb20-paper .inv-meta-grid>[data-f="due"]{align-items:center;min-height:28px;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="num"] .inv-ml,#inv-body .fb20-paper .inv-meta-grid>[data-f="issued"] .inv-ml,#inv-body .fb20-paper .inv-meta-grid>[data-f="due"] .inv-ml{font-weight:500!important;color:var(--muted)!important;}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="num"] .inv-ml::after,#inv-body .fb20-paper .inv-meta-grid>[data-f="issued"] .inv-ml::after,#inv-body .fb20-paper .inv-meta-grid>[data-f="due"] .inv-ml::after{content:"";}
+#inv-body .fb20-paper .inv-meta-grid>[data-f="num"] .inv-mv,#inv-body .fb20-paper .inv-meta-grid>[data-f="issued"] .inv-mv,#inv-body .fb20-paper .inv-meta-grid>[data-f="due"] .inv-mv{position:relative;min-width:104px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;}
+#inv-body .fb20-paper .inv-meta-grid .inv-ml{font:500 12px/1.3 var(--font)!important;letter-spacing:0!important;text-transform:none!important;color:var(--muted)!important;}
+#inv-body .fb20-paper .inv-job-title{font:600 15px/1.4 var(--display,var(--font))!important;letter-spacing:-.01em!important;color:var(--ink)!important;margin:0 0 16px!important;}
+#inv-modal .fb20-paper .inv-editable{border:1px solid transparent;border-radius:6px;padding:1px 5px;margin:-2px -6px;min-width:48px;transition:border-color .12s;}
+#inv-modal .fb20-paper [data-f="ref"] .inv-editable{min-width:120px;}
+#inv-modal .inv-body:not(.fb19-preview) .fb20-paper .inv-editable:hover{border-color:var(--border);}
+#inv-modal .fb20-paper .inv-editable:focus{border-color:var(--ink);box-shadow:var(--ring);}
+/* dates read as dates; the picker opens from the date itself */
+#inv-modal .inv-body:not(.fb19-preview) .fb9-d-txt{display:inline-block;border:1px solid transparent;border-radius:6px;padding:1px 5px;margin:-2px -6px;transition:border-color .12s;}
+#inv-modal .inv-body:not(.fb19-preview) .inv-mv:hover>.fb9-d-txt{border-color:var(--border);}
+#inv-modal .inv-body:not(.fb19-preview) .inv-mv:focus-within>.fb9-d-txt{border-color:var(--ink);box-shadow:var(--ring);}
+#inv-modal .inv-body:not(.fb19-preview) .fb9-d-in{position:absolute;inset:-2px -6px;width:auto;height:auto;margin:0;padding:0;border:0;opacity:0;cursor:pointer;}
+#inv-modal .inv-body.fb19-preview .fb9-d-in{display:none;}
+#inv-modal .inv-body.fb19-preview .fb9-d-txt{display:inline;}
+#inv-modal .inv-body.fb19-preview #inv-ref:empty,body.printing #inv-body #inv-ref:empty{display:none;}
+#inv-modal .fb4-split-add{display:none;}
+#inv-modal .fb4-split{margin:0;}
+
+/* ── the lines: one column grid, edit and read ── */
+#inv-body .fb20-paper .fb20-th{gap:8px;padding:0 0 8px;}
+#inv-body .fb20-paper .fb19-sec{overflow:visible;}
+#inv-body .fb20-paper .fb20-th .x{display:none;}
+#inv-body .fb20-paper .fb20-th .q{display:inline-flex;gap:8px;width:auto;}
+#inv-body .fb20-paper .fb20-th .a{width:104px;}
+#inv-body .fb20-paper .fb19-qq{display:inline-block;width:64px;text-align:right;}
+#inv-body .fb20-paper .fb19-qr{display:inline-block;width:92px;text-align:right;}
+#inv-body .fb20-paper .fb19-qx{display:none;}
+#inv-body .fb20-paper .fb19-q{width:auto;gap:8px;font-size:13px;}
+#inv-body .fb20-paper .fb19-q .fb19-pe{display:inline-flex;gap:8px;}
+#inv-body .fb20-paper .fb19-q .fb19-in,#inv-body .fb20-paper .fb19-q .fb19-in.u,#inv-body .fb20-paper .fb32-amt{width:100%;}
+#inv-body .fb20-paper .fb19-sec .inv-lv{width:104px;min-width:104px;text-align:right;}
+#inv-body .fb20-paper .fb20-hs{width:104px;min-width:104px;}
+#inv-body .fb20-paper .fb19-sec .inv-line{position:relative;gap:8px;padding:0!important;min-height:40px;}
+#inv-body .fb20-paper .fb19-sec .inv-line>.fb19-mv{margin-left:0;}
+#inv-body .fb20-paper .fb19-sec .inv-sec-h{position:relative;gap:8px;padding:16px 0 6px!important;min-height:48px;}
+#inv-body .fb20-paper .fb19-sec .inv-ln{flex:1;display:flex;flex-direction:row;align-items:center;gap:4px;min-width:0;}
+#inv-body.fb19-preview .fb20-paper .fb19-sec .inv-line,body.printing #inv-body .fb20-paper .fb19-sec .inv-line{padding:4px 0!important;align-items:center;}
+#inv-body .fb20-paper .fb20-codes{gap:8px;}
+#inv-body .fb20-paper .fb20-th .fb20-codes span:first-child,#inv-body .fb20-paper .fb20-codes .fb20-acc{width:72px;}
+#inv-body .fb20-paper .fb20-th .fb20-codes span.fb32-dh,#inv-body .fb20-paper .fb20-codes .fb32-dept{width:112px;}
+#inv-body .fb20-paper .fb20-th .fb20-codes span:last-child,#inv-body .fb20-paper .fb20-codes .fb20-tax{width:64px;}
+#inv-body.fb33-nodept .fb32-dh,#inv-body.fb33-nodept .fb32-dept{display:none;}
+/* inputs sit so their text lands on the column edge */
+#inv-modal .fb20-paper .fb19-sec .fb19-in{height:28px;padding:0 5px;border-radius:6px;}
+#inv-modal .fb20-paper .fb19-sec .inv-ln .fb19-d,#inv-modal .fb20-paper .fb19-sec input.fb19-gh{margin-left:-6px;}
+#inv-modal .fb20-paper .fb19-sec .fb19-q .fb19-in,#inv-modal .fb20-paper .fb19-sec .fb32-amt{margin-right:-6px;width:calc(100% + 6px);text-align:right;font-variant-numeric:tabular-nums;}
+#inv-modal .fb20-paper .fb19-sec .fb19-q .fb19-in{color:var(--ink-2,var(--muted));}
+#inv-modal .fb20-paper .fb19-sec .fb32-amt{color:var(--ink);}
+#inv-modal .fb20-paper .fb20-codes select.fb19-in{-webkit-appearance:none;appearance:none;position:relative;left:-6px;font-size:12.5px;color:var(--muted);cursor:pointer;text-overflow:ellipsis;}
+#inv-modal .fb20-paper .fb20-codes select.fb19-in.fb33-own{color:var(--ink);}
+#inv-modal .fb20-paper .fb20-codes select.fb19-in:disabled{cursor:default;opacity:.6;}
+#inv-modal .fb20-paper .fb19-in:focus-visible{box-shadow:var(--ring);}
+/* row controls live in the paper's margins, so the columns never move */
+#inv-modal .fb33-gl,#inv-modal .fb33-gr{position:absolute;top:8px;display:inline-flex;align-items:center;height:24px;}
+#inv-modal .fb33-gl{margin:0;left:-48px;width:48px;justify-content:flex-end;gap:4px;padding-right:8px;box-sizing:border-box;}
+#inv-modal .fb33-gr{left:100%;width:56px;justify-content:flex-start;gap:0;padding-left:6px;box-sizing:border-box;}
+#inv-modal .inv-sec-h .fb33-gl,#inv-modal .inv-sec-h .fb33-gr{top:auto;bottom:8px;}
+#inv-modal .fb33-gl .fb22-cb{width:16px;height:16px;margin:0;accent-color:var(--ink);cursor:pointer;}
+#inv-modal .fb33-gl .fb22-grip{display:inline-flex;align-items:center;justify-content:center;width:16px;height:24px;border-radius:4px;color:var(--muted);cursor:grab;}
+#inv-modal .fb33-gl .fb22-grip:focus-visible{outline:none;box-shadow:var(--ring);}
+#inv-modal .fb33-gr .fb19-ib{width:24px;height:24px;border-radius:6px;}
+#inv-modal .fb33-gr .fb19-ib:focus-visible,#inv-modal .inv-ln .fb19-ib:focus-visible{outline:none;box-shadow:var(--ring);}
+#inv-modal .inv-ln .fb19-ib{width:24px;height:24px;flex:none;}
+@media (hover:hover){
+  #inv-modal .fb33-gl,#inv-modal .fb33-gr,#inv-modal .inv-ln .fb19-ib{opacity:0;transition:opacity .12s;}
+  #inv-modal .fb33-gl *,#inv-modal .fb33-gr *{opacity:1!important;}
+  #inv-modal .inv-line:hover>.fb33-gl,#inv-modal .inv-line:hover>.fb33-gr,#inv-modal .inv-line:focus-within>.fb33-gl,#inv-modal .inv-line:focus-within>.fb33-gr,
+  #inv-modal .inv-sec-h:hover>.fb33-gl,#inv-modal .inv-sec-h:hover>.fb33-gr,#inv-modal .inv-sec-h:focus-within>.fb33-gl,#inv-modal .inv-sec-h:focus-within>.fb33-gr,
+  #inv-modal .inv-line:hover .inv-ln .fb19-ib,#inv-modal .inv-line:focus-within .inv-ln .fb19-ib,
+  #inv-modal .fb33-gl:has(.fb22-cb:checked),#inv-modal .fb33-gl:has(.fb22-cb:indeterminate){opacity:1;}
+}
+@media (prefers-reduced-motion:reduce){#inv-modal .fb33-gl,#inv-modal .fb33-gr,#inv-modal .inv-ln .fb19-ib{transition:none;}}
+#inv-modal .fb20-paper .inv-line.fb22-on{background:var(--surface-2,var(--off));box-shadow:-8px 0 0 var(--surface-2,var(--off)),8px 0 0 var(--surface-2,var(--off));}
+#inv-modal .fb20-paper .inv-line:hover{background:transparent;}
+#inv-modal .fb20-paper .inv-line.fb22-on:hover{background:var(--surface-2,var(--off));}
+/* the description under a line */
+#inv-body .fb32-note,#inv-body.fb19-preview .fb32-note,body.printing #inv-body .fb32-note{padding:0 0 8px!important;margin-top:-4px;}
+#inv-body.fb19-preview .fb32-note,body.printing #inv-body .fb32-note{margin-top:2px;padding-bottom:0!important;}
+#inv-modal .fb32-note .fb19-in{margin-left:-6px;height:24px;border-color:transparent;font-size:12px;}
+#inv-modal .fb32-note .fb19-in:hover{border-color:var(--border);}
+#inv-modal .fb32-note .fb19-in:focus{border-color:var(--ink);}
+/* add rows */
+#inv-modal .fb20-paper .fb19-add,#inv-modal .fb20-paper .fb19-addh .fb19-btn{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0;font:500 12.5px/1 var(--font);color:var(--muted);cursor:pointer;border-bottom:1px solid var(--faint);}
+#inv-modal .fb20-paper .fb19-add:hover,#inv-modal .fb20-paper .fb19-addh .fb19-btn:hover{color:var(--ink);background:transparent;}
+#inv-modal .fb20-paper .fb19-add:focus-visible,#inv-modal .fb20-paper .fb19-addh .fb19-btn:focus-visible{color:var(--ink);box-shadow:var(--ring);border-radius:6px;}
+#inv-modal .fb20-paper .fb19-addh{margin:8px 0 0;}
+#inv-modal .fb20-paper .fb19-add i,#inv-modal .fb20-paper .fb19-addh i{font-size:14px;}
+/* the selection bar: the Jobs list's dark bar */
+#inv-modal .fb22-bar{top:8px;margin:8px 0 0;padding:8px 8px 8px 16px;gap:8px;border:0;border-radius:14px;background:#1C1A16;color:#fff;box-shadow:var(--e-2);}
+body.dark #inv-modal .fb22-bar{background:#3A3A40;}
+#inv-modal .fb22-bar #fb22-n{font-weight:600;margin-right:auto;}
+#inv-modal .fb22-bar label{color:rgba(255,255,255,.72);}
+#inv-modal .fb22-bar .fb19-btn,#inv-modal .fb22-bar select.fb19-in{height:32px;background:rgba(255,255,255,.10);border-color:transparent;color:#fff;box-shadow:none;}
+#inv-modal .fb22-bar select.fb19-in{border-radius:var(--r-pill,999px);padding:0 12px;}
+#inv-modal .fb22-bar select.fb19-in option{color:#1C1A16;}
+#inv-modal .fb22-bar .fb19-btn:hover,#inv-modal .fb22-bar select.fb19-in:hover{background:rgba(255,255,255,.18);border-color:transparent;}
+#inv-modal .fb22-bar .fb19-btn:focus-visible,#inv-modal .fb22-bar select.fb19-in:focus-visible{outline:2px solid #fff;outline-offset:1px;box-shadow:none;}
+#inv-modal .fb22-bar .fb32-seldel{color:#FFB4AB;}
+#inv-modal .fb22-bar .fb32-seldel:hover{border-color:transparent;}
+/* totals share the Amount column */
+#inv-body .fb20-tots{margin-top:16px;width:min(100%,360px);}
+#inv-body .fb20-tr{padding:0;gap:16px;min-height:32px;}
+#inv-body .fb20-tr .v{min-width:104px;}
+#inv-body .fb20-paper .fb20-tr.tot{margin-top:8px;min-height:48px;}
+#inv-modal .fb20-tr .p .fb19-in{height:28px;width:52px;border-radius:6px;}
+#inv-modal .fb20-tr.fb33-adj0{display:flex;min-height:24px;justify-content:flex-end;padding-right:120px;}
+#inv-modal .fb20-tr.fb33-adj0>.l,#inv-modal .fb20-tr.fb33-adj0>.p,#inv-modal .fb20-tr.fb33-adj0>.v{display:none;}
+#inv-modal .fb20-tr:not(.fb33-adj0)>.fb33-adjadd{display:none;}
+.fb33-adjadd{all:unset;font:500 12.5px/1.3 var(--font);color:var(--muted);cursor:pointer;border-radius:4px;}
+.fb33-adjadd:hover{color:var(--ink);}
+.fb33-adjadd:focus-visible{color:var(--ink);box-shadow:var(--ring);}
+/* payments read as part of the paper */
+#inv-body .c2-pay{margin-top:32px;padding:0;border:0;border-radius:0;background:none;}
+#inv-body .c2-pay.fb33-empty{display:none;}
+#inv-body .c2-pay-hd{margin:0;padding:0 0 8px;border-bottom:1px solid var(--border);font:500 12px/1.2 var(--font);letter-spacing:0;text-transform:none;color:var(--muted);}
+#inv-body .c2-pay-li{gap:12px;min-height:40px;padding:0;font-size:13px;}
+#inv-body .c2-pay-li .n{color:var(--ink);}
+#inv-body .c2-pay-li .a{color:var(--ink);font-weight:500;}
+#inv-body .c2-pay-sum{gap:24px;padding:12px 0 0;font-size:13px;color:var(--muted);}
+#inv-body .c2-pay-sum .out{font:700 15px/1.3 var(--display,var(--font));letter-spacing:-.01em;}
+#inv-modal .c2-pay-form,#inv-modal .fd-pay-acts{display:none!important;}
+#inv-modal .c2-pay-li{position:relative;}
+#inv-modal .c2-pay-li .cc-icon-btn{position:absolute;left:100%;top:8px;margin-left:6px;}
+#inv-modal .c2-pay-li .cc-icon-btn+.cc-icon-btn{margin-left:30px;}
+#inv-modal .inv-body.fb19-preview .c2-pay-li .cc-icon-btn.no-print{display:inline-flex!important;}
+@media (hover:hover){#inv-modal .c2-pay-li .cc-icon-btn{opacity:0;transition:opacity .12s;}#inv-modal .c2-pay-li:hover .cc-icon-btn,#inv-modal .c2-pay-li .cc-icon-btn:focus-visible{opacity:1;}}
+#inv-body .fb19-prev{margin-top:24px;border:0;border-radius:0;background:none;font-size:13px;}
+#inv-body .fb19-prev .hd{padding:0 0 8px;background:none;border-bottom:1px solid var(--border);font:500 12px/1.2 var(--font);color:var(--muted);}
+#inv-body .fb19-prev .li{padding:10px 0;}
+#inv-modal .fb22-nofoot{margin-top:32px;padding:12px 0 0;border:0;border-top:1px solid var(--faint);border-radius:0;}
+
+/* ── send and payment windows ── */
+.fb25b-m.fb33-paym{width:440px!important;}
+.fb33-paym .fb25b-fld{margin-bottom:12px;}
+.fb33-paym .fb33-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.fb33-paym input.tm-field-sel{cursor:text;}
+.fb33-due{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0 0 16px;padding:0 0 12px;border-bottom:1px solid var(--faint);font-size:12.5px;color:var(--muted);}
+.fb33-due b{font:700 18px/1.2 var(--display,var(--font));letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;}
+
+/* ── the wizard: same sheet, calmer ── */
+.fb19-wiz .fb19-h{font:700 24px/1.2 var(--display);letter-spacing:-.025em;margin:0 0 4px;}
+.fb19-wiz .fb19-sub{font-size:13px;margin:0 0 24px;}
+.fb19-wiz .fb19-steps{gap:8px;margin:0 0 16px;font:500 12px/1.3 var(--font);}
+.fb19-wiz .fb19-steps b{display:none;}
+.fb19-wiz .fb19-steps .on{font-weight:600;}
+.fb19-wiz .fb19-card{min-height:0;padding:20px 24px;gap:8px;box-shadow:none;transition:border-color .12s;}
+.fb19-wiz .fb19-card:hover,.fb19-wiz .fb19-card:focus-visible{transform:none;box-shadow:none;border-color:var(--ink);}
+.fb19-wiz .fb19-card:focus-visible{box-shadow:var(--ring);}
+.fb19-wiz .fb19-card[aria-disabled="true"]:hover{border-color:color-mix(in srgb,var(--border) 85%,transparent);box-shadow:none;}
+.fb19-wiz .fb19-card i.ic{display:none;}
+.fb19-wiz .fb19-card .go{top:20px;right:20px;transition:opacity .12s;}
+.fb19-wiz .fb19-card:hover .go{transform:none;}
+.fb19-wiz .fb19-card .n{font:600 15px/1.3 var(--display);letter-spacing:-.01em;}
+.fb19-wiz .fb19-card .d{min-height:36px;}
+.fb19-wiz .fb19-card .v{margin-top:8px;padding-top:12px;font:500 12px/1.3 var(--font);}
+.fb19-wiz .fb19-card .v b{font:600 24px/1.2 var(--display);letter-spacing:-.025em;margin-top:4px;}
+.fb19-wiz .fb19-blank{margin-top:24px;}
+.fb19-wiz .fb19-tools .fb19-btn{height:28px;padding:0 4px;border-color:transparent;background:none;font-weight:500;color:var(--muted);}
+.fb19-wiz .fb19-tools .fb19-btn:hover{color:var(--ink);border-color:transparent;}
+.fb19-wiz .fb19-tools{gap:8px 16px;margin-bottom:4px;}
+.fb19-wiz .fb19-row.cols{min-height:32px;padding:0 20px;font:500 12px/1.2 var(--font);color:var(--muted);}
+.fb19-wiz .fb19-grp{box-shadow:none;margin-bottom:12px;}
+.fb19-wiz .fb19-row{min-height:44px;}
+.fb19-wiz .fb19-row.hd{background:transparent;min-height:48px;font:600 15px/1.3 var(--display);letter-spacing:-.01em;}
+.fb19-wiz .fb19-row input[type=checkbox]{width:16px;height:16px;}
+.fb19-wiz .fb19-row input[type=number],.fb19-wiz .fb19-row input.fb33-wa{width:100%;height:32px;box-sizing:border-box;border:1px solid var(--border);border-radius:var(--r-sm,8px);background:var(--white);font:inherit;font-size:13px;color:var(--ink);padding:0 8px;text-align:right;font-variant-numeric:tabular-nums;}
+.fb19-wiz .fb19-row input.fb33-wa:disabled{background:var(--off);color:var(--muted);}
+.fb19-wiz .fb19-row input.fb33-wa:focus{outline:none;border-color:var(--ink);box-shadow:var(--ring);}
+body.dark .fb19-wiz .fb19-row input.fb33-wa{background:#1c1c1f;}
+.fb19-wiz .fb19-ft{padding:12px 32px;box-shadow:none;}
+.fb19-wiz .fb19-st{font:500 12px/1.3 var(--font);}
+.fb19-wiz .fb19-st b{font:600 16px/1.3 var(--display);letter-spacing:-.015em;margin-top:2px;}
+.fb19-wiz .fb19-st.this{padding:0;border:0;background:none;border-radius:0;}
+.fb19-wiz .fb19-st.this b{font-size:16px;font-weight:700;}
+.fb19-wiz .fb19-btn.lg{height:36px;padding:0 16px;font-size:12.5px;box-shadow:none;}
+body.dark .fb19-wiz .fb19-btn.pri{color:#191714;}
+
+body.printing #print-area .fb33-check{display:none!important;}
+@media print{#print-area .fb33-check,#print-area .fb33-gl,#print-area .fb33-gr,#print-area .fb33-adjadd{display:none!important;}}
+
+/* Billed to: the client's contact and address under their name */
+#inv-body .fb20-paper .fb33-bill{display:block;margin:4px 0 0;font:400 12.5px/1.55 var(--font);color:var(--muted);white-space:pre-line;}
+#inv-modal .fb20-paper textarea.fb33-bill{width:min(100%,320px);box-sizing:border-box;margin:4px 0 0 -6px;padding:3px 5px;border:1px solid transparent;border-radius:6px;background:transparent;resize:none;field-sizing:content;min-height:44px;overflow:hidden;white-space:pre-wrap;}
+#inv-modal .fb20-paper textarea.fb33-bill:hover{border-color:var(--border);}
+#inv-modal .fb20-paper textarea.fb33-bill:focus{border-color:var(--ink);background:var(--white);color:var(--ink);outline:none;box-shadow:0 0 0 3px var(--ring);}
+body.dark #inv-modal .fb20-paper textarea.fb33-bill:focus{background:transparent;}
+#inv-modal .fb33-billreset{display:block;margin:4px 0 0;font-size:12px;}
+#print-area .fb33-pgh{flex:1;min-width:0;font:inherit;}
+/* Send: who it goes to */
+.fb33-sendm .fb33-rcp{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:40px;box-sizing:border-box;padding:5px 6px;border:1px solid var(--border);border-radius:var(--r-ctl,10px);background:var(--off);cursor:text;}
+.fb33-sendm .fb33-rcp:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px var(--ring);}
+.fb33-sendm .fb33-chips{display:contents;}
+.fb33-sendm .fb33-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:28px;box-sizing:border-box;padding:0 4px 0 10px;border:1px solid var(--border);border-radius:14px;background:var(--white);font:400 12.5px/1 var(--font);color:var(--muted);}
+.fb33-sendm .fb33-chip b{font-weight:600;color:var(--ink);white-space:nowrap;}
+.fb33-sendm .fb33-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb33-sendm .fb33-chip:not(:has(b))>span{color:var(--ink);}
+.fb33-sendm .fb33-chip.bad{border-color:var(--red);}
+.fb33-sendm .fb33-chip.bad>span{color:var(--red);}
+.fb33-sendm .fb33-chip button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;font-size:12px;}
+.fb33-sendm .fb33-chip button:hover{background:var(--off);color:var(--ink);}
+.fb33-sendm .fb33-chip button:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.fb33-sendm .fb33-rcp input{flex:1 1 160px;min-width:120px;height:28px;padding:0 4px;border:none!important;background:transparent!important;box-shadow:none!important;outline:none!important;font:400 13px/1 var(--font);color:var(--ink);}
+body.dark .fb33-sendm .fb33-chip{background:#26262a;}
+.fb33-sendm .fb25b-fld .fb25b-hint{margin:0;}
+.fb33-sendm .fb33-cts{margin:2px 0 0;padding:0;border:none;min-width:0;max-height:132px;overflow:auto;}
+.fb33-sendm .fb33-cts legend{padding:0;margin:0 0 2px;font:500 12px/1.3 var(--font);color:var(--muted);}
+.fb33-sendm .fb33-cts label{display:flex;align-items:center;gap:8px;min-height:28px;font:400 13px/1.3 var(--font);color:var(--ink);cursor:pointer;}
+.fb33-sendm .fb33-cts label input{flex:none;margin:0;width:16px;height:16px;accent-color:var(--ink);}
+.fb33-sendm .fb33-cts .n{font-weight:500;white-space:nowrap;}
+.fb33-sendm .fb33-cts .e{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+.fb33-sendm .fb33-cts .j{flex:none;margin-left:auto;font-size:12px;color:var(--muted);}
+.fb33-sendm textarea.tm-field-sel{min-height:148px;}
+.fb33-sendm .fb31-how strong{font-weight:600;}
+</style>
+<script id="fb33-script">
+// ═══ fb33 · The invoice flow, read over (Dec 2026) ══════════════════════════════════════════════
+// The invoice opens in the quote screen's sheet: a title, a status strip (Draft, Sent, Paid with what
+// to do next) and the paper. A draft opens for editing; "Review and send" shows it as the client will
+// see it, with "Approve and send" as the one main action and "Back to editing" beside it. Sent and
+// paid invoices open read-only (Edit invoice unlocks a sent one). Everything else that used to sit in
+// the toolbar is under More. Nothing new is stored except one History line when an invoice is
+// approved; statuses, storage keys, Undo and permissions are the ones already there. Nothing is sent
+// to Xero or Streamtime.
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const C=k=>{try{return typeof can!=='function'||!!can(k);}catch(e){return false;}};
+  const curJob=()=>{try{return jobs.find(x=>x.id===activeJobId)||null;}catch(e){return null;}};
+  const F=()=>window.fb19Inv||null;
+  const R=n=>Math.round((+n||0)*100)/100;
+  const M=n=>{try{return _c2m2(n);}catch(e){return'$'+R(n).toFixed(2);}};
+  const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[$,\s]/g,'').replace('−','-'));return isFinite(n)?n:0;};
+  // money in a field: $1,950.00, with a plain minus so every parser in the page reads it back
+  const money=n=>{n=R(n);return(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-NZ',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  const fd=iso=>{try{return iso?fmtDate(String(iso).slice(0,10)):'';}catch(e){return String(iso||'');}};
+  const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+  const modal=()=>document.querySelector('#inv-modal .inv-modal');
+  const isOpen=()=>{const m=$('inv-modal');return!!m&&m.classList.contains('on');};
+  const st=j=>(j&&j.invStatus)||'draft';
+  const canEdit=j=>!!j&&C('editJobs')&&C('viewFinancials')&&j.status!=='archived';
+  const editable=j=>canEdit(j);
+  const nOf=j=>String(j&&j.invNum||'');
+  const totals=j=>{try{return _c2InvTotals(j);}catch(e){return{ex:0,gst:0,inc:0};}};
+  const outstanding=j=>{try{return _fdOutstanding(j);}catch(e){try{return R(totals(j).inc-_c2Paid(j));}catch(x){return 0;}}};
+  const paidSoFar=j=>{try{return _c2Paid(j);}catch(e){return 0;}};
+  const undoToast=(msg,fn)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn,'success');else toast(msg,'success');};
+  const XSVG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#13B5EA"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
+  let MODE='edit',KEY=null;
+  const defaultMode=j=>st(j)==='draft'&&canEdit(j)?'edit':'read';
+  function setMode(m){
+    const j=curJob();if(!j||!isOpen())return;
+    MODE=m==='edit'&&editable(j)?'edit':'read';
+    const mo=modal(),b=$('inv-body');
+    if(MODE==='read'){if(mo)mo.classList.remove('fb19-side-on');}
+    else if(b)b.classList.remove('fb19-preview');
+    renderInvoice(j);
+    if(b)b.scrollTop=0;
+    if(MODE==='edit'&&mo&&mo.classList.contains('fb19-side-on'))try{fb23Tab('disp',true);}catch(e){}
+    chrome(j);
+    const f=document.querySelector('.fb33-strip .fb19-btn.pri')||document.querySelector('.fb33-acts .fb19-btn');if(f)try{f.focus({preventScroll:true});}catch(e){}
+  }
+
+  // ───────── Status: Draft → Sent → Paid ─────────
+  const LABEL={draft:'Draft',sent:'Sent',paid:'Paid'};
+  function setStatus(to,quiet){
+    const j=curJob();if(!j||!canEdit(j))return false;const was=st(j);if(was===to)return false;
+    const s=$('inv-status');if(!s)return false;
+    s.value=to;saveInvStatus();
+    if(to!=='draft')MODE='read';
+    if(isOpen())renderInvoice(j);
+    if(!quiet){const n=nOf(j);undoToast({draft:`Invoice #${E(n)} is a draft again`,sent:`Invoice #${E(n)} marked as sent`,paid:`Invoice #${E(n)} marked as paid`}[to],()=>{const c=curJob();if(c&&c.id===j.id&&nOf(c)===n)setStatus(was,true);});}
+    return true;
+  }
+  function capOf(j){
+    const s=st(j),n=nOf(j),sent=(j.invSentTo||{})[n],x=(j.invXero||{})[n];
+    const parts=[];
+    if(s==='draft'){
+      parts.push(sent&&sent.to?`Not marked as sent yet · email drafted to ${sent.to}${sent.at?' on '+fd(sent.at):''}`:'Not sent yet');
+      const src=j.invSource||null,w=src&&({plan:'the job plan',time:'time and expenses',quote:'quote '+(src.label||''),custom:'lines typed here'})[src.type];
+      if(w)parts.push('from '+w.trim());
+    }else if(s==='sent'){
+      const paid=paidSoFar(j),out=outstanding(j),today=_localISO();
+      if(paid>0&&out>0)parts.push(`${M(out)} to pay after ${M(paid)} paid`);
+      if(j.invDueDate){if(out>0&&j.invDueDate<today){const d=Math.round((new Date(today+'T12:00:00')-new Date(j.invDueDate+'T12:00:00'))/864e5);parts.push(`${plural(d,'day')} overdue`);}else parts.push((parts.length?'due ':'Due ')+fd(j.invDueDate));}
+      parts.push((parts.length?'sent':'Sent')+(sent&&sent.at?' '+fd(sent.at):'')+(sent&&sent.to?' to '+sent.to:''));
+    }else{
+      parts.push(j.invPaidDate?'Paid on '+fd(j.invPaidDate):'Paid');
+    }
+    return{text:parts.join(' · '),xero:s!=='draft'&&x?`In Xero${x.at?' since '+fd(x.at):''}`:''};
+  }
+
+  // ───────── The top of the sheet ─────────
+  const btn=(act,icon,label,o)=>{o=o||{};return`<button type="button" class="fb19-btn${o.pri?' pri':''}${o.ic?' ic':''}" data-fb33="${act}"${o.title?` title="${E(o.title)}"`:''}${o.ic?` aria-label="${E(label)}"`:''}${o.pressed!=null?` aria-pressed="${o.pressed?'true':'false'}"`:''}${o.menu?' aria-haspopup="menu" aria-expanded="false"':''}>${icon?`<i class="ti ${icon}" aria-hidden="true"></i>`:''}${o.ic?'':E(label)}</button>`;};
+  function chrome(j){
+    const mo=modal(),bar=mo&&mo.querySelector('.inv-top');if(!bar||!j)return;
+    if(!bar.querySelector('.fb33-ttl')){
+      bar.classList.add('fb33-top');
+      bar.insertAdjacentHTML('afterbegin','<div class="fb33-ttl fb31-ttl"><span id="fb33-t"></span><small></small></div>');
+      bar.insertAdjacentHTML('beforeend','<span class="fb33-acts"></span><div class="fb33-strip fb31-strip"></div>');
+      const x=bar.querySelector('.inv-x');if(x){x.type='button';x.setAttribute('aria-label','Close');x.title='Close (Esc)';}
+      mo.setAttribute('role','dialog');mo.setAttribute('aria-modal','true');mo.setAttribute('aria-labelledby','fb33-t');
+    }
+    const u=$('fb20-undo');if(u&&!u.classList.contains('fb33-undo')){u.className='fb19-btn fb33-undo';u.innerHTML='<i class="ti ti-arrow-back-up" aria-hidden="true"></i>Undo';}
+    const read=MODE==='read',s=st(j),ed=canEdit(j),side=mo.classList.contains('fb19-side-on');
+    mo.classList.toggle('fb33-read',read);mo.classList.toggle('fb33-edit',!read);
+    const ttl=bar.querySelector('.fb33-ttl');
+    ttl.firstElementChild.textContent=`Invoice ${nOf(j)}`;
+    ttl.lastElementChild.textContent=[j.company,`${j.id} ${j.name}`].filter(Boolean).join(' · ');
+    let acts='';
+    if(read){
+      if(editable(j))acts+=s==='draft'?btn('edit','ti-arrow-left','Back to editing',{title:'Go back to the lines, dates and display options'}):btn('unlock','ti-pencil','Edit invoice',{title:'Change an invoice that has already been sent'});
+      acts+=btn('hist','ti-history','History',{pressed:side,title:'What has happened to this invoice'});
+    }else acts+=btn('side','ti-adjustments-horizontal','Details',{pressed:side,title:'Show or hide the display options and history'});
+    acts+=btn('more','ti-dots','More',{ic:true,menu:true,title:'More'});
+    bar.querySelector('.fb33-acts').innerHTML=acts;
+    // the strip: where the invoice is, and the one thing to do next
+    const cap=capOf(j);
+    const seg=ed
+      ?`<div class="fb31-seg" role="group" aria-label="Invoice status">${['draft','sent','paid'].map(k=>`<button type="button" class="${k==='sent'?'fb31-s-sent':k==='paid'?'fb33-s-paid':''}${k===s?' on':''}" aria-pressed="${k===s}" data-fb33="status" data-to="${k}">${LABEL[k]}</button>`).join('')}</div>`
+      :`<span class="inv-pill fb33-pill ${s}">${LABEL[s]||'Draft'}</span>`;
+    const pdf=btn('pdf','ti-download','Download PDF',{title:'Opens the print window: choose Save as PDF, or print it'});
+    let next='';
+    if(!read)next=s==='draft'?btn('review','ti-eye','Review and send',{pri:true,title:'Read the invoice over as the client will see it, then approve and send it'}):btn('done','ti-check','Done',{pri:true,title:'Changes are saved as you make them'});
+    else if(s==='draft')next=pdf+(ed?btn('approve','ti-send','Approve and send',{pri:true,title:'Write the email to the client and mark the invoice as sent'}):'');
+    else if(s==='sent')next=pdf+(ed?btn('send','ti-send','Send again',{title:'Write the email to the client'})+(outstanding(j)>0?btn('pay','ti-cash','Record payment',{pri:true,title:'Record money received against this invoice'}):''):'');
+    else next=pdf;
+    bar.querySelector('.fb33-strip').innerHTML=`${seg}<span class="fb31-cap" title="${E(cap.text)}">${E(cap.text)}</span>${cap.xero?`<span class="fb33-xero" title="Marked as entered in Xero">${XSVG}${E(cap.xero)}</span>`:''}<span class="fb31-sp"></span>${next}`;
+    const sd=mo.querySelector('.fb19-side');if(sd)sd.style.top=bar.offsetHeight+'px';
+  }
+
+  // ───────── More ─────────
+  function menuItems(j){
+    const s=st(j),ed=canEdit(j),out=outstanding(j),issued=s==='sent'||s==='paid',it=[];
+    const add=(act,icon,label,o)=>it.push(Object.assign({act,icon,label},o||{}));
+    add('pdf','ti-printer','Print or save as PDF');
+    add('xerocsv','ti-table-export','Copy lines for Xero',{title:'Copies the lines as a CSV for Xero. Nothing is sent to Xero'});
+    if(issued&&ed)add('xeromark',(j.invXero||{})[nOf(j)]?'ti-circle-minus':'ti-circle-check',(j.invXero||{})[nOf(j)]?'Remove the In Xero mark':'Mark as entered in Xero');
+    if(ed){
+      const g=[];
+      if(MODE==='edit'&&s==='sent'){g.push(['send','ti-send','Send again']);if(out>0)g.push(['pay','ti-cash','Record payment']);}
+      if(s==='draft'&&MODE==='edit'&&C('editJobPlan'))g.push(['send','ti-send','Send without reviewing']);
+      if(issued&&out>0)g.push(['credit','ti-receipt-refund','Create credit note']);
+      if(s!=='paid')g.push(['source','ti-switch-horizontal','Replace the lines from…']);
+      if(s!=='paid'&&document.querySelector('#inv-body .fb4-split-add'))g.push(['split','ti-percentage','Deposit or split invoice']);
+      if(g.length){it.push({sep:1});g.forEach(x=>add(x[0],x[1],x[2]));}
+      if(document.querySelector('#inv-body .fb32-deldraft')){it.push({sep:1});add('deldraft','ti-trash','Delete draft',{danger:1});}
+    }
+    return it;
+  }
+  let MENU=null;
+  function closeMenu(focus){if(!MENU)return;const b=MENU.btn;MENU.el.remove();MENU=null;if(b&&b.isConnected){b.setAttribute('aria-expanded','false');if(focus)try{b.focus();}catch(e){}}}
+  function openMenu(b){
+    if(MENU){closeMenu(true);return;}
+    const j=curJob();if(!j)return;
+    const el=document.createElement('div');el.className='ctx on fb33-menu';el.setAttribute('role','menu');el.setAttribute('aria-label','More invoice actions');
+    el.innerHTML=menuItems(j).map(i=>i.sep?'<div class="ctx-sep" role="separator"></div>':`<button type="button" class="ctx-r${i.danger?' danger':''}" role="menuitem" data-fb33="${i.act}"${i.title?` title="${E(i.title)}"`:''}><i class="ti ${i.icon}" aria-hidden="true"></i>${E(i.label)}</button>`).join('');
+    document.body.appendChild(el);
+    const r=b.getBoundingClientRect(),w=el.offsetWidth;
+    el.style.top=Math.round(r.bottom+6)+'px';el.style.left=Math.round(Math.max(8,Math.min(r.right-w,window.innerWidth-w-8)))+'px';
+    b.setAttribute('aria-expanded','true');MENU={el,btn:b};
+    const first=el.querySelector('.ctx-r');if(first)first.focus();
+    el.addEventListener('keydown',e=>{
+      const items=[...el.querySelectorAll('.ctx-r')],i=items.indexOf(document.activeElement);
+      if(e.key==='ArrowDown'){e.preventDefault();items[(i+1)%items.length].focus();}
+      else if(e.key==='ArrowUp'){e.preventDefault();items[(i-1+items.length)%items.length].focus();}
+      else if(e.key==='Home'){e.preventDefault();items[0].focus();}
+      else if(e.key==='End'){e.preventDefault();items[items.length-1].focus();}
+      else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu(true);}
+    });
+  }
+  document.addEventListener('mousedown',e=>{if(MENU&&!MENU.el.contains(e.target)&&!MENU.btn.contains(e.target))closeMenu(false);},true);
+  window.addEventListener('resize',()=>{closeMenu(false);const mo=modal(),bar=mo&&mo.querySelector('.inv-top'),sd=mo&&mo.querySelector('.fb19-side');if(bar&&sd&&bar.classList.contains('fb33-top'))sd.style.top=bar.offsetHeight+'px';});
+
+  // ───────── What the buttons do ─────────
+  function act(a,t){
+    const j=curJob();if(!j)return;
+    if(a==='more'){openMenu(t);return;}
+    closeMenu(false);
+    if(a==='status'){setStatus(t.dataset.to);return;}
+    if(a==='edit'||a==='done'||a==='review'){setMode(a==='edit'?'edit':'read');return;}
+    if(a==='unlock'){
+      const s0=st(j),n=nOf(j),sent=(j.invSentTo||{})[n];
+      const go=()=>{
+        setMode('edit');
+        try{logActivity(j.id,MY_PERSON,'invoice_reopened',`Invoice #${E(n)} opened for changes after it was ${s0==='paid'?'paid':'sent'}`);}catch(e){}
+        undoToast(`Invoice #${E(n)} is open for changes`,()=>{const c=curJob();if(c&&c.id===j.id&&nOf(c)===n&&isOpen())setMode('read');});
+      };
+      if(typeof window.fb25bDialog!=='function'){go();return;}
+      window.fb25bDialog({id:'fb33-unlock',title:`Edit invoice ${n}`,ok:'Edit invoice',cancel:'Cancel',focus:'ok',
+        body:`<p class="fb25b-msg">${s0==='paid'?'This invoice is marked as paid. You can still change it: it stays marked as paid while the payments cover the total.':`This invoice has been sent${sent?` to <strong>${E(sent.to)}</strong>`:''}.`} Changes you make here are not sent to the client on their own, so send the invoice again once you are done. History keeps a note that it was changed.</p>`,
+        onOk:()=>{setTimeout(go,0);}});
+      return;
+    }
+    if(a==='billreset'){setBill(j,null);return;}
+    if(a==='side'){try{if(modal().classList.contains('fb19-side-on'))fb19Side(false);else fb23Tab('disp',true);}catch(e){}chrome(j);return;}
+    if(a==='hist'){const mo=modal();if(mo.classList.contains('fb19-side-on'))mo.classList.remove('fb19-side-on');else try{fb23Tab('hist',true);}catch(e){}chrome(j);return;}
+    if(a==='pdf'){printInvoice();return;}
+    if(a==='xerocsv'){copyInvoiceToXero();return;}
+    if(a==='xeromark'){try{fb18XeroToggle();}catch(e){}renderInvoice(j);toast((j.invXero||{})[nOf(j)]?'Marked as entered in Xero':'In Xero mark removed','success');return;}
+    if(a==='approve'){sendDialog(j,true);return;}
+    if(a==='send'){sendDialog(j,false);return;}
+    if(a==='pay'){payDialog(j);return;}
+    if(a==='credit'){try{openFdCreditNote(j.id);}catch(e){}return;}
+    if(a==='source'){try{openC2InvSource(j.id);}catch(e){}return;}
+    if(a==='split'){if(MODE!=='edit')setMode('edit');try{showSplitInvoiceForm(j.id);}catch(e){}const f=$('si-label');if(f){f.scrollIntoView({block:'center'});f.focus();}return;}
+    if(a==='deldraft'){try{fb32DeleteDraft();}catch(e){}return;}
+  }
+  document.addEventListener('click',e=>{
+    const t=e.target.closest&&e.target.closest('[data-fb33]');if(!t||t.disabled)return;
+    if(!t.closest('#inv-modal,.fb33-menu'))return;
+    act(t.dataset.fb33,t);
+  });
+  // Esc closes the menu first, then the invoice (not while a field or another window has it)
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.defaultPrevented||!isOpen())return;
+    if(MENU){e.preventDefault();closeMenu(true);return;}
+    if(document.querySelector('.modal-bg.on,.fb19-wiz,.fb31-bg'))return;
+    const a=document.activeElement;if(a&&a.closest&&a.closest('#inv-body')&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable)){a.blur();return;}
+    closeInvoice();
+  });
+
+  // ───────── The client: who the invoice is for, and who it goes to ─────────
+  const client=j=>{try{return(clientsData||[]).find(x=>x.name===j.company)||null;}catch(e){return null;}};
+  const fullName=x=>[x.firstName,x.lastName].filter(Boolean).join(' ').trim();
+  // every contact with an email on the job's client, the job's own contact first
+  function contacts(j){
+    const c=client(j),l=[];
+    const add=(name,email)=>{email=String(email||'').trim();if(!email||l.some(x=>x.email.toLowerCase()===email.toLowerCase()))return;l.push({name:String(name||'').trim(),email});};
+    if(c){
+      (c.contacts||[]).forEach(x=>add(fullName(x),x.email));
+      try{(typeof stContacts!=='undefined'?stContacts:[]).forEach(x=>{if(x&&x.email&&(x.companyId===c._stId||(x.company&&(x.company.id===c._stId||x.company.name===c.name))))add(fullName(x),x.email);});}catch(e){}
+      if(c.email)add(c.contact,c.email);
+    }
+    const jc=String(j.contact||'').trim().toLowerCase(),pe=String(c&&c.email||'').toLowerCase();
+    const rank=x=>jc&&x.name.toLowerCase()===jc?0:(x.email.toLowerCase()===pe?1:2);
+    l.forEach((x,i)=>{x.i=i;x.job=!!jc&&x.name.toLowerCase()===jc;});
+    return l.sort((a,b)=>rank(a)-rank(b)||a.i-b.i);
+  }
+  // Billed to: the client's contact and address, or what was typed on this invoice
+  function billDefault(j){
+    const c=client(j),lines=[],who=String(j.contact||(c&&c.contact)||'').trim();
+    if(who)lines.push('Attn: '+who);
+    if(c&&c.address)String(c.address).split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach(x=>lines.push(x));
+    return lines.join('\n');
+  }
+  const billOwn=j=>{const o=(j.invBillTo||{})[nOf(j)];return o==null?null:String(o);};
+  const billOf=j=>{const o=billOwn(j);return o==null?billDefault(j):o;};
+  function setBill(j,val,quiet){
+    const n=nOf(j),was=billOwn(j),v=val==null?null:String(val).replace(/[ \t]+$/gm,'').replace(/\s+$/,'');
+    const next=(v==null||v===billDefault(j))?null:v;
+    if(next===was)return;
+    const o={...(j.invBillTo||{})};if(next==null)delete o[n];else o[n]=next;
+    j.invBillTo=o;try{_keepJobEdits(j,['invBillTo']);}catch(e){}
+    if(isOpen())renderInvoice(j);
+    if(!quiet)undoToast(next==null?'Billed to uses the client’s details again':'Billed to changed on this invoice',()=>{const c=curJob();if(c&&c.id===j.id&&nOf(c)===n)setBill(c,was,true);});
+  }
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.matches||!t.matches('#inv-body textarea.fb33-bill'))return;
+    const j=curJob();if(j)setBill(j,t.value);
+  });
+
+  // ───────── Send: the quote's Send window, with the client's contacts ─────────
+  const EMAIL=/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/;
+  const oldSend=window.fb18SendInvoice;
+  function sendDialog(j,approve){
+    if(!C('editJobPlan')){toast('Sending an invoice needs the “Edit job plan” permission','warn');return;}
+    if(typeof window.fb25bDialog!=='function'||typeof oldSend!=='function'){if(typeof oldSend==='function')oldSend();return;}
+    // the earlier window works out the subject and the message; this one shows them
+    $('fb18-mail')?.remove();oldSend();
+    const old=$('fb18-mail');if(!old)return;
+    const v=id=>{const e=old.querySelector('#'+id);return e?e.value:'';};
+    const sub0=v('fb18-m-sub');let body0=v('fb18-m-body');old.remove();
+    const n=nOf(j),draft=st(j)==='draft',cs=contacts(j),co=(()=>{try{return window._co?window._co():{};}catch(e){return{};}})();
+    const nameOf=em=>{const c=cs.find(x=>x.email.toLowerCase()===String(em).toLowerCase());return c?c.name:'';};
+    // who it goes to: whoever it went to last time, else the job's contact
+    const last=(j.invSentTo||{})[n];
+    let TO=last&&last.to?String(last.to).split(/[,;\s]+/).filter(Boolean).map(e=>({email:e,name:nameOf(e)})):(cs[0]?[{email:cs[0].email,name:cs[0].name}]:[]);
+    if(TO[0]&&TO[0].name){const f=TO[0].name.split(' ')[0];body0=body0.replace(/^Hi[^,\n]*,/,`Hi ${f},`);}
+    const has=em=>TO.some(x=>x.email.toLowerCase()===String(em).toLowerCase());
+    const chips=()=>TO.map((x,i)=>{const ok=EMAIL.test(x.email);return`<span class="fb33-chip${ok?'':' bad'}"${ok?'':' title="This does not look like an email address"'}>${x.name?`<b>${E(x.name)}</b>`:''}<span>${E(x.email)}</span><button type="button" data-rm="${i}" aria-label="Remove ${E(x.name||x.email)}"><i class="ti ti-x" aria-hidden="true"></i></button></span>`;}).join('');
+    const okLabel=draft?'Mark as sent':'Done';
+    const d=window.fb25bDialog({id:'fb33-send',title:`Send invoice ${n}`,cls:'fb31-sendm fb33-sendm',ok:okLabel,cancel:'Cancel',select:false,focus:TO.length?'#fb33-m-body':'#fb33-m-to',
+      extra:'<button type="button" class="fb19-btn" data-fb33s="pdf" title="Opens the print window: choose Save as PDF"><i class="ti ti-download" aria-hidden="true"></i>Download PDF</button><button type="button" class="fb19-btn" data-fb33s="mail" title="Starts this email in your own mail app"><i class="ti ti-mail" aria-hidden="true"></i>Open in email</button>',
+      body:`<p class="fb31-how"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Rosella does not send email itself yet. <strong>Open in email</strong> starts this message in your own mail app, so it goes from your address${co.replyInv?` (replies for invoices normally go to ${E(co.replyInv)})`:''}, and the PDF is not attached for you: download it, then attach it there.</span></p>
+        <div class="fb25b-fld"><label for="fb33-m-to">To</label>
+          <div class="fb33-rcp" id="fb33-rcp"><span class="fb33-chips" id="fb33-chips">${chips()}</span><input type="text" id="fb33-m-to" placeholder="${TO.length?'Add another address':'client@example.com'}" autocomplete="off" inputmode="email" aria-describedby="fb33-m-toh"></div>
+          <p class="fb25b-hint" id="fb33-m-toh">${cs.length?'Tick the contacts below, or type an address and press Enter.':`No contacts with an email are saved for ${E(j.company||'this client')} yet. Type an address and press Enter.`}</p>
+          ${cs.length?`<fieldset class="fb33-cts"><legend>Contacts at ${E(j.company||'the client')}</legend>${cs.map((c,i)=>`<label><input type="checkbox" data-ct="${i}"${has(c.email)?' checked':''}><span class="n">${E(c.name||c.email)}</span>${c.name?`<span class="e">${E(c.email)}</span>`:''}${c.job?'<span class="j">Job contact</span>':''}</label>`).join('')}</fieldset>`:''}
+        </div>
+        <div class="fb25b-fld"><label for="fb33-m-sub">Subject</label><input type="text" class="tm-field-sel" id="fb33-m-sub" value="${E(sub0)}" maxlength="200" autocomplete="off"></div>
+        <div class="fb25b-fld"><label for="fb33-m-body">Message</label><textarea class="tm-field-sel" id="fb33-m-body" rows="8">${E(body0)}</textarea></div>
+        <p class="fb25b-hint" id="fb33-m-st" role="status">${draft?'':E(capOf(j).text)}</p>`,
+      onOk:m=>{
+        if(!draft)return;
+        commit();
+        if(TO.some(x=>!EMAIL.test(x.email)))return bad('Check the address marked in To');
+        const c=curJob();if(!c||c.id!==j.id||nOf(c)!==n)return;
+        if(TO.length&&!((c.invSentTo||{})[n]))noteSent(c,TO.map(x=>x.email),false);
+        if(approve)try{logActivity(c.id,MY_PERSON,'invoice_approved',`Invoice #${E(n)} read over and approved`);}catch(e){}
+        setStatus('sent');
+      }});
+    const m=d.el,inp=m.querySelector('#fb33-m-to');
+    const draw=()=>{
+      m.querySelector('#fb33-chips').innerHTML=chips();
+      inp.placeholder=TO.length?'Add another address':'client@example.com';
+      m.querySelectorAll('.fb33-cts input[data-ct]').forEach(cb=>{cb.checked=has(cs[+cb.dataset.ct].email);});
+    };
+    const addTyped=txt=>{let any=false;String(txt||'').split(/[,;\s]+/).map(x=>x.trim().replace(/^<|>$/g,'')).filter(Boolean).forEach(e=>{if(!has(e)){TO.push({email:e,name:nameOf(e)});any=true;}});return any;};
+    function commit(){if(inp.value.trim()){addTyped(inp.value);inp.value='';draw();}}
+    const bad=msg=>{d.err(msg);inp.focus();return false;};
+    inp.addEventListener('keydown',e=>{
+      if(e.key==='Enter'||e.key===','||e.key===';'||(e.key===' '&&inp.value.trim())){e.preventDefault();if(e.key==='Enter')e.stopPropagation();commit();d.err('');}
+      else if(e.key==='Backspace'&&!inp.value&&TO.length){TO.pop();draw();}
+    });
+    inp.addEventListener('blur',commit);
+    inp.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text');if(/[,;\s]/.test(t.trim())){e.preventDefault();addTyped(t);draw();}});
+    m.querySelector('#fb33-rcp').addEventListener('click',e=>{
+      const rm=e.target.closest('[data-rm]');
+      if(rm){TO.splice(+rm.dataset.rm,1);draw();d.err('');inp.focus();return;}
+      if(!e.target.closest('.fb33-chip'))inp.focus();
+    });
+    m.addEventListener('change',e=>{
+      const cb=e.target.closest&&e.target.closest('input[data-ct]');if(!cb)return;
+      const c=cs[+cb.dataset.ct];
+      if(cb.checked){if(!has(c.email))TO.push({email:c.email,name:c.name});}else TO=TO.filter(x=>x.email.toLowerCase()!==c.email.toLowerCase());
+      draw();d.err('');
+    });
+    // Enter in the subject must not mark the invoice as sent
+    m.querySelector('#fb33-m-sub').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();}});
+    m.addEventListener('click',e=>{
+      const b=e.target.closest('[data-fb33s]');if(!b)return;
+      if(b.dataset.fb33s==='pdf'){printInvoice();return;}
+      commit();
+      if(!TO.length){bad('Add who it goes to first');return;}
+      if(TO.some(x=>!EMAIL.test(x.email))){bad('Check the address marked in To');return;}
+      d.err('');
+      const to=TO.map(x=>x.email);
+      const sub=m.querySelector('#fb33-m-sub').value||'',msg=m.querySelector('#fb33-m-body').value||'';
+      // only the addresses, subject and message travel in the link
+      const url='mailto:'+to.map(x=>encodeURIComponent(x).replace(/%40/g,'@')).join(',')+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(msg.replace(/\r?\n/g,'\r\n'));
+      window._fb18LastMail=url;
+      try{const a=document.createElement('a');a.href=url;a.style.display='none';document.body.appendChild(a);a.click();a.remove();}catch(err){}
+      const c=curJob();if(c&&c.id===j.id&&nOf(c)===n)noteSent(c,to,true);
+      const s2=m.querySelector('#fb33-m-st');
+      if(s2)s2.textContent='Started in your mail app. '+(draft?'Attach the PDF and send it there, then choose Mark as sent here.':'Attach the PDF before you send.');
+      if(draft){const ok=m.querySelector('.fb25b-ok,[data-ok]')||[...m.querySelectorAll('button')].find(x=>x.textContent.trim()===okLabel);if(ok)try{ok.focus();}catch(x){}}
+    });
+  }
+  function noteSent(j,to,mailed){
+    const n=nOf(j);j.invSentTo={...(j.invSentTo||{}),[n]:{to:to.join(', '),at:_localISO()}};
+    try{_keepJobEdits(j,['invSentTo']);}catch(e){}
+    if(mailed)try{logActivity(j.id,MY_PERSON,'invoice_sent',`Email for invoice #${E(n)} started in the mail app to <strong>${E(to.join(', '))}</strong>`);}catch(e){}
+    if(isOpen())chrome(j);
+  }
+  window.fb18SendInvoice=function(){const j=curJob();if(j&&j.invNum)sendDialog(j,false);};
+
+  // ───────── Record a payment ─────────
+  function payDialog(j){
+    if(!canEdit(j))return;
+    const out=outstanding(j);
+    if(!(out>0)){toast('This invoice is paid in full','success');return;}
+    if(typeof window.fb25bDialog!=='function')return;
+    const t=totals(j),paid=paidSoFar(j);
+    const d=window.fb25bDialog({id:'fb33-pay',title:`Record payment · invoice ${nOf(j)}`,cls:'fb33-paym',ok:'Record payment',cancel:'Cancel',focus:'#fb33-p-amt',
+      body:`<p class="fb33-due"><span>Outstanding${paid>0?` after ${E(M(paid))} paid`:''}, including GST</span><b>${E(M(out))}</b></p>
+        <div class="fb33-two"><div class="fb25b-fld"><label for="fb33-p-amt">Amount received</label><input type="text" class="tm-field-sel" id="fb33-p-amt" inputmode="decimal" autocomplete="off" value="${E(money(out))}"></div>
+        <div class="fb25b-fld"><label for="fb33-p-date">Date</label><input type="date" class="tm-field-sel" id="fb33-p-date" value="${E(_localISO())}"></div></div>
+        <div class="fb25b-fld"><label for="fb33-p-note">Note</label><input type="text" class="tm-field-sel" id="fb33-p-note" maxlength="60" autocomplete="off" placeholder="Optional, such as a bank reference"></div>
+        <p class="fb25b-hint">${st(j)==='draft'?'Recording a payment marks the invoice as sent. ':''}When payments cover the total of ${E(M(t.inc))}, the invoice is marked as paid.</p>`,
+      onOk:m=>{
+        const a=R(num(m.querySelector('#fb33-p-amt').value)),date=m.querySelector('#fb33-p-date').value||'',note=m.querySelector('#fb33-p-note').value||'';
+        if(!(a>0)){d.err('Enter the amount received');m.querySelector('#fb33-p-amt').focus();return false;}
+        if(a>out+0.004){d.err(`That is more than the ${M(out)} outstanding`);m.querySelector('#fb33-p-amt').focus();return false;}
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){d.err('Pick the date it was paid');m.querySelector('#fb33-p-date').focus();return false;}
+        // the page's own payment form does the recording
+        const made=[];
+        const fld=(id,val)=>{let e=$(id);if(!e){e=document.createElement('input');e.id=id;e.type='hidden';document.body.appendChild(e);made.push(e);}e.value=val;};
+        fld('c2-pay-amt',a.toFixed(2));fld('c2-pay-date',date);fld('c2-pay-note',note);
+        try{c2AddPayment(j.id);}finally{made.forEach(e=>e.remove());}
+      }});
+    return d;
+  }
+  window.fb19Pay=function(){const j=curJob();if(j&&isOpen())payDialog(j);};
+
+  // ───────── The old "Edit lines" pop-up gives way to the lines on the page ─────────
+  wrapFn('openC2InvLines',f=>function(jobId){
+    const j=curJob();
+    if(!j||j.id!==jobId||!isOpen()||!F()||!F().fixed(j))return f.apply(this,arguments);
+    if(!editable(j)){toast(st(j)==='paid'?'A paid invoice is locked':'You can’t change this invoice','info');return;}
+    if(MODE!=='edit')setMode('edit');
+    const first=document.querySelector('#inv-body .fb19-sec .fb19-d');if(first){first.scrollIntoView({block:'center'});first.focus();}
+  });
+
+  // ───────── Read it over ─────────
+  function checkHTML(j){
+    const f=F(),t=totals(j),warn=[];
+    let m=[];try{if(f&&f.fixed(j))m=f.model(j);}catch(e){}
+    const amt=r=>{try{return num(_c2Totals([r],null).rows[0].amount);}catch(e){return 0;}};
+    const zero=m.filter(r=>Math.abs(amt(r))<0.005).length,unnamed=m.filter(r=>/^(new line|line)$/i.test(String(r.name||'').trim())).length+new Set(m.filter(r=>/^new heading( \d+)?$/i.test(String(r.g||'').trim())).map(r=>r.g)).size;
+    if(!(t.inc>0))warn.push('The total is $0.00');
+    if(zero)warn.push(`${plural(zero,'line')} ${zero===1?'has':'have'} no amount`);
+    if(unnamed)warn.push(`${plural(unnamed,'line or heading')} still ${unnamed===1?'has its':'have their'} starting name`);
+    if(!billOf(j).trim())warn.push('There is no contact or address under Billed to');
+    if(!contacts(j).length)warn.push(`No contact with an email is saved for ${E(j.company||'this client')}, so you will type the address when you send`);
+    if(j.invIssueDate&&j.invDueDate&&j.invDueDate<j.invIssueDate)warn.push('The due date is before the issue date');
+    if(document.querySelector('#inv-body .fb22-nofoot')||!document.querySelector('#inv-body .fb13-inv-foot'))warn.push('Bank details and terms are not set yet, so they will not print. <button type="button" class="fb19-link" onclick="fb22CoSettings()">Add them in Settings</button>');
+    return`<div class="fb33-check" role="region" aria-label="Read it over">
+      <p class="t">Read it over</p><p class="s">This is the invoice as ${E(j.company||'the client')} will see it. Nothing goes out until you send it.</p>
+      <dl><div><dt>Billed to</dt><dd>${E(j.company||'—')}</dd></div><div><dt>Total</dt><dd>${E(M(t.inc))} <small>${j.invNoGst?'no GST':'including GST'}</small></dd></div><div><dt>Issued</dt><dd>${E(fd(j.invIssueDate)||'—')}</dd></div><div><dt>Due</dt><dd>${E(fd(j.invDueDate)||'—')}</dd></div>${m.length?`<div><dt>Lines</dt><dd>${m.length}</dd></div>`:''}</dl>
+      ${warn.length?`<ul>${warn.map(w=>`<li><span>${w}</span></li>`).join('')}</ul>`:''}</div>`;
+  }
+
+  // ───────── The paper: one column grid, controls in the margins, money as money ─────────
+  const moneyInputs=root=>root.querySelectorAll('[data-amt],[data-ed$=",unit"]');
+  function polish(j){
+    const b=$('inv-body');if(!b)return;
+    const paper=b.querySelector('.fb20-paper');if(!paper)return;
+    b.classList.remove('fb32-wide');
+    const edit=!!b.querySelector('.fb19-sec [data-ed]');
+    const stat=paper.querySelector('.fb20-stat');if(stat)stat.textContent=({draft:'Draft',paid:'Paid'})[st(j)]||'';
+    // the department column only when the workspace has departments
+    let anyDept=false;try{anyDept=(window.fb32Depts?window.fb32Depts():[]).length>0;}catch(e){}
+    if(!anyDept)anyDept=[...b.querySelectorAll('.fb32-dept')].some(s=>s.value&&s.value!=='-'||/default/.test((s.options[0]||{}).textContent||''));
+    b.classList.toggle('fb33-nodept',!anyDept);
+    if(edit){
+      b.querySelectorAll('.fb19-sec .inv-line[data-li]').forEach(row=>{
+        if(row.dataset.fb33)return;row.dataset.fb33='1';
+        const gl=row.querySelector('.fb22-h');if(gl)gl.classList.add('fb33-gl');
+        const del=row.querySelector('[data-del]'),na=row.querySelector('[data-noteadd]'),um=row.querySelector('[data-unmerge]'),ln=row.querySelector('.inv-ln');
+        const gr=document.createElement('span');gr.className='fb33-gr no-print';
+        if(na)gr.appendChild(na);if(del){gr.appendChild(del);const i=del.querySelector('i');if(i)i.className='ti ti-trash';}
+        const note=row.querySelector('.fb32-note');if(note)row.insertBefore(gr,note);else row.appendChild(gr);
+        if(um&&ln)ln.appendChild(um);
+        const ni=note&&note.querySelector('input');if(ni)ni.placeholder='Description under this line';
+        moneyInputs(row).forEach(i=>{i.value=money(num(i.value));});
+        const acc=row.querySelector('.fb20-acc');
+        if(acc){const o=acc.options[0];if(o)o.textContent=o.textContent.replace(/ · default$/,'');acc.title='Xero account code for this line. The first choice is the default for the item';acc.classList.toggle('fb33-own',!!acc.value);}
+        const dp=row.querySelector('.fb32-dept');
+        if(dp){const o=dp.options[0];if(o)o.textContent=/ · default$/.test(o.textContent)?o.textContent.replace(/ · default$/,''):'—';dp.classList.toggle('fb33-own',!!dp.value||o&&o.textContent!=='—');}
+        const tx=row.querySelector('.fb20-tax');if(tx)tx.classList.toggle('fb33-own',tx.value==='0');
+      });
+      b.querySelectorAll('.fb19-sec .inv-sec-h').forEach(h=>{
+        if(h.dataset.fb33)return;h.dataset.fb33='1';
+        const cb=h.querySelector('.fb32-gcb'),grip=h.querySelector('.fb22-grip'),gd=h.querySelector('[data-gdel]');
+        const gl=document.createElement('span');gl.className='fb33-gl no-print';if(cb)gl.appendChild(cb);if(grip)gl.appendChild(grip);h.insertBefore(gl,h.firstChild);
+        if(gd){const gr=document.createElement('span');gr.className='fb33-gr no-print';gr.appendChild(gd);h.appendChild(gr);}
+      });
+      // instalment and discount stay out of the way until they are used
+      b.querySelectorAll('.fb20-tots .fb20-tr').forEach(tr=>{
+        const inp=tr.querySelector('[data-adj]');if(!inp||tr.querySelector('.fb33-adjadd'))return;
+        const k=inp.dataset.adj;
+        tr.insertAdjacentHTML('beforeend',`<button type="button" class="fb33-adjadd no-print" data-fb33adj="${k}">${k==='inst'?'Add an instalment %':'Add a discount %'}</button>`);
+        tr.classList.toggle('fb33-adj0',!(num(inp.value)>0));
+      });
+    }
+    // Billed to: the client's name, then their contact and address (typed over on this invoice if needed)
+    const cl=paper.querySelector('[data-f="client"]');
+    if(cl&&!cl.querySelector('.fb33-bill')){
+      const hd=paper.querySelector('.inv-print-head'),tw=hd&&hd.lastElementChild;
+      if(tw)[...tw.children].forEach((c,i)=>{if(i>0&&!c.classList.contains('fb20-stat'))c.remove();});
+      const txt=billOf(j),own=billOwn(j)!=null;
+      if(MODE==='edit'&&edit)cl.insertAdjacentHTML('beforeend',`<textarea class="fb33-bill" rows="${Math.max(2,txt.split('\n').length)}" aria-label="Client contact and address on this invoice" placeholder="Contact and address for this invoice" spellcheck="false">${E(txt)}</textarea>${own?'<button type="button" class="fb19-link fb33-billreset no-print" data-fb33="billreset">Use the client’s saved details</button>':''}`);
+      else if(txt)cl.insertAdjacentHTML('beforeend',`<div class="fb33-bill">${E(txt)}</div>`);
+    }
+    const pay=b.querySelector('#c2-pay');if(pay)pay.classList.toggle('fb33-empty',!pay.querySelector('.c2-pay-li'));
+    // a draft being read over
+    b.querySelector('.fb33-check')?.remove();
+    if(MODE==='read'&&st(j)==='draft'&&canEdit(j))paper.insertAdjacentHTML('beforebegin',checkHTML(j));
+  }
+  // money fields: the plain number while you type, $1,950.00 when you leave
+  document.addEventListener('focusin',e=>{
+    const t=e.target;if(!t.matches||!t.matches('#inv-body .fb19-sec [data-amt],#inv-body .fb19-sec [data-ed$=",unit"]'))return;
+    t.value=num(t.value).toFixed(2);try{t.select();}catch(x){}
+  });
+  document.addEventListener('focusout',e=>{
+    const t=e.target;if(!t.matches||!t.matches('#inv-body .fb19-sec [data-amt],#inv-body .fb19-sec [data-ed$=",unit"],#inv-body .fb19-sec [data-ed$=",qty"]'))return;
+    const row=t.closest('.inv-line');if(row)setTimeout(()=>{if(row.isConnected)moneyInputs(row).forEach(i=>{if(i!==document.activeElement)i.value=money(num(i.value));});},0);
+  });
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.matches||!t.matches('#inv-body .fb20-acc,#inv-body .fb32-dept'))return;
+    t.classList.toggle('fb33-own',!!t.value||(t.options[0]&&t.options[0].textContent!=='—'&&t.classList.contains('fb32-dept')));
+  });
+  document.addEventListener('click',e=>{
+    const a=e.target.closest&&e.target.closest('[data-fb33adj]');
+    if(a){const tr=a.closest('.fb20-tr'),inp=tr&&tr.querySelector('[data-adj]');if(tr&&inp){tr.classList.remove('fb33-adj0');inp.focus();}return;}
+    const d=e.target.closest&&e.target.closest('#inv-modal .inv-body:not(.fb19-preview) .fb9-d-in');
+    if(d)try{d.showPicker();}catch(x){}
+  });
+  document.addEventListener('focusout',e=>{
+    const t=e.target;if(!t.matches||!t.matches('#inv-body .fb20-tots [data-adj]'))return;
+    const tr=t.closest('.fb20-tr');if(tr&&!(num(t.value)>0))setTimeout(()=>{if(tr.isConnected&&document.activeElement!==t)tr.classList.add('fb33-adj0');},0);
+  });
+  document.addEventListener('keydown',e=>{
+    const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.matches&&t.matches('#inv-modal .inv-body:not(.fb19-preview) .fb9-d-in')){e.preventDefault();try{t.showPicker();}catch(x){}}
+  });
+
+  // ───────── Every draw of the invoice ─────────
+  wrapFn('renderInvoice',f=>function(j){
+    let fresh=false;
+    try{
+      const k=j?j.id+'~'+nOf(j):null;fresh=!isOpen()||k!==KEY;KEY=k;
+      if(fresh)MODE=defaultMode(j);
+      if(MODE==='edit'&&!editable(j))MODE='read';
+      const b=$('inv-body'),mo=modal();
+      if(b)b.classList.toggle('fb19-preview',MODE==='read');
+      if(fresh&&MODE==='read'&&mo)mo.classList.remove('fb19-side-on');
+    }catch(e){}
+    const r=f.apply(this,arguments);
+    try{polish(j);chrome(j);if(fresh){const b=$('inv-body');if(b)b.scrollTop=0;}}catch(e){console.warn('fb33 invoice',e);}
+    return r;
+  });
+  wrapFn('printElement',f=>function(el,docTitle){
+    if(!el||el.id!=='inv-body')return f.apply(this,arguments);
+    let pa=$('print-area');if(!pa){pa=document.createElement('div');pa.id='print-area';document.body.appendChild(pa);}
+    pa.innerHTML='';
+    const clone=el.cloneNode(true),orig=el.querySelectorAll('input,textarea');
+    clone.querySelectorAll('input,textarea').forEach((n,i)=>{
+      // a field with its own printed twin, a date picker or a tick box does not print
+      if(n.matches('.fb9-d-in,.fb19-pe,[type="checkbox"]')){n.remove();return;}
+      const span=document.createElement('span');span.textContent=orig[i]?orig[i].value:'';
+      if(n.classList.contains('fb19-gh'))span.className='fb33-pgh';else if(n.classList.contains('fb33-bill'))span.className='fb33-bill';
+      n.replaceWith(span);
+    });
+    clone.querySelectorAll('.fb33-check,.fb33-gl,.fb33-gr,.fb33-billreset').forEach(x=>x.remove());
+    clone.style.boxShadow='none';clone.style.border='none';
+    pa.appendChild(clone);
+    const prev=document.title;if(docTitle)document.title=docTitle;
+    document.body.classList.add('printing');
+    window.print();
+    document.body.classList.remove('printing');
+    document.title=prev;pa.innerHTML='';
+  });
+  wrapFn('closeInvoice',f=>function(){closeMenu(false);KEY=null;return f.apply(this,arguments);});
+  // the earlier Preview button now means the read-over
+  window.fb19Preview=function(){setMode(MODE==='read'?'edit':'read');};
+
+  // ───────── The wizard: amounts read as money ─────────
+  const wizFmt=()=>document.querySelectorAll('#fb19-wiz input.fb33-wa').forEach(i=>{if(i!==document.activeElement&&i.value!=='')i.value=money(num(i.value));});
+  document.addEventListener('focusin',e=>{const t=e.target;if(t.matches&&t.matches('#fb19-wiz input.fb33-wa')&&t.value!==''){t.value=num(t.value).toFixed(2);try{t.select();}catch(x){}}});
+  ['input','change','focusout','click'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest&&e.target.closest('#fb19-wiz'))setTimeout(wizFmt,0);}));
+  if(window.fb19Wiz){['pick','back','range','setQuote','open'].forEach(k=>{const o=window.fb19Wiz[k];if(typeof o==='function')window.fb19Wiz[k]=function(){const r=o.apply(this,arguments);try{wizFmt();}catch(e){}return r;};});}
+  if(typeof window.fb5NewInvoice==='function'){const o=window.fb5NewInvoice;window.fb5NewInvoice=function(){const r=o.apply(this,arguments);try{wizFmt();}catch(e){}return r;};}
+
+  // ───────── What a job has invoiced: synced invoices and the ones made here ─────────
+  window.fb33Issued=function(j){
+    let v=0,paid=0,aw=0,n=0;if(!j)return{v,paid,aw,n,label:''};
+    let sv=0,sp=0,sa=0,sn=0;
+    try{(typeof stInvoices!=='undefined'&&Array.isArray(stInvoices)?stInvoices:[]).forEach(i=>{
+      if(i._native||!((j._stId&&i.jobId===j._stId)||String(i.jobNumber||'')===String(j.id)))return;
+      const s=String(i.invoiceStatus&&i.invoiceStatus.name||'').toLowerCase();if(/draft|void/.test(s))return;
+      const ex=+i.totalAmountExTax||0;sn++;sv+=ex;if(/^paid/.test(s))sp+=ex;else sa+=ex;});}catch(e){}
+    const stv=+j._stInvoiced||0;
+    if(!sn&&stv>0){sn=1;sv=stv;if((+j._stPaid||0)>=stv)sp=stv;else sa=stv;}
+    v+=sv;paid+=sp;aw+=sa;n+=sn;
+    [j].concat(Array.isArray(j.invOthers)?j.invOthers:[]).forEach(x=>{
+      if(!x||!x.invNum)return;const s=x.invStatus;if(s!=='sent'&&s!=='paid')return;
+      let a=+x.invTotal||0;if(!a&&x===j){try{computeJobStats(j);a=+j._plannedSell||0;}catch(e){}}
+      n++;v+=a;if(s==='paid')paid+=a;else aw+=a;});
+    return{v:R(v),paid:R(paid),aw:R(aw),n,label:n?(aw>0?'Awaiting payment':'Paid'):''};
+  };
+
+  window.fb33={contacts,billOf,mode:()=>MODE,setMode,setStatus,send:a=>{const j=curJob();if(j)sendDialog(j,!!a);},pay:()=>{const j=curJob();if(j)return payDialog(j);}};
 })();
 </script>
 </body>
