@@ -34519,6 +34519,7 @@ button.fb7-big:hover,button.fb7-big[aria-expanded="true"]{background:color-mix(i
     try{_nativeInvoiceRows({}).forEach(i=>{if(String(i._jobId).split('~')[0]!==j.id||i._cn)return;const s=String(i.invoiceStatus?.name||'').toLowerCase();if(/draft|void/.test(s))return;n++;v+=(+i.totalAmountExTax||0);});}catch(e){}
     return{n,v};
   }
+  window.fb7InvoicesOf=invoicesOf;
   function cardsHTML(j){
     const s=computeJobStats(j),m=money();
     const plan=s.plannedMins||0,log=s.loggedMins||0;
@@ -34554,7 +34555,7 @@ button.fb7-big:hover,button.fb7-big[aria-expanded="true"]{background:color-mix(i
       const q=quotesOf(j);
       pr+=row('quote','Quotes',q.n?`<b>${$$(q.v)}</b> approved`:'None approved',[[q.n?100:0,SLATE]]);
       const iv=invoicesOf(j);
-      pr+=row('invoices','Invoices',iv.n?`<b>${$$(iv.v)}</b> issued`:'None issued',[[value>0?pct(iv.v,value):(iv.n?100:0),'var(--ink)']]);
+      pr+=row('invoices','Invoices',`<span data-fb32-inv>${window.fb32InvVal?window.fb32InvVal(j,iv):(iv.n?`<b>${$$(iv.v)}</b> issued`:'None issued')}</span>`,[[value>0?pct(iv.v,value):(iv.n?100:0),'var(--ink)']]);
     }
     return`<div class="fb7-cards"><section class="fb7-card" aria-label="Key info"><h3 class="fb7-h">Key info</h3>${key}</section><section class="fb7-card" aria-label="Progress"><h3 class="fb7-h">Progress</h3>${pr}</section></div><div class="fb7-drawer" id="fb7-drawer"></div>`;
   }
@@ -36756,7 +36757,7 @@ body.dark .fb17-disp-pop{background:#1c1c1f;}
   // /api/jobedits (lib/jobedits.js). Newer change wins per job and field. Pulled when the app loads,
   // when the window regains focus and when Invoices or an invoice is opened (at most once a minute);
   // pushed a few seconds after a change. No background polling. Nothing goes to Streamtime or Xero.
-  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap','invAlloc','invIntro','invTerms','invAdj','invTaxOff'];
+  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap','invAlloc','invIntro','invTerms','invAdj','invTaxOff','invMore'];
   const LIVE=()=>{try{return typeof R5_PROD!=='undefined'&&!!R5_PROD&&money();}catch(e){return false;}};
   const hash=v=>{const s=JSON.stringify(v===undefined?null:v);let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h+':'+s.length;};
   const SKEY='cc_je_state';
@@ -37363,7 +37364,7 @@ body.printing .fb19-pt{display:inline!important;}
   const ADJ=/^(Instalment adjustment|Discount) \(([\d.]+)%\)$/;
   const adjOf=j=>(j.invAdj||{})[String(j.invNum||'')]||{};
   const isAdj=(l,a)=>{const m=ADJ.exec(String(l.desc||''));return!!m&&(m[1]==='Discount'?a.disc>0:a.inst>0);};
-  const model=j=>{const a=adjOf(j);return(j.invLines||[]).filter(l=>!isAdj(l,a)).map(l=>{const [g,name]=split(l.desc);const o={g,name,qty:N(l.qty),unit:N(l.unit)};if(l.mins!=null)o.mins=l.mins;return o;});};
+  const model=j=>{const a=adjOf(j);return(j.invLines||[]).filter(l=>!isAdj(l,a)).map((l,i)=>{const [g,name]=split(l.desc);const o={g,name,qty:N(l.qty),unit:N(l.unit),_i0:i};if(l.mins!=null)o.mins=l.mins;return o;});}; // _i0: where the line was before this edit (fb32 carries its notes, department and merge history along)
   const descOf=r=>(r.g?r.g+SEP:'')+r.name;
   const UNDO=[];
   const SNAP=['invLines','invSource','invTotal','invAdj','invTaxOff','invAccounts','invAlloc','invKeys'];
@@ -37378,6 +37379,7 @@ body.printing .fb19-pt{display:inline!important;}
   function save(j,m,adj){
     SEL.clear();
     const before=snap(j);
+    try{window.fb32PreSave&&window.fb32PreSave(j,m);}catch(e){console.warn('fb32 presave',e);}
     if(adj){j.invAdj={...(j.invAdj||{}),[String(j.invNum)]:adj};keep(j,['invAdj']);}
     const a=adjOf(j);
     const lines=m.map(r=>{const o={desc:descOf(r),qty:r.qty,unit:r.unit};if(r.mins!=null)o.mins=r.mins;return o;});
@@ -37411,7 +37413,7 @@ body.printing .fb19-pt{display:inline!important;}
   };
   const taxOff=j=>new Set((j.invTaxOff||{})[String(j.invNum||'')]||[]);
   function codeCells(j,r,i){
-    const d=descOf(r),own=(j.invAccounts||{})[d]||'',m=/^Expenses — (.+)$/.exec(d),dflt=(m&&_expAccount(m[1]))||'200',acc=fb20Accounts(),off=taxOff(j).has(d);
+    const d=descOf(r),own=(j.invAccounts||{})[d]||'',m=/^Expenses — (.+)$/.exec(d),dflt=(window.fb32Def&&window.fb32Def(j,d).acc)||(m&&_expAccount(m[1]))||'200',acc=fb20Accounts(),off=taxOff(j).has(d);
     const has=acc.some(a=>String(a.code)===String(own));
     return`<span class="fb20-codes no-print"><select class="fb19-in fb20-acc" data-acc="${i}" aria-label="Account code for ${E(r.name)}" title="Xero account code for this line"><option value="">${E(dflt)} · default</option>${own&&!has?`<option value="${E(own)}" selected>${E(own)}</option>`:''}${acc.map(a=>`<option value="${E(a.code)}"${String(a.code)===String(own)?' selected':''}>${E(a.code)}${a.name?' · '+E(a.name):''}</option>`).join('')}</select><select class="fb19-in fb20-tax" data-tax="${i}" aria-label="GST for ${E(r.name)}" title="GST on this line"${j.invNoGst?' disabled':''}><option value="15"${off||j.invNoGst?'':' selected'}>15% GST</option><option value="0"${off||j.invNoGst?' selected':''}>No GST</option></select></span>`;
   }
@@ -37425,7 +37427,7 @@ body.printing .fb19-pt{display:inline!important;}
         :(g.name?`<div class="inv-sec-h"><span class="fb19-gh">${E(g.name)}</span><span class="fb20-hs">${M(sub)}</span></div>`:'');
       const rows=g.idx.map(i=>{const r=m[i],amt=_c2Totals([r],null).rows[0].amount;
         const qt=`<span class="fb19-pt"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span>`;
-        if(!edit)return`<div class="inv-line${amt<0?' c2-inv-line-neg':''}"><span class="inv-ln">${E(r.name)}</span><span class="fb19-q"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span><span class="inv-lv">${M(amt)}</span></div>`;
+        if(!edit)return`<div class="inv-line${amt<0?' c2-inv-line-neg':''}" data-li="${i}"><span class="inv-ln">${E(r.name)}</span><span class="fb19-q"><span class="fb19-qq">${E(qtyTxt(r))}</span><span class="fb19-qx"> × </span><span class="fb19-qr">${M(r.unit)}</span></span><span class="inv-lv">${M(amt)}</span></div>`;
         return`<div class="inv-line${amt<0?' c2-inv-line-neg':''}" data-li="${i}">
           <span class="fb22-h no-print"><input type="checkbox" class="fb22-cb" data-sel="${i}" aria-label="Tick ${E(r.name)} to merge or move it"><span class="fb22-grip" draggable="true" data-dl="${i}" data-fk="l${i}" role="button" tabindex="0" title="Drag to move. Alt and the arrow keys also move it" aria-label="Move ${E(r.name)}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></span></span>
           <span class="inv-ln"><input class="fb19-in fb19-d" data-fk="d${i}" data-ed="${i},name" value="${E(r.name)}" placeholder="Description" aria-label="Description"></span>
@@ -37715,6 +37717,7 @@ body.printing .fb19-pt{display:inline!important;}
     else if(d.addh!=null){let n=1,name='New heading';const names=new Set(m.map(r=>r.g));while(names.has(name))name='New heading '+(++n);m.push({g:name,name:'New line',qty:1,unit:0});save(j,m);const hs=document.querySelectorAll('#inv-body .fb19-gh');const f=hs[hs.length-1];if(f){f.focus();f.select();}return;}
     save(j,m);
   });
+  window.fb19Inv={model,save,grpOf,descOf,snap,UNDO,SNAP,SEL,invJob,fixed,selBar,undoBtn,taxOff,adjOf,isAdj}; // for fb32 (delete a heading, notes, departments, split a merged line)
 })();
 </script>
 <style id="fb20-style">
@@ -38103,7 +38106,7 @@ body.dark .fb23-tab.on{background:#2a2a2e;}
     </div></div>`;
   }
   function paint(){
-    const list=$('sett-exp-chips');const card=list?list.closest('.sett-card'):document.querySelector('#settings-scroll .fb21-exp');
+    const list=$('sett-exp-chips');const card=list?list.closest('.sett-card'):document.querySelector('#settings-scroll .fb21-exp:not(#jp-lib-card)'); // fb26 gives the Item types card the same class: never repaint that one as Expenses
     if(!card)return;
     card.classList.add('fb21-exp');
     const hd=card.querySelector('.sett-card-hd');if(hd&&hd.childNodes[0])hd.childNodes[0].textContent='Expenses';
@@ -38181,8 +38184,9 @@ body.dark .fb23-tab.on{background:#2a2a2e;}
       try{const l=_c2Cards();let ch=false;document.querySelectorAll('#fb21-xm [data-rc]').forEach(inp=>{const c=l.find(k=>String(k.id)===inp.dataset.rc);if(!c)return;const v=r2(inp.value);c.expenses={...(c.expenses||{})};
         const k=Object.keys(c.expenses).find(z=>norm(z)===norm(name))||name;if(v>0)c.expenses[k]={...(c.expenses[k]||{}),sell:v};else if(c.expenses[k]){delete c.expenses[k].sell;if(!Object.keys(c.expenses[k]).length)delete c.expenses[k];}ch=true;});if(ch)_c2SaveCards(l);}catch(e){console.warn('fb21 cards',e);}
       const m=xmap(),k=Object.keys(m).find(z=>norm(z)===norm(name))||name,o={sup:($('f21-sup').value||'').trim().slice(0,600),co:{}};
+      {const dp=$('f32-dept'),d=dp?dp.value:((m[k]||{}).dept||'');if(d)o.dept=d;}
       cos().forEach((c,ci)=>{const rev=$('f21-rev-'+ci)?.value||'',ex=$('f21-exp-'+ci)?.value||'';if(rev||ex)o.co[c]={rev,exp:ex};if(ci===0)setExpenseAccount(name,rev);});
-      if(!o.sup)delete o.sup;if(o.sup||Object.keys(o.co).length)m[k]=o;else delete m[k];put('cc_exp_xero',m);
+      if(!o.sup)delete o.sup;if(o.sup||o.dept||Object.keys(o.co).length)m[k]=o;else delete m[k];put('cc_exp_xero',m);
     });
     $('fb21-xm')?.remove();paint();toast('Expense saved','success');
   };
@@ -40397,7 +40401,8 @@ window._fb25c={P,build,ix:()=>IX,fresh:ixFresh,F,whoAll,rankIds,personalScores,l
       document.querySelectorAll('#fb26-xm [data-rc]').forEach(inp=>{const c=cs.find(k=>String(k.id)===inp.dataset.rc);if(!c)return;c.rates={...(c.rates||{})};const v=num(inp.value);if(v>0)c.rates[name]=Math.round(v);else delete c.rates[name];});
     }
     const o={...(xm[name]||{})};o.desc=($('f26-desc').value||'').trim().slice(0,200);if(!o.desc)delete o.desc;
-    if(fin()){o.co={};cos().forEach((c,ci)=>{const rev=$('f26-rev-'+ci)?.value||'';if(rev)o.co[c]={rev};});if(!Object.keys(o.co).length)delete o.co;}
+    if(fin()){const was=o.co||{};o.co={};cos().forEach((c,ci)=>{const rev=$('f26-rev-'+ci)?.value||'',ce=$('f32-cost-'+ci),cost=ce?ce.value:((was[c]||{}).cost||'');if(rev||cost)o.co[c]={...(rev?{rev}:{}),...(cost?{cost}:{})};});if(!Object.keys(o.co).length)delete o.co;
+      const dp=$('f32-dept');if(dp){if(dp.value)o.dept=dp.value;else delete o.dept;}}
     if(Object.keys(o).length)xm[name]=o;else delete xm[name];
     saveTypes();saveLib(l);put(XK,xm);try{_c2SaveCards(cs);}catch(e){}
     $('fb26-xm')?.remove();rerender();
@@ -40818,7 +40823,7 @@ window.fb28Panel=(function(){
     let draft=0,aw=0,paid=0;
     if(j._streamtime){const r=invIdx().get(j._stId)||{draft:0,await:0,paid:0};draft=r.draft;paid=+j._stPaid||r.paid;aw=+j._stAwaitingPayment||r.await;}
     let issued=j._streamtime?(+j._stInvoiced||aw+paid):0;
-    if(j.invNum){const a=+j.invTotal||0,s=j.invStatus||'draft';if(s==='paid'){paid+=a;issued+=a;}else if(s==='sent'){aw+=a;issued+=a;}else draft+=a;}
+    [j].concat(Array.isArray(j.invOthers)?j.invOthers:[]).forEach(v=>{if(!v||!v.invNum||v.invStatus==='voided')return;const a=+v.invTotal||0,s=v.invStatus||'draft';if(s==='paid'){paid+=a;issued+=a;}else if(s==='sent'){aw+=a;issued+=a;}else draft+=a;});
     return m.i={draft,aw,paid,issued,all:draft+issued};
   }
   function BUD(j){const m=memo(j);if(m.b!=null)return m.b;return m.b=j._streamtime?(+j._finalBudget||0):(_num(j.budget)||T(j).pl);}
@@ -43172,6 +43177,700 @@ input.fb31-name{padding:0 10px;margin-left:-10px;width:calc(100% + 20px);}
   try{window.fb31QuoteOverlay();}catch(e){}
   window.fb31={open,close,send:key=>sendDialog(refOf(key)),status:(key,to)=>setStatus(refOf(key),to),pdf:key=>pdf(refOf(key)),ref:refOf,
     _t:{model,totals,stOf,edits,persist,overlayOne,contacts,paperHTML}};
+})();
+</script>
+<style id="fb32-style">
+/* fb32 (Dec 2026): invoice editing (remove a heading, delete ticked lines, split a merged line, line
+   descriptions, type an amount, live totals, delete a draft), departments and cost accounts on item
+   types and expenses, paste-a-list import, department on invoice lines and in the Xero CSV, and
+   draft values and labels that update everywhere straight away. */
+/* ── invoice lines ── */
+.fb20-paper .fb19-sec .inv-line{flex-wrap:wrap;}
+.fb20-th .fb20-codes span.fb32-dh{width:110px;}
+.fb20-th .fb20-codes.fb32-on span:first-child{width:100px;}
+.fb20-th .fb20-codes.fb32-on span:last-child{width:72px;}
+.fb20-codes.fb32-on .fb20-acc{width:100px;}
+.fb20-codes.fb32-on .fb20-tax{width:72px;}
+.fb20-codes .fb32-dept{width:110px;}
+.fb20-th.fb32-th .x{width:56px;}
+/* room for the extra column while editing: the sheet is a little wider than the printed page */
+@media (min-width:1101px){
+:is(html,#fb19#fb19#fb32) .inv-body.fb32-wide:not(.fb19-preview){padding:32px max(24px,calc((100% - 980px)/2)) 64px!important;}
+:is(html,#fb19#fb19#fb32) .inv-modal.fb19-side-on .inv-body.fb32-wide:not(.fb19-preview){padding-right:calc(296px + max(24px,(100% - 296px - 980px)/2))!important;padding-left:max(24px,calc((100% - 296px - 980px)/2))!important;}
+}
+.fb32-amt{width:88px;text-align:right;font-variant-numeric:tabular-nums;}
+.fb20-paper .inv-lv .fb19-pe{display:inline-flex;}
+.fb32-note{flex:0 0 100%;box-sizing:border-box;display:flex;padding:0 60px 6px 46px;}
+.fb32-note[hidden]{display:none;}
+.fb32-note .fb19-in{flex:1;height:26px;font-size:12px;color:var(--muted);border-color:var(--faint);}
+.fb32-note .fb19-in:focus{color:var(--ink);}
+.fb32-note .fb19-pt{font-size:11.5px;line-height:1.45;color:var(--muted);white-space:pre-wrap;}
+.fb32-note.ro{padding-left:0;}
+.fb32-note.ro .fb19-pt{display:inline!important;}
+.fb19-preview .fb32-note,body.printing .fb32-note{padding-left:5px;padding-right:0;}
+.fb19-preview .fb32-note.empty,body.printing .fb32-note.empty{display:none;}
+@media print{.fb32-note{padding-left:5px;padding-right:0;}.fb32-note.empty{display:none;}}
+.fb19-off-items .fb32-note{display:none!important;}
+.fb19-ib.fb32-on{color:var(--ink);}
+.fb32-gcb{margin:0 2px 0 0;flex:none;}
+.inv-sec-h .fb32-gdel{margin-left:4px;}
+.fb22-bar .fb32-seldel{color:var(--red);}
+.fb22-bar .fb32-seldel:hover{border-color:var(--red);}
+.c2-inv-bar .fb32-deldraft{color:var(--red);}
+.c2-inv-bar .fb32-deldraft:hover{border-color:var(--red);}
+/* ── Settings → Job items ── */
+.fb32-dep{display:grid;grid-template-columns:minmax(0,280px) 1fr 32px;gap:8px 12px;align-items:center;margin-bottom:8px;}
+.fb32-dep input,.fb32-trk input{height:36px;box-sizing:border-box;width:100%;border:1px solid var(--border);border-radius:var(--r-ctl,10px);background:var(--white);font:inherit;font-size:13px;color:var(--ink);padding:0 12px;}
+.fb32-dep input:focus,.fb32-trk input:focus{outline:none;border-color:var(--ink);box-shadow:var(--ring);}
+.fb32-dep .mu,.fb32-trk .mu,.fb32-none{font-size:12px;color:var(--muted);}
+.fb32-dep.ro{grid-template-columns:minmax(0,280px) 1fr;font-size:13px;font-weight:600;padding:8px 0;border-bottom:1px solid var(--faint);margin:0;}
+.fb32-add{display:flex;gap:8px;margin-top:12px;}
+.fb32-add .form-inp{flex:0 1 330px;}
+.fb32-add .fb32-paste{margin-left:auto;}
+.fb32-trk{display:grid;grid-template-columns:minmax(0,280px) 1fr;gap:8px 12px;align-items:center;}
+/* ── Paste a list ── */
+#fb32-imp .modal{max-width:820px;}
+#fb32-imp textarea{width:100%;box-sizing:border-box;min-height:132px;border:1px solid var(--border);border-radius:var(--r-ctl,10px);background:var(--white);color:var(--ink);font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 12px;resize:vertical;tab-size:4;}
+#fb32-imp textarea:focus{outline:none;border-color:var(--ink);box-shadow:var(--ring);}
+#fb32-imp label.lb{display:block;font-size:12px;font-weight:600;color:var(--ink);margin-bottom:8px;}
+.fb32-sum{font-size:13px;line-height:1.5;margin:16px 0 8px;}
+.fb32-sum b{font-weight:700;}
+.fb32-pv-wrap{max-height:300px;overflow:auto;border:1px solid var(--faint);border-radius:var(--r-ctl,10px);}
+.fb32-pv{width:100%;border-collapse:collapse;font-size:12.5px;}
+.fb32-pv th{position:sticky;top:0;background:var(--white);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;}
+.fb32-pv td{padding:8px 12px;border-bottom:1px solid var(--faint);vertical-align:top;}
+.fb32-pv tr:last-child td{border-bottom:none;}
+.fb32-pv tr.no td{color:var(--muted);}
+.fb32-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--off);color:var(--muted);vertical-align:1px;}
+.fb32-tag.new{background:color-mix(in srgb,var(--focus,#2563eb) 14%,transparent);color:var(--ink);}
+.fb32-tag.bad{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);}
+.fb32-chk{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:12px;}
+</style>
+<script id="fb32-script">
+// ═══ fb32 · Invoices and cost codes (Dec 2026) ══════════════════════════════════════════════════
+// 1. Invoice editor (the fb19 page): remove a heading with its lines, tick lines (or a whole
+//    heading) and delete them, split a merged line back into its lines, a description under any
+//    line, type the amount, totals that follow while you type, and Delete draft. All of it goes
+//    through fb19's save, so Undo (toolbar, Cmd/Ctrl+Z and the toast) covers every change.
+// 2. Departments: a managed list (cc_departments), one per item type (cc_item_xero[type].dept)
+//    and expense (cc_exp_xero[name].dept), plus a cost account per item type
+//    (cc_item_xero[type].co[company].cost; expenses already had co[company].exp). Shown in the
+//    Settings → Job items tables and edit windows. "Paste a list" fills them from pasted rows.
+//    Invoice lines take their account code and department from that mapping (fb32Def) and both
+//    can be changed per line; the Xero CSV carries AccountCode and TrackingName1/TrackingOption1.
+//    Per invoice, on the job: invMore = {[invoice number]: {dept, note, parts}} keyed by the line
+//    (its description, plus a counter when two lines read the same). Shared like the other
+//    invoice fields (lib/jobedits.js). Nothing is sent to Xero or Streamtime.
+// 3. Live figures: a change to an invoice or to a job's labels redraws what is on screen (the job
+//    page's Invoices figure and label chips, the job's Invoices tab, the Jobs list and the
+//    Invoices list); the Jobs list's Draft column counts every draft on the job.
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const ls=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(e){return d;}};
+  const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}CACHE=null;};
+  const norm=s=>String(s||'').trim().toLowerCase();
+  const loose=s=>norm(s).replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
+  const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
+  const C=k=>{try{return typeof can!=='function'||!!can(k);}catch(e){return false;}};
+  const fin=()=>C('viewFinancials');
+  const ed=()=>fin()&&C('masterSettings');
+  const admin=()=>{try{return!!(typeof AUTH!=='undefined'&&AUTH&&AUTH.admin)||(typeof can==='function'&&can('manageWorkspace'));}catch(e){return false;}};
+  const undo=(msg,fn,type)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn,type||'success');else toast(msg,type||'success');};
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const R=n=>Math.round((+n||0)*100)/100;
+  const M=n=>{try{return _c2m2(n);}catch(e){return'$'+R(n).toFixed(2);}};
+  const M0=n=>'$'+Math.round(+n||0).toLocaleString('en-NZ');
+  const plural=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
+  const SEP=' — ';
+  const curJob=()=>{try{return jobs.find(x=>x.id===activeJobId)||null;}catch(e){return null;}};
+  const F=()=>window.fb19Inv||null;
+
+  // ───────── The mapping: department, revenue and cost account per item type and expense ─────────
+  const DK='cc_departments',TK='cc_dept_tracking',IX='cc_item_xero',EX='cc_exp_xero';
+  let CACHE=null; // one read of the settings per tick: an invoice asks once per line
+  function maps(){
+    if(CACHE)return CACHE;
+    const obj=k=>{const o=ls(k,{});return o&&typeof o==='object'&&!Array.isArray(o)?o:{};};
+    const cs=ls('cc_xero_cos',null),ac=ls('cc_xero_accounts',null),dp=ls(DK,[]);
+    CACHE={items:obj(IX),exps:obj(EX),cos:Array.isArray(cs)&&cs.length?cs:['Content & Co NZ Limited','C&C Global Limited'],
+      accts:Array.isArray(ac)&&ac.length?ac:[{code:'200',name:'Sales',kind:'rev',tax:'15% GST on Income'}],
+      depts:(Array.isArray(dp)?dp:[]).filter(x=>typeof x==='string'&&x.trim())};
+    setTimeout(()=>{CACHE=null;},0);
+    return CACHE;
+  }
+  const depts=()=>maps().depts.slice();
+  const trackName=()=>{const v=ls(TK,'');return typeof v==='string'&&v.trim()?v.trim():'Department';};
+  const keyIn=(o,name)=>Object.keys(o||{}).find(x=>norm(x)===norm(name))||Object.keys(o||{}).find(x=>loose(x)===loose(name))||null;
+  const accLabel=code=>{const a=maps().accts.find(x=>String(x.code)===String(code));return a?`${a.code} - ${a.name||''}`.replace(/ - $/,''):String(code||'');};
+  function itemInfo(name){const m=maps(),k=keyIn(m.items,name),x=k?m.items[k]:null,c=x&&x.co&&x.co[m.cos[0]]||{};return x?{dept:x.dept||'',rev:c.rev||'',cost:c.cost||''}:null;}
+  function expInfo(name){
+    const m=maps(),k=keyIn(m.exps,name),x=k?m.exps[k]:null,c=x&&x.co&&x.co[m.cos[0]]||{};let rev=c.rev||'';
+    if(!rev){try{rev=_expAccount(name)||'';}catch(e){}}
+    return x||rev?{dept:x&&x.dept||'',rev,cost:c.exp||''}:null;
+  }
+  window.fb32ItemInfo=itemInfo;window.fb32ExpInfo=expInfo;window.fb32Depts=depts;
+  // The expense type behind an invoice line named after a Streamtime expense's description
+  function expTypeOf(j,name){
+    try{const n=norm(name),e=(typeof stExpenses!=='undefined'&&Array.isArray(stExpenses)?stExpenses:[]).find(x=>(String(x.jobNumber)===String(j.id)||(j._stId&&String(x.jobId)===String(j._stId)))&&x.itemName&&norm(_stHtmlText(x.description||x.itemName||''))===n);
+      if(e)return e.itemName;}catch(e){}
+    return name;
+  }
+  // What a line gets when nothing was chosen for it: {acc, dept}. "Design — Artwork (50%)" → Artwork.
+  function def(j,desc){
+    const d=String(desc||'').replace(/ \(\d+(?:\.\d+)?%\)$/,''),i=d.indexOf(SEP),g=i>0?d.slice(0,i):'',name=(i>0?d.slice(i+SEP.length):d).replace(/ \(\d+\)$/,'');
+    let x=null;
+    if(g==='Expenses')x=expInfo(name)||expInfo(expTypeOf(j||{},name));
+    else x=itemInfo(name);
+    return{acc:x&&x.rev||'',dept:x&&x.dept||''};
+  }
+  window.fb32Def=def;
+
+  // ───────── Per-invoice extras on the job: department, description and merge history per line ─────────
+  const nOf=j=>String(j&&j.invNum||'');
+  const more=j=>{const o=j&&j.invMore&&j.invMore[nOf(j)];return o&&typeof o==='object'?o:{};};
+  const occ=descs=>{const seen={};return descs.map(d=>{const k=seen[d]||0;seen[d]=k+1;return k?d+'\u0001'+k:d;});};
+  const keysOf=m=>occ(m.map(r=>F().descOf(r)));
+  function setMore(j,nx){
+    const all={...(j.invMore||{})},o={};
+    ['dept','note','parts'].forEach(f=>{if(nx[f]&&Object.keys(nx[f]).length)o[f]=nx[f];});
+    if(Object.keys(o).length)all[nOf(j)]=o;else delete all[nOf(j)];
+    j.invMore=Object.keys(all).length?all:null;
+  }
+  const same=(a,b)=>JSON.stringify(a==null?null:a)===JSON.stringify(b==null?null:b);
+  const KEEP=['invMore','invAccounts','invTaxOff'];
+  function keepLater(j){setTimeout(()=>{try{const nv=j._native||{};const ch=KEEP.filter(k=>!same(nv[k],j[k]));if(ch.length)_keepJobEdits(j,ch);}catch(e){}},0);}
+  let PEND=null; // a merge about to be saved: the lines that went into it
+  // Called by fb19's save with the new lines, before they are stored: carry each line's extras to
+  // where the line now sits, and keep a renamed or moved line's account, GST and department.
+  window.fb32PreSave=function(j,m){
+    const f=F();if(!f||!j)return;
+    const old=f.model(j),ok=keysOf(old),nk=keysOf(m),cur=more(j),nx={dept:{},note:{},parts:{}};
+    m.forEach((r,i)=>{
+      const o=r._i0!=null?ok[r._i0]:null,x=r._x||{};
+      ['dept','note','parts'].forEach(k=>{const v=(k in x)?x[k]:(o!=null&&cur[k]?cur[k][o]:undefined);if(v!=null&&v!==''&&!(Array.isArray(v)&&!v.length))nx[k][nk[i]]=v;});
+      delete r._x;
+    });
+    if(PEND&&PEND.job===j.id&&PEND.n===nOf(j)&&Date.now()-PEND.t<1000){const i=m.findIndex(r=>r._i0===PEND.i0);if(i>=0&&m.length<old.length)nx.parts[nk[i]]=PEND.parts;}
+    PEND=null;
+    const acc={...(j.invAccounts||{})},n=nOf(j),tax=new Set((j.invTaxOff||{})[n]||[]);let ca=false,ct=false;
+    m.forEach((r,i)=>{
+      if(r._i0==null||!old[r._i0])return;const od=f.descOf(old[r._i0]),nd=f.descOf(r);if(od===nd)return;
+      const still=m.some(x=>x!==r&&f.descOf(x)===od),d0=def(j,od),d1=def(j,nd);
+      if(acc[od]!=null&&acc[nd]==null){acc[nd]=acc[od];if(!still)delete acc[od];ca=true;}
+      else if(acc[od]==null&&acc[nd]==null&&d0.acc&&d0.acc!==d1.acc){acc[nd]=d0.acc;ca=true;}
+      if(tax.has(od)){tax.add(nd);if(!still)tax.delete(od);ct=true;}
+      if(!nx.dept[nk[i]]&&d0.dept&&d0.dept!==d1.dept)nx.dept[nk[i]]=d0.dept;
+    });
+    if(ca)j.invAccounts=Object.keys(acc).length?acc:null;
+    if(ct)j.invTaxOff={...(j.invTaxOff||{}),[n]:[...tax]};
+    setMore(j,nx);
+    keepLater(j);
+  };
+  // The department a line carries: its own choice, else its item's ('-' = none on purpose)
+  const deptOf=(j,desc,own)=>own==='-'?'':(own||def(j,desc).dept||'');
+
+  // ───────── The invoice page: what fb32 adds to each line, heading and bar ─────────
+  const isEdit=b=>!!b.querySelector('.fb19-sec [data-ed]');
+  function deptSel(j,r,i,k,mo){
+    const f=F(),own=(mo.dept||{})[k]||'',d0=def(j,f.descOf(r)).dept,list=depts();
+    const extra=own&&own!=='-'&&!list.includes(own)?`<option value="${E(own)}" selected>${E(own)}</option>`:'';
+    return`<select class="fb19-in fb32-dept" data-dept="${i}" data-fk="p${i}" aria-label="Department for ${E(r.name)}" title="Department for this line. It goes to Xero as a tracking category"><option value="">${d0?E(d0)+' · default':'No department'}</option>${extra}${list.map(d=>`<option value="${E(d)}"${d===own?' selected':''}>${E(d)}</option>`).join('')}${d0?`<option value="-"${own==='-'?' selected':''}>No department</option>`:''}</select>`;
+  }
+  function decorate(j){
+    const b=$('inv-body'),f=F();if(!b||!f||!j||!f.fixed(j))return;
+    const edit=isEdit(b),m=f.model(j),keys=keysOf(m),mo=more(j),gs=f.grpOf(m),showDept=edit&&fin();
+    b.classList.toggle('fb32-wide',showDept);
+    if(edit){const th=b.querySelector('.fb20-th');if(th)th.classList.add('fb32-th');}
+    if(showDept){const hc=b.querySelector('.fb20-th .fb20-codes');if(hc&&!hc.querySelector('.fb32-dh')){hc.classList.add('fb32-on');hc.firstElementChild.insertAdjacentHTML('afterend','<span class="fb32-dh">Department</span>');}}
+    b.querySelectorAll('.fb19-sec .inv-line[data-li]').forEach(row=>{
+      if(row.dataset.fb32)return;row.dataset.fb32='1';
+      const i=+row.dataset.li,r=m[i],k=keys[i];if(!r)return;
+      const note=(mo.note||{})[k]||'';
+      if(!edit){if(note)row.insertAdjacentHTML('beforeend',`<span class="fb32-note ro"><span class="fb19-pt">${E(note)}</span></span>`);row.style.flexWrap='wrap';return;}
+      if(showDept){const cc=row.querySelector('.fb20-codes'),ac=cc&&cc.querySelector('.fb20-acc');if(ac){cc.classList.add('fb32-on');ac.insertAdjacentHTML('afterend',deptSel(j,r,i,k,mo));
+        const tx=cc.querySelector('.fb20-tax');if(tx)[...tx.options].forEach(o=>{if(o.value==='15')o.textContent='15%';});}}
+      const lv=row.querySelector('.inv-lv');
+      if(lv){const amt=num(_c2Totals([r],null).rows[0].amount);lv.innerHTML=`<span class="fb19-pt">${E(M(amt))}</span><span class="fb19-pe"><input class="fb19-in fb32-amt" data-amt="${i}" data-fk="a${i}" inputmode="decimal" value="${amt.toFixed(2)}" aria-label="Amount for ${E(r.name)}" title="Type the amount for this line. The rate changes to match"></span>`;}
+      const del=row.querySelector('[data-del]');
+      if(del){
+        const parts=(mo.parts||{})[k];
+        del.insertAdjacentHTML('beforebegin',(parts&&parts.length>1?`<button type="button" class="fb19-ib no-print" data-unmerge="${i}" title="Split back into the ${parts.length} lines that were merged" aria-label="Split ${E(r.name)} back into ${parts.length} lines"><i class="ti ti-arrows-split-2" aria-hidden="true"></i></button>`:'')
+          +`<button type="button" class="fb19-ib no-print${note?' fb32-on':''}" data-noteadd="${i}" aria-expanded="${note?'true':'false'}" title="${note?'Description':'Add a description under this line'}" aria-label="Description for ${E(r.name)}"><i class="ti ti-align-left" aria-hidden="true"></i></button>`);
+        del.title='Delete line';del.setAttribute('aria-label',`Delete line ${r.name}`);
+      }
+      row.insertAdjacentHTML('beforeend',`<span class="fb32-note${note?'':' empty'}"${note?'':' hidden'}><input class="fb19-in fb19-pe" data-note="${i}" data-fk="n${i}" maxlength="400" value="${E(note)}" placeholder="Description. It prints under the line" aria-label="Description for ${E(r.name)}"><span class="fb19-pt">${E(note)}</span></span>`);
+    });
+    if(!edit)return;
+    b.querySelectorAll('.fb19-sec[data-gi]').forEach(sec=>{
+      const h=sec.querySelector('.inv-sec-h');if(!h||h.dataset.fb32)return;h.dataset.fb32='1';
+      const gi=+sec.dataset.gi,g=gs[gi];if(!g)return;const nm=g.name||'No heading',n=g.idx.length;
+      h.insertAdjacentHTML('afterbegin',`<input type="checkbox" class="fb22-cb fb32-gcb no-print" data-gsel="${gi}" aria-label="Tick every line under ${E(nm)}" title="Tick every line under this heading">`);
+      h.insertAdjacentHTML('beforeend',`<button type="button" class="fb19-ib del fb32-gdel no-print" data-gdel="${gi}" title="Remove this heading and its ${plural(n,'line')} from the invoice" aria-label="Remove heading ${E(nm)} and its ${plural(n,'line')}"><i class="ti ti-trash" aria-hidden="true"></i></button>`);
+    });
+    const bar=$('fb22-bar');
+    if(bar&&!bar.querySelector('[data-seldel]')){const clr=bar.querySelector('[data-selclr]');if(clr)clr.insertAdjacentHTML('beforebegin','<button type="button" class="fb19-btn fb32-seldel" data-seldel="1"><i class="ti ti-trash" aria-hidden="true"></i>Delete</button>');}
+    const top=b.querySelector('.c2-inv-bar');
+    if(top&&!top.querySelector('.fb32-deldraft')&&canDeleteDraft(j))top.insertAdjacentHTML('beforeend',`<button type="button" class="d-action fb32-deldraft" onclick="fb32DeleteDraft()" title="Delete this draft invoice. The job and its plan stay as they are"><i class="ti ti-trash" style="font-size:12px;" aria-hidden="true"></i> Delete draft</button>`);
+    syncSel();
+  }
+  // ticks follow fb19's selection (a redraw that keeps the selection used to lose the ticks)
+  function syncSel(){
+    const f=F(),b=$('inv-body');if(!f||!b)return;
+    b.querySelectorAll('.fb22-cb[data-sel]').forEach(c=>{c.checked=f.SEL.has(+c.dataset.sel);});
+    b.querySelectorAll('.fb19-sec[data-gi]').forEach(sec=>{const g=sec.querySelector('[data-gsel]');if(!g)return;const cbs=[...sec.querySelectorAll('.fb22-cb[data-sel]')],n=cbs.filter(c=>c.checked).length;g.checked=n>0&&n===cbs.length;g.indeterminate=n>0&&n<cbs.length;});
+    try{f.selBar();}catch(e){}
+    const d=b.querySelector('#fb22-bar [data-seldel]');if(d)d.disabled=!f.SEL.size;
+  }
+  wrapFn('renderInvoice',f=>function(j){const r=f.apply(this,arguments);try{decorate(j);}catch(e){console.warn('fb32 invoice',e);}return r;});
+
+  // The toast after a removal offers Undo for exactly that change
+  function undoToast(j,msg){
+    const f=F(),u=f.UNDO[f.UNDO.length-1];
+    UNDO_ONE=()=>{const cur=f.invJob();
+      if(!cur||cur.id!==j.id||f.UNDO[f.UNDO.length-1]!==u){toast('Other changes were made since. Use Undo at the top of the invoice to step back','info',6000);return;}
+      window.fb20InvUndo();};
+    toast(`${msg}<button type="button" class="fb20-undo" onclick="fb32InvUndoGo()">Undo</button>`,'success',8000);
+  }
+  let UNDO_ONE=null;
+  window.fb32InvUndoGo=function(){const g=UNDO_ONE;UNDO_ONE=null;if(g)g();else toast('Nothing to undo','info');};
+  const amtOf=r=>num(_c2Totals([r],null).rows[0].amount);
+  function removeLines(j,idx,msg){
+    const f=F(),m=f.model(j),set=new Set(idx.filter(i=>m[i]));
+    if(!set.size)return false;
+    if(set.size>=m.length){toast(canDeleteDraft(j)?'An invoice needs at least one line. To remove everything, use Delete draft':'An invoice needs at least one line','warn',5000);return false;}
+    const before=f.UNDO.length?f.UNDO[f.UNDO.length-1]:null,n0=(j.invLines||[]).length;
+    f.save(j,m.filter((r,i)=>!set.has(i)));
+    if(f.UNDO[f.UNDO.length-1]===before||(j.invLines||[]).length===n0)return false; // fb19 refused (payments exceed the total)
+    undoToast(j,msg);return true;
+  }
+
+  // While typing a quantity, rate or amount: the line, its heading and the totals follow. Saved on blur or Enter.
+  function liveTotals(j,src){
+    const f=F(),b=$('inv-body');if(!f||!b)return;
+    const m=f.model(j),off=f.taxOff(j),amts=[];let exOff=0;
+    b.querySelectorAll('.fb19-sec .inv-line[data-li]').forEach(row=>{
+      const i=+row.dataset.li,r=m[i];if(!r)return;
+      const q=row.querySelector('[data-ed$=",qty"]'),u=row.querySelector('[data-ed$=",unit"]'),a=row.querySelector('[data-amt]');if(!q||!u||!a)return;
+      const qv=num(q.value),qty=r.mins!=null&&Math.abs(qv-Math.round(r.qty*10000)/10000)<1e-9?r.mins/60:qv;
+      let amt;
+      if(src===a){amt=R(num(a.value));u.value=(qty?amt/qty:amt).toFixed(2);}
+      else{amt=R(qty*num(u.value));if(src===q||src===u)a.value=amt.toFixed(2);}
+      amts[i]=amt;if(off.has(f.descOf(r)))exOff+=amt;
+      row.classList.toggle('c2-inv-line-neg',amt<0);
+      const pt=row.querySelector('.inv-lv .fb19-pt');if(pt)pt.textContent=M(amt);
+    });
+    f.grpOf(m).forEach((g,gi)=>{const e=b.querySelector(`.fb19-sec[data-gi="${gi}"] .fb20-hs`);if(e)e.textContent=M(R(g.idx.reduce((s,i)=>s+(amts[i]||0),0)));});
+    const tots=b.querySelector('.fb20-tots');if(!tots)return;
+    const a=f.adjOf(j),base=R(amts.reduce((s,x)=>s+(x||0),0)),ip=a.inst>0&&a.inst<100?a.inst:0,instAmt=R(base*(ip||100)/100),disc=a.disc>0?R(instAmt*Math.min(a.disc,100)/100):0;
+    const ex=R(instAmt-disc),gst=j.invNoGst?0:R((ex-exOff)*0.15),rows=[...tots.querySelectorAll('.fb20-tr')];
+    const set=(row,v)=>{const e=row&&row.querySelector('.v');if(e)e.textContent=v;};
+    set(rows[0],M(base));
+    rows.forEach(r=>{const k=(r.querySelector('[data-adj]')||{}).dataset;if(!k)return;if(k.adj==='inst')set(r,ip?M(instAmt):'—');else if(k.adj==='disc')set(r,disc?'−'+M(disc):'—');});
+    set(rows[rows.length-2],M(gst));set(rows[rows.length-1],M(R(ex+gst)));
+  }
+  document.addEventListener('input',e=>{
+    const t=e.target;if(!t.closest||!t.closest('#inv-body .fb19-sec'))return;
+    if(!(t.dataset.amt!=null||/,(qty|unit)$/.test(t.dataset.ed||'')))return;
+    const f=F(),j=f&&f.invJob();if(j&&f.fixed(j))try{liveTotals(j,t);}catch(x){}
+  });
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.closest||!t.closest('#inv-body'))return;
+    const f=F(),j=f&&f.invJob();if(!j||!f.fixed(j))return;
+    const d=t.dataset;
+    if(d.gsel!=null){const sec=t.closest('.fb19-sec');if(sec)sec.querySelectorAll('.fb22-cb[data-sel]').forEach(c=>{if(t.checked)f.SEL.add(+c.dataset.sel);else f.SEL.delete(+c.dataset.sel);});syncSel();return;}
+    if(d.sel!=null){setTimeout(syncSel,0);return;}
+    const m=f.model(j);
+    if(d.amt!=null){const r=m[+d.amt];if(!r)return;const amt=R(num(t.value));
+      if(Math.abs(amt-amtOf(r))<0.005){t.value=amtOf(r).toFixed(2);return;}
+      if(r.mins!=null&&r.qty)r.unit=amt/(r.mins/60);else if(r.qty)r.unit=amt/r.qty;else{r.qty=1;delete r.mins;r.unit=amt;}
+      // a rate that does not land on whole cents becomes one line for the amount
+      if(Math.abs(amtOf(r)-amt)>0.004||Math.abs(R(r.unit)-r.unit)>1e-6){r.qty=1;delete r.mins;r.unit=amt;}
+      setTimeout(()=>f.save(j,m),0);return;}
+    if(d.dept==null&&d.note==null)return;
+    const i=+(d.dept!=null?d.dept:d.note),k=keysOf(m)[i];if(k==null)return;
+    f.UNDO.push({id:j.id,s:f.snap(j)});if(f.UNDO.length>60)f.UNDO.shift();
+    const cur=JSON.parse(JSON.stringify(more(j))),fld=d.dept!=null?'dept':'note',v=d.dept!=null?t.value:t.value.trim().slice(0,400);
+    cur[fld]=cur[fld]||{};if(v)cur[fld][k]=v;else delete cur[fld][k];
+    setMore(j,cur);_keepJobEdits(j,['invMore']);f.undoBtn();
+    if(fld==='note'){t.value=v;const w=t.closest('.fb32-note');if(w){w.classList.toggle('empty',!v);const p=w.querySelector('.fb19-pt');if(p)p.textContent=v;}
+      const nb=document.querySelector(`#inv-body [data-noteadd="${i}"]`);if(nb)nb.classList.toggle('fb32-on',!!v);}
+  });
+  // a merge is about to happen: remember what goes into it (before fb19's own click handler runs)
+  document.addEventListener('click',e=>{
+    const t=e.target.closest&&e.target.closest('#inv-body [data-merge]');if(!t||t.disabled)return;
+    const f=F(),j=f&&f.invJob();if(!j||!f.fixed(j))return;
+    const m=f.model(j),keys=keysOf(m),mo=more(j),idx=[...f.SEL].filter(i=>m[i]).sort((a,b)=>a-b);if(idx.length<2)return;
+    const parts=[];idx.forEach(i=>{const k=keys[i],was=(mo.parts||{})[k];
+      if(was&&was.length>1&&Math.abs(was.reduce((s,p)=>s+amtOf(p),0)-amtOf(m[i]))<0.005){parts.push(...was);return;} // already a merge: keep its own lines
+      const p={name:m[i].name,qty:m[i].qty,unit:m[i].unit};if(m[i].mins!=null)p.mins=m[i].mins;
+      const dp=(mo.dept||{})[k],nt=(mo.note||{})[k];if(dp)p.dept=dp;if(nt)p.note=nt;parts.push(p);});
+    PEND={job:j.id,n:nOf(j),i0:m[idx[0]]._i0,parts,t:Date.now()};
+  },true);
+  let DEL0=null; // the single-line delete is fb19's: offer Undo for it too
+  document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('#inv-body [data-del]');DEL0=null;if(!t||t.disabled)return;const f=F(),j=f&&f.invJob();if(j)DEL0={j,u:f.UNDO[f.UNDO.length-1]||null};},true);
+  document.addEventListener('click',e=>{
+    const f=F();if(!f)return;
+    if(e.target.closest&&e.target.closest('#inv-body [data-selclr]')){setTimeout(syncSel,0);return;}
+    if(DEL0){const d=DEL0;DEL0=null;if(f.invJob()===d.j&&f.UNDO.length&&f.UNDO[f.UNDO.length-1]!==d.u)undoToast(d.j,'Line deleted');}
+  });
+  document.addEventListener('click',e=>{
+    const t=e.target.closest&&e.target.closest('#inv-body [data-gdel],#inv-body [data-seldel],#inv-body [data-unmerge],#inv-body [data-noteadd]');if(!t||t.disabled)return;
+    const f=F(),j=f&&f.invJob();if(!j||!f.fixed(j))return;const d=t.dataset,m=f.model(j);
+    if(d.noteadd!=null){const row=t.closest('.inv-line'),w=row&&row.querySelector('.fb32-note'),inp=w&&w.querySelector('input');if(!w)return;
+      if(!w.hidden&&!inp.value.trim()&&w.classList.contains('empty')){w.hidden=true;t.setAttribute('aria-expanded','false');return;}
+      w.hidden=false;t.setAttribute('aria-expanded','true');inp.focus();return;}
+    if(d.gdel!=null){const g=f.grpOf(m)[+d.gdel];if(!g)return;const nm=g.name||'No heading';
+      removeLines(j,g.idx,`“${E(nm)}” and its ${plural(g.idx.length,'line')} removed from this invoice`);return;}
+    if(d.seldel!=null){const idx=[...f.SEL].filter(i=>m[i]);if(!idx.length){toast('Tick the lines to delete first','warn');return;}
+      removeLines(j,idx,`${plural(idx.length,'line')} deleted`);return;}
+    if(d.unmerge!=null){const i=+d.unmerge,r=m[i],parts=(more(j).parts||{})[keysOf(m)[i]];if(!r||!parts||parts.length<2)return;
+      const sum=R(parts.reduce((s,p)=>s+amtOf(p),0)),changed=Math.abs(sum-amtOf(r))>0.004;
+      const rows=parts.map(p=>{const o={g:r.g,name:p.name,qty:p.qty,unit:p.unit,_x:{dept:p.dept||'',note:p.note||'',parts:null}};if(p.mins!=null)o.mins=p.mins;return o;});
+      const used=new Set(m.filter((x,k)=>k!==i&&x.g===r.g).map(x=>x.name));rows.forEach(o=>{let nm=o.name,c=1;while(used.has(nm))nm=`${o.name} (${++c})`;o.name=nm;used.add(nm);});
+      m.splice(i,1,...rows);const before=f.UNDO[f.UNDO.length-1];
+      f.save(j,m);if(f.UNDO[f.UNDO.length-1]===before)return;
+      undoToast(j,`Split back into ${rows.length} lines${changed?' at their amounts before the merge':''}`);return;}
+  });
+
+  // ───────── Delete a draft invoice ─────────
+  const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts'];
+  const PERNUM=['invAlloc','invKeys','invMore','invAdj','invTaxOff','invShow','invIntro','invTerms','invRefs','invSentTo','invXero'];
+  function canDeleteDraft(j){
+    return!!j&&!!j.invNum&&(!j.invStatus||j.invStatus==='draft')&&!(Array.isArray(j.invPayments)&&j.invPayments.length)&&!(Array.isArray(j.creditNotes)&&j.creditNotes.length)
+      &&C('editJobs')&&fin()&&j.status!=='archived';
+  }
+  window.fb32DeleteDraft=function(){
+    const j=curJob();if(!j)return;
+    if(!canDeleteDraft(j)){toast('Only a draft with no payments can be deleted','warn');return;}
+    const n=nOf(j),was={};IK.concat(PERNUM).forEach(k=>{was[k]=j[k]==null?null:JSON.parse(JSON.stringify(j[k]));});
+    IK.forEach(k=>{j[k]=null;});j.splitInvoices=[];
+    PERNUM.forEach(k=>{const o=j[k];if(o&&typeof o==='object'&&!Array.isArray(o)&&n in o){const c={...o};delete c[n];j[k]=Object.keys(c).length?c:null;}});
+    _keepJobEdits(j,IK.concat(PERNUM));
+    try{logActivity(j.id,MY_PERSON,'invoice_deleted',`Draft invoice #${E(n)} deleted`);}catch(e){}
+    try{closeInvoice();}catch(e){}
+    try{renderStats(j);}catch(e){}
+    undo(`Draft invoice #${E(n)} deleted`,()=>{
+      const cur=jobs.find(x=>x.id===j.id)||j;
+      if(cur.invNum){ // another invoice was opened since: the restored draft waits beside it
+        const s={};IK.forEach(k=>{s[k]=was[k];});cur.invOthers=[...(Array.isArray(cur.invOthers)?cur.invOthers:[]),s];
+      }else IK.forEach(k=>{cur[k]=was[k];});
+      PERNUM.forEach(k=>{const o=was[k];if(o&&typeof o==='object'&&!Array.isArray(o)&&n in o)cur[k]={...(cur[k]||{}),[n]:o[n]};});
+      _keepJobEdits(cur,IK.concat(PERNUM,['invOthers']));
+      try{logActivity(cur.id,MY_PERSON,'invoice_lines',`Draft invoice #${E(n)} restored`);}catch(e){}
+      try{if(activeJobId===cur.id)renderStats(cur);}catch(e){}
+    });
+  };
+
+  // ───────── Xero CSV: account code and department on every line ─────────
+  function xeroCsv(j){
+    const f=F(),q=s=>`"${String(s==null?'':s).replace(/"/g,'""')}"`,off=f.taxOff(j),a=f.adjOf(j),mo=more(j),tn=trackName();
+    const lines=j.invLines||[],keys=occ(lines.filter(l=>!f.isAdj(l,a)).map(l=>String(l.desc||'')));let mi=0;
+    const rows=['ContactName,InvoiceNumber,Description,Quantity,UnitAmount,TaxType,AccountCode,TrackingName1,TrackingOption1'];
+    _c2Totals(lines,null).rows.forEach((l,i)=>{
+      const adj=f.isAdj(lines[i],a),k=adj?null:keys[mi++],d0=adj?{acc:'',dept:''}:def(j,l.desc);
+      const own=(j.invAccounts||{})[String(l.desc||'').trim()],m=/^Expenses — (.+)$/.exec(String(l.desc||''));
+      let acc=own||d0.acc;if(!acc){try{acc=(m&&_expAccount(m[1]))||'';}catch(e){}}acc=acc||'200';
+      const dept=adj?'':deptOf(j,l.desc,(mo.dept||{})[k]),note=adj?'':((mo.note||{})[k]||'');
+      const tax=j.invNoGst||off.has(l.desc)?'ZERORATED':'OUTPUT2',desc=l.desc+(note?SEP+note:'');
+      const tail=`"${tax}",${q(acc)},${q(dept?tn:'')},${q(dept)}`;
+      rows.push(l.mins!=null?`${q(j.company)},${q(j.invNum)},${q(`${desc} (${_c2QtyLabel(l)} @ ${M(l.unit)}/h)`)},1,${l.amount},${tail}`
+        :`${q(j.company)},${q(j.invNum)},${q(desc)},${Math.round(l.qty*10000)/10000},${R(l.unit)},${tail}`);
+    });
+    return rows.join('\n');
+  }
+  window.fb32XeroCsv=j=>{const f=F();j=j||curJob();return j&&f&&f.fixed(j)?xeroCsv(j):'';};
+  wrapFn('copyInvoiceToXero',f=>function(){
+    const j=curJob(),x=F();if(!j||!x||!x.fixed(j))return f.apply(this,arguments);
+    let csv;try{csv=xeroCsv(j);}catch(e){console.warn('fb32 xero csv',e);return f.apply(this,arguments);}
+    const ok=()=>toast('Xero CSV copied, with account codes and departments','success'),no=()=>toast('Could not copy. Allow clipboard access for this page and try again','warn');
+    try{navigator.clipboard.writeText(csv).then(ok,no);}catch(e){no();}
+  });
+
+  // ───────── Live figures: drafts and labels show everywhere straight away ─────────
+  const realInv=v=>!!v&&!!v.invNum&&(!!v.invStatus||(Array.isArray(v.invLines)&&v.invLines.length>0)||(Array.isArray(v.invPayments)&&v.invPayments.length>0));
+  const exOfInv=v=>{try{if(Array.isArray(v.invLines)&&v.invLines.length)return _c2Totals(v.invLines,null).ex;}catch(e){}return +v.invTotal||0;};
+  function draftsOf(j){
+    let n=0,v=0;
+    [j].concat(Array.isArray(j.invOthers)?j.invOthers:[]).forEach(s=>{if(!realInv(s)||(s.invStatus&&s.invStatus!=='draft'))return;n++;v+=exOfInv(s);});
+    try{(typeof stInvoices!=='undefined'&&Array.isArray(stInvoices)?stInvoices:[]).forEach(i=>{if(!((j._stId&&i.jobId===j._stId)||String(i.jobNumber||'')===String(j.id)))return;if(!/draft/i.test(String(i.invoiceStatus&&i.invoiceStatus.name||'')))return;n++;v+=(+i.totalAmountExTax||0);});}catch(e){}
+    return{n,v};
+  }
+  window.fb32DraftsOf=draftsOf;
+  // The job page's Invoices figure: "$4,200 issued · $1,300 draft"
+  window.fb32InvVal=function(j,iv){
+    iv=iv||{n:0,v:0};const d=draftsOf(j);
+    const a=iv.n?`<b>${M0(iv.v)}</b> issued`:(d.n?'':'None issued');
+    const b=d.n?`<b>${M0(d.v)}</b> ${d.n>1?`in ${d.n} drafts`:'draft'}`:'';
+    return a&&b?`${a} · ${b}`:(a||b);
+  };
+  const vis=el=>!!el&&el.offsetParent!==null;
+  let liveT=null,liveJobs=new Set();
+  function liveNow(){
+    const ids=liveJobs;liveJobs=new Set();
+    try{window.fb28&&window.fb28.bump&&window.fb28.bump();}catch(e){}
+    const j=curJob();
+    try{ // the open job: Invoices figure, Invoices tab and label chips
+      if(j&&vis($('view-detail'))){
+        const sp=document.querySelector('#view-detail [data-fb32-inv]');
+        if(sp&&typeof window.fb7InvoicesOf==='function'){const h=window.fb32InvVal(j,window.fb7InvoicesOf(j));if(sp.innerHTML!==h)sp.innerHTML=h;}
+        const tab=$('dtab-invoices');if(tab&&!tab.classList.contains('hidden')&&typeof renderJobInvoicesTab==='function')renderJobInvoicesTab();
+        if(typeof activeLabels!=='undefined'&&!same(activeLabels,j.labels||[])){activeLabels=[...(j.labels||[])];renderLabels();}
+      }
+    }catch(e){console.warn('fb32 live job',e);}
+    try{ // the Jobs list, when it is the page on screen
+      const tb=$('jobs-tbody');
+      if(tb&&vis(tb)&&[...ids].some(id=>tb.querySelector(`.job-cb[data-id="${CSS.escape(String(id))}"]`))){
+        let sc=tb.parentElement;while(sc&&sc!==document.body&&!(sc.scrollHeight>sc.clientHeight+4&&/auto|scroll/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;
+        const y=sc&&sc!==document.body?sc.scrollTop:null;renderJobs();if(y!=null)sc.scrollTop=y;
+      }
+    }catch(e){console.warn('fb32 live jobs',e);}
+    try{const il=$('invoices-list');if(vis(il)&&!$('inv-modal')?.classList.contains('on')&&typeof renderInvoices==='function')renderInvoices();}catch(e){}
+  }
+  const live=id=>{if(id!=null)liveJobs.add(id);clearTimeout(liveT);liveT=setTimeout(liveNow,30);};
+  window.fb32Live=live;
+  const WATCH=/^(inv|labels$|creditNotes$|splitInvoices$|_c2Paid)/;
+  wrapFn('_keepJobEdits',f=>function(j,keys){const r=f.apply(this,arguments);try{if(j&&Array.isArray(keys)&&keys.some(k=>WATCH.test(k)))live(j.id);}catch(e){}return r;});
+  wrapFn('dbUpdateJob',f=>function(id,patch){const r=f.apply(this,arguments);try{if(patch&&('labels' in patch||Object.keys(patch).some(k=>WATCH.test(k))))live(id);}catch(e){}return r;});
+  // the invoice list behind a closed invoice shows what was just changed
+  wrapFn('closeInvoice',f=>function(){const r=f.apply(this,arguments);try{const j=curJob();live(j&&j.id);}catch(e){}return r;});
+
+  // ───────── Settings → Job items: Department and Cost account columns, the Departments card ─────────
+  const itemsTab=()=>{try{return(typeof _settActiveTab!=='undefined'&&_settActiveTab)==='items';}catch(e){return false;}};
+  const mu=t=>`<span class="mu">${t}</span>`;
+  function usage(name){
+    const m=maps();let it=0,ex=0;
+    try{LINE_ITEMS.forEach(t=>{const k=keyIn(m.items,t);if(k&&m.items[k].dept===name)it++;});EXPENSE_ITEMS.forEach(t=>{const k=keyIn(m.exps,t);if(k&&m.exps[k].dept===name)ex++;});}catch(e){}
+    return{it,ex};
+  }
+  function deptCardHTML(){
+    const l=depts(),e_=ed();
+    const rows=l.map((d,i)=>{const u=usage(d),txt=u.it||u.ex?[u.it?plural(u.it,'item type'):'',u.ex?plural(u.ex,'expense'):''].filter(Boolean).join(', '):'Not used yet';
+      return e_?`<div class="fb32-dep"><input value="${E(d)}" maxlength="40" aria-label="Department name" onchange="fb32Dept('rename',${i},this.value)"><span class="mu">${txt}</span><button type="button" class="fb21-x" title="Remove ${E(d)}" aria-label="Remove department ${E(d)}" onclick="fb32Dept('del',${i})"><i class="ti ti-trash" aria-hidden="true"></i></button></div>`
+        :`<div class="fb32-dep ro"><span>${E(d)}</span><span class="mu" style="font-weight:400;">${txt}</span></div>`;}).join('');
+    return`<div class="sett-card" id="fb32-dept-card"><div class="sett-card-hd">Departments</div><div class="sett-card-body">
+      <div class="fb5-exp-hint">Give each item type and expense a department, with its revenue and cost accounts, so the P&amp;L in Xero lines up with the right part of the studio. An invoice line starts with its item’s department and account code, and both can be changed on the line. Saved in this browser. Nothing is sent to Xero.</div>
+      ${rows||'<p class="fb32-none">No departments yet.'+(e_?' Add the first one below, or paste your list of items, departments and codes.':'')+'</p>'}
+      ${e_?`<div class="fb32-add"><input id="fb32-dep-new" class="form-inp" maxlength="40" placeholder="Add a department, for example Studio" aria-label="New department" onkeydown="if(event.key==='Enter')fb32Dept('add')"><button type="button" class="d-action" onclick="fb32Dept('add')"><i class="ti ti-plus" style="font-size:11px" aria-hidden="true"></i> Add</button><button type="button" class="d-action fb32-paste" onclick="fb32Import()" title="Paste rows of item name, department, revenue code and cost code from a spreadsheet"><i class="ti ti-clipboard-text" style="font-size:13px;" aria-hidden="true"></i> Paste a list</button></div>
+      <div class="fb21-sub">Xero tracking category</div>
+      <div class="fb32-trk"><input id="fb32-trk" value="${E(trackName())}" maxlength="60" aria-label="Xero tracking category name" onchange="fb32Dept('track',0,this.value)"><span class="mu">The name of the tracking category in Xero that holds these departments. It goes in the invoice CSV beside each line’s department.</span></div>`:''}
+    </div></div>`;
+  }
+  function decorateSettings(){
+    if(!itemsTab()||!fin())return;
+    const sc=$('settings-scroll');if(!sc)return;
+    const m=maps(),co0=m.cos[0];
+    const addCols=(tbl,re,cells)=>{
+      if(!tbl||tbl.dataset.fb32)return;tbl.dataset.fb32='1';
+      const th=[...tbl.querySelectorAll('thead th')].find(x=>/^Revenue account$/.test(x.textContent.trim()));if(!th)return;
+      th.insertAdjacentHTML('afterend','<th>Cost account</th><th>Department</th>');
+      tbl.querySelectorAll('tbody tr').forEach(tr=>{
+        const mm=re.exec(tr.getAttribute('onclick')||'');
+        if(!mm){const td=tr.querySelector('td[colspan]');if(td)td.colSpan=td.colSpan+2;return;}
+        const c=cells(+mm[1]),last=tr.lastElementChild;if(!c||!last)return;
+        last.insertAdjacentHTML('beforebegin',`<td>${c.cost?E(accLabel(c.cost)):mu('Default')}</td><td>${c.dept?E(c.dept):mu('None')}</td>`);
+      });
+    };
+    try{addCols(sc.querySelector('#jp-lib-card table.fb21-xt'),/fb26Edit\((\d+)\)/,i=>{const t=LINE_ITEMS[i];if(t==null)return null;const x=itemInfo(t)||{};return{cost:x.cost,dept:x.dept};});}catch(e){console.warn('fb32 items',e);}
+    let expCard=null;
+    try{const xt=[...sc.querySelectorAll('table.fb21-xt')].find(t=>!t.closest('#jp-lib-card')&&t.querySelector('tr[onclick*="fb21ExpEdit"],thead'));expCard=xt&&xt.closest('.sett-card');
+      addCols(xt,/fb21ExpEdit\((\d+)\)/,i=>{const t=EXPENSE_ITEMS[i];if(t==null)return null;const k=keyIn(m.exps,t),x=k?m.exps[k]:{};return{cost:((x.co||{})[co0]||{}).exp,dept:x.dept};});}catch(e){console.warn('fb32 expenses',e);}
+    sc.querySelectorAll('table.fb21-xt:not([data-fb32])').forEach(t=>{t.dataset.fb32='1';});
+    if(!$('fb32-dept-card')){const at=expCard||$('jp-lib-card');if(at)at.insertAdjacentHTML('afterend',deptCardHTML());}
+  }
+  function repaintDept(){const c=$('fb32-dept-card');if(c)c.remove();document.querySelectorAll('#settings-scroll table.fb21-xt[data-fb32]').forEach(t=>{delete t.dataset.fb32;});try{const s=$('settings-scroll'),y=s&&s.scrollTop;renderSettings();const s2=$('settings-scroll');if(s2&&y!=null)s2.scrollTop=y;}catch(e){}}
+  let OBS=null,OBS_EL=null;
+  function watchSettings(){
+    const sc=$('settings-scroll');if(!sc||OBS_EL===sc)return;
+    if(OBS)OBS.disconnect();OBS_EL=sc;
+    OBS=new MutationObserver(()=>{try{if(itemsTab()&&(sc.querySelector('table.fb21-xt:not([data-fb32])')||!$('fb32-dept-card')))decorateSettings();}catch(e){}});
+    OBS.observe(sc,{childList:true,subtree:true});
+  }
+  wrapFn('renderSettings',f=>function(){const r=f.apply(this,arguments);try{watchSettings();decorateSettings();}catch(e){console.warn('fb32 settings',e);}return r;});
+
+  const snapSettings=()=>({d:localStorage.getItem(DK),ix:localStorage.getItem(IX),ex:localStorage.getItem(EX),ac:localStorage.getItem('cc_xero_accounts'),
+    ea:JSON.stringify(typeof EXPENSE_ACCOUNTS!=='undefined'?EXPENSE_ACCOUNTS:{}),li:typeof LINE_ITEMS!=='undefined'?LINE_ITEMS.slice():null});
+  function restoreSettings(s){
+    [[DK,s.d],[IX,s.ix],[EX,s.ex],['cc_xero_accounts',s.ac]].forEach(([k,v])=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}});
+    try{const ea=JSON.parse(s.ea);Object.keys(EXPENSE_ACCOUNTS).forEach(k=>delete EXPENSE_ACCOUNTS[k]);Object.assign(EXPENSE_ACCOUNTS,ea);localStorage.setItem('cc_expense_accounts',JSON.stringify(EXPENSE_ACCOUNTS));}catch(e){}
+    try{if(s.li&&!same(s.li,LINE_ITEMS)){LINE_ITEMS.length=0;s.li.forEach(t=>LINE_ITEMS.push(t));localStorage.setItem('cc_line_items',JSON.stringify(LINE_ITEMS));}}catch(e){}
+    CACHE=null;repaintDept();
+  }
+  const cleanDept=v=>String(v||'').replace(/\s+/g,' ').trim().slice(0,40);
+  window.fb32Dept=function(op,i,val){
+    if(!ed()){toast('Changing departments needs the “Master settings” and “View financials” permissions','warn');return;}
+    const l=depts(),was=snapSettings();
+    if(op==='track'){const v=String(val||'').replace(/\s+/g,' ').trim().slice(0,60);put(TK,v||'Department');const inp=$('fb32-trk');if(inp)inp.value=trackName();toast('Saved','success');return;}
+    if(op==='add'){
+      const inp=$('fb32-dep-new'),v=cleanDept(val!=null?val:inp&&inp.value);
+      if(!v){toast('Type a department name first','warn');inp&&inp.focus();return;}
+      if(l.some(x=>norm(x)===norm(v))){toast('That department is already in the list','warn');inp&&inp.select();return;}
+      l.push(v);put(DK,l);repaintDept();setTimeout(()=>$('fb32-dep-new')?.focus(),30);return;
+    }
+    const old=l[i];if(old==null)return;
+    const remap=to=>{[IX,EX].forEach(k=>{const o=ls(k,{})||{};let ch=false;Object.keys(o).forEach(n=>{if(o[n]&&o[n].dept===old){if(to)o[n].dept=to;else delete o[n].dept;ch=true;}});if(ch)put(k,o);});};
+    if(op==='rename'){
+      const v=cleanDept(val);
+      if(!v||v===old){repaintDept();return;}
+      if(l.some((x,k)=>k!==i&&norm(x)===norm(v))){toast('That department is already in the list','warn');repaintDept();return;}
+      l[i]=v;put(DK,l);remap(v);repaintDept();
+      undo(`${E(old)} renamed to ${E(v)}`,()=>restoreSettings(was));return;
+    }
+    if(op==='del'){
+      const u=usage(old);l.splice(i,1);put(DK,l);remap('');repaintDept();
+      undo(`${E(old)} removed${u.it||u.ex?` and cleared from ${plural(u.it+u.ex,'item')}`:''}`,()=>restoreSettings(was));
+    }
+  };
+
+  // The edit windows: Department on both, Cost account beside Revenue account on item types
+  const deptOpts=cur=>{const l=depts();return'<option value="">None</option>'+l.map(d=>`<option value="${E(d)}"${d===cur?' selected':''}>${E(d)}</option>`).join('')+(cur&&!l.includes(cur)?`<option value="${E(cur)}" selected>${E(cur)}</option>`:'');};
+  const costOpts=cur=>{const all=maps().accts,l=all.filter(a=>a.kind==='exp'),use=l.length?l:all;
+    return'<option value="">Default</option>'+use.map(a=>`<option value="${E(a.code)}"${String(a.code)===String(cur||'')?' selected':''}>${E(accLabel(a.code))}</option>`).join('')+(cur&&!use.some(a=>String(a.code)===String(cur))?`<option value="${E(cur)}" selected>${E(cur)}</option>`:'');};
+  const deptField=(cur,dis)=>`<div class="fb20-f" style="margin-bottom:16px;"><label for="f32-dept">Department <span>(optional)</span></label><select id="f32-dept"${dis?' disabled':''}>${deptOpts(cur)}</select>${depts().length?'':'<div class="fb21-tax">No departments yet. Add them under Departments on this page</div>'}</div>`;
+  if(typeof window.fb26Edit==='function'){const _e=window.fb26Edit;
+    window.fb26Edit=function(i){
+      const r=_e.apply(this,arguments);
+      try{const md=$('fb26-xm'),t=LINE_ITEMS[i];if(md&&t!=null&&fin()){
+        const m=maps(),k=keyIn(m.items,t),x=k?m.items[k]:{},dis=!ed();
+        const desc=$('f26-desc');if(desc&&!$('f32-dept'))desc.closest('.fb20-f').insertAdjacentHTML('afterend',deptField(x.dept||'',dis));
+        m.cos.forEach((c,ci)=>{const rev=$('f26-rev-'+ci);if(!rev||$('f32-cost-'+ci))return;const cur=((x.co||{})[c]||{}).cost||'';
+          rev.closest('.fb20-f').insertAdjacentHTML('afterend',`<div class="fb20-f"><label for="f32-cost-${ci}">Cost account</label><select id="f32-cost-${ci}"${dis?' disabled':''}>${costOpts(cur)}</select><div class="fb21-tax">Where the cost of this work is coded</div></div>`);});
+      }}catch(e){console.warn('fb32 item edit',e);}
+      return r;
+    };
+  }
+  if(typeof window.fb21ExpEdit==='function'){const _e=window.fb21ExpEdit;
+    window.fb21ExpEdit=function(i){
+      const r=_e.apply(this,arguments);
+      try{const md=$('fb21-xm'),t=EXPENSE_ITEMS[i];if(md&&t!=null&&fin()){
+        const m=maps(),k=keyIn(m.exps,t),x=k?m.exps[k]:{};
+        const sup=$('f21-sup');if(sup&&!$('f32-dept'))sup.closest('.fb20-f').insertAdjacentHTML('afterend',deptField(x.dept||'',!admin()));
+        md.querySelectorAll('label[for^="f21-exp-"]').forEach(l=>{l.textContent='Cost account';});
+      }}catch(e){console.warn('fb32 expense edit',e);}
+      return r;
+    };
+  }
+
+  // ───────── Paste a list: item name, department, revenue code, cost code ─────────
+  function splitRow(line,tab){
+    if(tab)return line.split('\t').map(c=>c.trim().replace(/^"(.*)"$/,'$1').replace(/""/g,'"'));
+    const out=[];let cur='',q=false;
+    for(let i=0;i<line.length;i++){const ch=line[i];
+      if(q){if(ch==='"'){if(line[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=ch;}
+      else if(ch==='"')q=true;else if(ch===','){out.push(cur.trim());cur='';}else cur+=ch;}
+    out.push(cur.trim());return out;
+  }
+  // "200", "200 - Sales", "Sales (200)" → {code, name}; '' → null; anything else → {bad:true}
+  function parseCode(s){
+    s=String(s||'').trim();if(!s||/^[-–—]$/.test(s))return null;
+    let m=/^([A-Za-z0-9][\w.\/-]{0,11})(?:\s*[-–—:·]\s*(.+))?$/.exec(s);
+    if(m&&/\d/.test(m[1]))return{code:m[1],name:(m[2]||'').trim()};
+    m=/^(.*?)[\s(]+(\d[\w.\/-]{1,11})\)?$/.exec(s);if(m)return{code:m[2],name:m[1].replace(/[-–—:·\s]+$/,'').trim()};
+    return{bad:true,raw:s};
+  }
+  function parseList(text){
+    const lines=String(text||'').replace(/\r/g,'').split('\n').filter(l=>l.trim());
+    const tab=lines.some(l=>l.includes('\t'));
+    let rows=lines.map(l=>splitRow(l,tab));
+    if(rows.length&&(/^(item|job line|line|name|type|expense)/i.test(rows[0][0]||'')&&/dep|area|team/i.test(rows[0][1]||'')||/^dep/i.test(rows[0][1]||'')&&/code|rev|acc/i.test(rows[0][2]||'')))rows=rows.slice(1);
+    const m=maps(),haveD=m.depts,haveA=new Set(m.accts.map(a=>String(a.code)));
+    const types=typeof LINE_ITEMS!=='undefined'?LINE_ITEMS:[],exps=typeof EXPENSE_ITEMS!=='undefined'?EXPENSE_ITEMS:[];
+    const find=(list,n)=>list.find(x=>norm(x)===norm(n))||list.find(x=>loose(x)===loose(n))||null;
+    const seen=new Set();
+    return rows.map(c=>{
+      const name=String(c[0]||'').trim(),dRaw=cleanDept(c[1]),rev=parseCode(c[2]),cost=parseCode(c[3]);
+      const dept=dRaw?(haveD.find(x=>norm(x)===norm(dRaw))||dRaw):'';
+      const o={name,dept,deptNew:!!dept&&!haveD.some(x=>norm(x)===norm(dept)),rev,cost,item:name?find(types,name):null,exp:name?find(exps,name):null};
+      o.revNew=!!(rev&&!rev.bad&&!haveA.has(String(rev.code)));o.costNew=!!(cost&&!cost.bad&&!haveA.has(String(cost.code)));
+      o.dup=!!name&&seen.has(loose(name));if(name)seen.add(loose(name));
+      o.empty=!dept&&!rev&&!cost;
+      return o;
+    }).filter(o=>o.name);
+  }
+  window.fb32ParseList=parseList;
+  let IMP=[];
+  function impPreview(){
+    const ta=$('fb32-imp-ta'),box=$('fb32-imp-pv'),go=$('fb32-imp-go');if(!ta||!box)return;
+    IMP=parseList(ta.value);
+    if(!IMP.length){box.innerHTML='';if(go)go.disabled=true;return;}
+    const addNew=!!$('fb32-imp-new')?.checked;
+    const hit=IMP.filter(r=>(r.item||r.exp)&&!r.empty),miss=IMP.filter(r=>!r.item&&!r.exp),newD=[...new Set(IMP.filter(r=>r.deptNew&&(r.item||r.exp||addNew)).map(r=>r.dept))];
+    const codes=new Set();IMP.forEach(r=>{if(!(r.item||r.exp||addNew))return;if(r.revNew)codes.add(String(r.rev.code));if(r.costNew)codes.add(String(r.cost.code));});
+    const bad=IMP.filter(r=>(r.rev&&r.rev.bad)||(r.cost&&r.cost.bad)).length;
+    const code=(c,isNew)=>!c?mu('No change'):c.bad?`${E(c.raw)}<span class="fb32-tag bad">Not a code</span>`:`${E(c.code)}${c.name?' '+mu(E(c.name)):''}${isNew?'<span class="fb32-tag new">New</span>':''}`;
+    const what=r=>r.item&&r.exp?'Item type and expense':r.item?'Item type':r.exp?'Expense':(addNew?'<span class="fb32-tag new" style="margin-left:0;">New item type</span>':'<span class="fb32-tag bad" style="margin-left:0;">No match</span>');
+    box.innerHTML=`<p class="fb32-sum" role="status"><b>${hit.length} of ${plural(IMP.length,'row')}</b> ${hit.length===1?'matches':'match'} an item type or expense.${miss.length?` ${plural(miss.length,'row')} ${miss.length===1?'has':'have'} no match${addNew?' and will be added as new item types':' and will be skipped'}.`:''}${newD.length?` ${plural(newD.length,'new department')} will be added.`:''}${codes.size?` ${plural(codes.size,'new account code')} will be added to the Xero accounts list.`:''}${bad?` ${plural(bad,'code')} could not be read and will be left as it is.`:''}</p>
+      <div class="fb32-pv-wrap" tabindex="0" role="region" aria-label="Preview of the pasted rows"><table class="fb32-pv"><thead><tr><th>Name in your list</th><th>Matches</th><th>Department</th><th>Revenue code</th><th>Cost code</th></tr></thead><tbody>
+      ${IMP.map(r=>{const m=r.item||r.exp,nm=m&&norm(m)!==norm(r.name)?`${E(r.name)} ${mu('→ '+E(m))}`:E(r.name);
+        return`<tr class="${m||addNew?'':'no'}"><td>${nm}${r.dup?'<span class="fb32-tag">Listed twice, the last one wins</span>':''}</td><td>${what(r)}</td><td>${r.dept?E(r.dept)+(r.deptNew?'<span class="fb32-tag new">New</span>':''):mu('No change')}</td><td>${code(r.rev,r.revNew)}</td><td>${code(r.cost,r.costNew)}</td></tr>`;}).join('')}
+      </tbody></table></div>
+      ${miss.length?`<label class="fb32-chk"><input type="checkbox" id="fb32-imp-new"${addNew?' checked':''} onchange="fb32ImpPreview()"> Add the ${miss.length===1?'row with no match as a new item type':plural(miss.length,'row')+' with no match as new item types'}</label>`:''}`;
+    if(go){const n=hit.length+(addNew?miss.length:0);go.disabled=!n;go.textContent=n?`Apply to ${plural(n,'item')}`:'Apply';}
+  }
+  window.fb32ImpPreview=impPreview;
+  window.fb32Import=function(){
+    if(!ed()){toast('Importing codes needs the “Master settings” and “View financials” permissions','warn');return;}
+    $('fb32-imp')?.remove();
+    const back=document.activeElement,co0=maps().cos[0];
+    const m=document.createElement('div');m.className='modal-bg on fb20-x';m.id='fb32-imp';
+    m.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fb32-imp-t">
+      <div class="modal-hd"><span class="modal-hd-title" id="fb32-imp-t">Paste a list of departments and codes</span><button class="modal-x" aria-label="Close" data-x="1"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+      <div class="modal-bd">
+        <label class="lb" for="fb32-imp-ta">Copy the rows from your spreadsheet and paste them here</label>
+        <textarea id="fb32-imp-ta" spellcheck="false" placeholder="Item name&#9;Department&#9;Revenue code&#9;Cost code&#10;Design &amp; Artwork&#9;Studio&#9;210&#9;310&#10;Photography&#9;Production&#9;220 - Production sales&#9;320"></textarea>
+        <p class="fb20-note" style="margin-top:12px;"><i class="ti ti-info-circle" aria-hidden="true"></i><span>One row per item type or expense, in this column order: name, department, revenue code, cost code. Tabs (straight from a spreadsheet) or commas both work. Leave a cell empty to keep what is already set. Codes are set for ${E(co0)}.</span></p>
+        <div id="fb32-imp-pv"></div>
+      </div>
+      <div class="modal-ft"><span style="margin-right:auto"></span><button class="modal-cancel" data-x="1">Cancel</button><button class="modal-save" id="fb32-imp-go" disabled onclick="fb32ImpApply()">Apply</button></div></div>`;
+    document.body.appendChild(m);
+    const close=()=>{m.remove();try{back&&back.focus&&back.focus();}catch(e){}};
+    m._close=close;
+    m.addEventListener('mousedown',e=>{if(e.target===m)close();});
+    m.addEventListener('click',e=>{if(e.target.closest('[data-x]'))close();});
+    m.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.stopPropagation();close();return;}
+      if(e.key!=='Tab')return;
+      const fs=[...m.querySelectorAll('button:not([disabled]),textarea,input,[tabindex="0"]')].filter(x=>x.getClientRects().length);if(!fs.length)return;
+      const a=fs[0],z=fs[fs.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}
+    });
+    let t=null;$('fb32-imp-ta').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(impPreview,180);});
+    setTimeout(()=>$('fb32-imp-ta')?.focus(),30);
+  };
+  window.fb32ImpApply=function(){
+    if(!ed())return;
+    const ta=$('fb32-imp-ta');if(ta)IMP=parseList(ta.value);
+    const addNew=!!$('fb32-imp-new')?.checked,was=snapSettings();
+    const m=maps(),co0=m.cos[0],xi=JSON.parse(JSON.stringify(m.items)),xe=JSON.parse(JSON.stringify(m.exps)),dl=m.depts.slice(),al=m.accts.map(a=>({...a}));
+    let n=0,added=0;
+    const okc=c=>c&&!c.bad?String(c.code):'';
+    const needAcc=(c,kind)=>{if(!c||c.bad)return;const a=al.find(x=>String(x.code)===String(c.code));
+      if(!a)al.push({code:String(c.code),name:c.name||'',kind,tax:kind==='exp'?'15% GST on Expenses':'15% GST on Income'});else if(!a.name&&c.name)a.name=c.name;};
+    IMP.forEach(r=>{
+      let item=r.item;const exp=r.exp;
+      if(!item&&!exp){if(!addNew)return;item=r.name.slice(0,80);if(!LINE_ITEMS.some(x=>norm(x)===norm(item))){LINE_ITEMS.push(item);added++;}}
+      else if(r.empty)return;
+      const rev=okc(r.rev),cost=okc(r.cost);
+      if(r.dept&&!dl.some(x=>norm(x)===norm(r.dept)))dl.push(r.dept);
+      needAcc(r.rev,'rev');needAcc(r.cost,'exp');
+      if(item){const k=keyIn(xi,item)||item,o={...(xi[k]||{})};if(r.dept)o.dept=r.dept;
+        if(rev||cost){o.co={...(o.co||{})};const c={...(o.co[co0]||{})};if(rev){c.rev=rev;delete c.st;}if(cost)c.cost=cost;o.co[co0]=c;}
+        xi[k]=o;}
+      if(exp){const k=keyIn(xe,exp)||exp,o={...(xe[k]||{})};if(r.dept)o.dept=r.dept;
+        if(rev||cost){o.co={...(o.co||{})};const c={...(o.co[co0]||{})};if(rev){c.rev=rev;delete c.st;}if(cost)c.exp=cost;o.co[co0]=c;}
+        xe[k]=o;if(rev){try{setExpenseAccount(exp,rev);}catch(e){}}}
+      n++;
+    });
+    if(!n){toast('Nothing in the list matches an item type or expense','warn');return;}
+    put(IX,xi);put(EX,xe);put(DK,dl);put('cc_xero_accounts',al);
+    if(added){try{localStorage.setItem('cc_line_items',JSON.stringify(LINE_ITEMS));}catch(e){}}
+    const md=$('fb32-imp');if(md&&md._close)md._close();
+    repaintDept();
+    undo(`Departments and codes set on ${plural(n,'item')}${added?`, ${plural(added,'new item type')} added`:''}`,()=>restoreSettings(was));
+  };
+
+  // Undo on the invoice restores the extras too
+  try{const f=F();if(f&&!f.SNAP.includes('invMore'))f.SNAP.push('invMore');}catch(e){}
 })();
 </script>
 </body>
