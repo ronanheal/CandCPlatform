@@ -33152,7 +33152,7 @@ tr.jb3-detail>td{padding:0!important;background:var(--off);border-top:0!importan
     const j=curJob();if(!j||!tr)return;
     let d=document.getElementById('jb3d_'+it.id);
     if(!d){d=document.createElement('tr');d.className='jb3-detail';d.id='jb3d_'+it.id;tr.after(d);}
-    d.innerHTML=`<td></td><td colspan="${Math.max(1,tr.children.length-1)}">${detailHTML(j,it)}</td>`;
+    d.innerHTML=window.fb35?'':`<td></td><td colspan="${Math.max(1,tr.children.length-1)}">${detailHTML(j,it)}</td>`; // fb35 draws an opened item as rows of the table
   }
   window._jb3ToggleItem=function(id){
     const it=findItem(id);const tr=document.getElementById('item_'+id);if(!it||!tr)return;
@@ -42345,7 +42345,7 @@ tr.fb30-open .fb30-info{background:var(--white);}
       h+=`<div class="fb30-info${can?' can':''}${open?'':' fb30-clamp'}" data-fb30-edit="${E(it.id)}"${can?` role="button" tabindex="0" title="Click to edit" aria-label="Edit additional information for ${nm}"`:''}><div class="fb30-rt">${info.html}</div>${can?'<i class="ti ti-pencil fb30-pen" aria-hidden="true"></i>':''}</div>`;
       h+=`<div class="fb30-meta"${info.src==='st'?'':' hidden'}>${info.src==='st'?'<span class="fb30-src" title="This text is the item description from Streamtime. Editing it here changes Rosella only."><i class="ti ti-refresh" aria-hidden="true"></i>From Streamtime</span>':''}<button type="button" class="fb30-link" data-fb30-more="${E(it.id)}" hidden>Show all</button></div>`;
     }
-    if(open&&can){
+    if(open&&can&&!window.fb35){
       h+=`<div class="fb30-qa" role="group" aria-label="Add to ${nm}"><button type="button" data-fb30-qa="member" data-id="${E(it.id)}"><i class="ti ti-user-plus" aria-hidden="true"></i>Add team member</button><span class="dot" aria-hidden="true">·</span><button type="button" data-fb30-qa="check" data-id="${E(it.id)}"><i class="ti ti-list-check" aria-hidden="true"></i>Add checklist item</button><span class="dot" aria-hidden="true">·</span><button type="button" data-fb30-qa="note" data-id="${E(it.id)}"><i class="ti ti-pencil" aria-hidden="true"></i>${info.html?'Edit':'Add'} additional information</button></div>`;
     }
     return h;
@@ -42363,10 +42363,11 @@ tr.fb30-open .fb30-info{background:var(--white);}
       const editing=!!(ED&&String(ED.id)===String(it.id));
       let row=$('fb30r_'+it.id);
       const info=infoOf(j,it);
-      if(!info.html&&!editing&&!(open&&can)){if(row)row.remove();return;}
+      let anchor=tr;try{if(window.fb35)anchor=window.fb35.rows(j,it,tr,open)||tr;}catch(e){console.warn('fb35 rows',e);} // fb35: the opened item's sub-rows come first
+      if(!info.html&&!editing&&!(open&&can&&!window.fb35)){if(row)row.remove();return;}
       if(!row){row=document.createElement('tr');row.className='fb30-row';row.id='fb30r_'+it.id;}
       row.classList.toggle('fb30-open',open);
-      if(tr.nextElementSibling!==row)tr.after(row);
+      if(anchor.nextElementSibling!==row)anchor.after(row);
       const sig=(editing?'E':'V')+(open?1:0)+(can?1:0)+info.src+'|'+info.html;
       if(row.dataset.sig!==sig||(editing&&!row.contains(ED.el))){
         row.dataset.sig=sig;
@@ -44751,6 +44752,271 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
   };
 
   window.fb33={contacts,billOf,mode:()=>MODE,setMode,setStatus,send:a=>{const j=curJob();if(j)sendDialog(j,!!a);},pay:()=>{const j=curJob();if(j)return payDialog(j);}};
+})();
+</script>
+<style id="fb35-style">
+/* ── fb35 · Job plan: an opened item reads as rows of the same table (Dec 2026) ──
+   item → one row per person → checklist lines → dates → quick actions → additional information */
+#phases-wrap tr.jb3-detail{display:none;}
+.items-t tbody tr.fb35-sub{cursor:default;}
+:is(html,#fb35#fb35#fb35#fb35#fb35#fb35) .items-t tbody tr.fb35-sub>td{background:var(--surface-2,var(--off))!important;padding:7px 10px;height:36px;box-sizing:border-box;font-size:12.5px;line-height:1.3;color:var(--ink-2,var(--ink));vertical-align:middle;}
+:is(html,#fb35#fb35#fb35#fb35#fb35#fb35) .items-t tbody tr.fb35-sub>td.fb35-g{padding-left:16px;}
+.items-t tbody tr.fb35-on>td.i-name>span:first-of-type{font-weight:600;}
+.fb35-n{display:flex;align-items:center;gap:8px;min-width:0;padding-left:18px;}
+.fb35-slot{width:22px;height:22px;flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);font-size:15px;}
+.fb35-av{width:22px;height:22px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font:600 9px/1 var(--font);}
+.fb35-av.off{opacity:.5;}
+.fb35-nm{color:var(--ink);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.fb35-rl{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.fb35-tx{min-width:0;overflow-wrap:anywhere;color:var(--ink);}
+.fb35-ck.done .fb35-tx{color:var(--muted);text-decoration:line-through;}
+.fb35-mut{color:var(--muted);}
+.fb35-over{color:var(--red);font-weight:600;}
+.fb35-x,.fb35-tick{all:unset;box-sizing:border-box;cursor:pointer;width:22px;height:22px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--muted);font-size:15px;}
+.fb35-x{margin-left:auto;font-size:13px;opacity:0;transition:opacity .12s,background .12s;}
+tr.fb35-sub:hover .fb35-x,tr.fb35-sub:focus-within .fb35-x{opacity:1;}
+.fb35-x:hover,.fb35-tick:hover{background:var(--faint);color:var(--ink);}
+.fb35-ck.done .fb35-tick,.fb35-ck.done .fb35-slot{color:var(--ok);}
+.fb35-x:focus-visible,.fb35-tick:focus-visible,.fb35-qa button:focus-visible,button.fb35-st:focus-visible{outline:none;box-shadow:var(--ring,0 0 0 2px var(--ink));opacity:1;}
+td.fb35-h{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+td.fb35-h b{font-weight:500;color:var(--ink);}
+td.fb35-s{text-align:right;white-space:nowrap;}
+button.fb35-st{appearance:none;-webkit-appearance:none;cursor:pointer;margin:0;}
+.fb35-qa{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-left:10px;}
+.fb35-qa button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:var(--r-pill,999px);font:500 12px/1 var(--font);color:var(--ink-2,var(--muted));transition:background .12s,color .12s;}
+.fb35-qa button i{font-size:13px;color:var(--muted);}
+.fb35-qa button:hover{background:var(--faint);color:var(--ink);}
+.fb35-qa .dot{color:var(--muted);opacity:.6;font-size:12px;user-select:none;}
+:is(html,#fb35#fb35#fb35#fb35#fb35#fb35) input.fb35-ck-in{all:unset;box-sizing:border-box;flex:1;min-width:0;height:22px;font:400 12.5px/22px var(--font);color:var(--ink);cursor:text;}
+:is(html,#fb35#fb35#fb35#fb35#fb35#fb35) input.fb35-ck-in::placeholder{color:var(--muted);}
+.fb35-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
+/* the additional information row (fb30) joins the same run of rows when its item is open */
+:is(html,#fb35#fb35#fb35#fb35#fb35#fb35) .items-t tbody tr.fb30-row.fb30-open>td{background:var(--surface-2,var(--off))!important;}
+:is(html,#fb35#fb35#fb35#fb35#fb35#fb35) tr.fb30-row.fb30-open>td.fb30-c{padding:3px 10px 4px 59px!important;}
+:is(html,#fb35#fb35#fb35#fb35#fb35#fb35) .fb35-nogrip tr.fb30-row.fb30-open>td.fb30-c{padding-left:46px!important;}
+tr.fb30-open .fb30-info{background:transparent;padding:5px 8px;gap:8px;border-radius:8px;align-items:flex-start;}
+tr.fb30-open .fb30-info:not(.can){padding-left:38px;}
+tr.fb30-open .fb30-info.can:hover{background:var(--faint);box-shadow:none;}
+tr.fb30-open .fb30-info .fb30-pen{order:-1;opacity:1;width:22px;flex:none;text-align:center;font-size:15px;margin-top:2px;}
+tr.fb30-open .fb30-info .fb30-rt{color:var(--ink);}
+tr.fb30-open .fb30-meta{margin:0 0 4px 38px;}
+tr.fb30-open .fb30-ed{margin:5px 6px 5px 8px;}
+.fb30-info.can:focus-visible{box-shadow:var(--ring,0 0 0 2px var(--ink));}
+@media (hover:none){.fb35-x{opacity:1;}}
+@media (prefers-reduced-motion:reduce){.fb35-x,.fb35-qa button{transition:none;}}
+</style>
+<script id="fb35-script">
+// ── fb35 · Job plan: an opened item is laid out as rows of the plan table (Dec 2026) ──────
+//  Under an opened item, aligned to its columns: one row per person (avatar, name, role, their
+//  hours on the item, their own status, × to take them off), then the checklist lines, the
+//  item's dates, a quiet row of quick actions, and the additional information (fb30's row and
+//  editor). It replaces the three-box panel jb3 drew; that row stays in the page, hidden, as the
+//  "this item is open" marker the other blocks look for.
+//  Kept on the job in j.itemX[itemId] through _keepJobEdits, like the checklist and note:
+//    ps  {personKey:'open'|'ip'|'done'}  a person's own status on the item
+//    off [personKey]                      Streamtime assignees taken off the item here
+//  Nothing is written to Streamtime. Rows are only built for items that are open.
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const C=k=>{try{return can(k);}catch(e){return true;}};
+  const job=()=>(typeof jobs!=='undefined'&&jobs.find(x=>x.id===activeJobId))||null;
+  const locked=j=>!j||j.status==='archived'||j.status==='complete';
+  const ro=()=>locked(job())||!C('editJobPlan');
+  const stRo=()=>locked(job())||!C('jobStatus');
+  const find=id=>{for(const ph of (phases||[]))for(const it of (ph.items||[]))if(String(it.id)===String(id))return{ph,it};return null;};
+  const keep=j=>{try{_keepJobEdits(j,['itemX']);}catch(e){try{saveData();}catch(x){}}};
+  const xOf=(j,it,make)=>{if(!j)return null;if(!j.itemX){if(!make)return null;j.itemX={};}if(!j.itemX[it.id]&&make)j.itemX[it.id]={};return j.itemX[it.id]||null;};
+  const undo=(msg,fn)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn,'success');else toast(msg,'success');};
+  const redraw=()=>{try{renderPhases();}catch(e){}};
+  const ADD=new Set(); // items whose "add a checklist item" line is showing
+  const ST={open:['Not started','ib-p'],ip:['In play','ib-ip'],done:['Complete','ib-c']};
+  const NEXT={open:'ip',ip:'done',done:'open'};
+
+  // Streamtime assignments by plan item, grouped once per data load
+  let asgC=null;
+  function asgFor(stId){
+    const a=(typeof stJobAssignments!=='undefined'&&stJobAssignments)||[];
+    if(!asgC||asgC.a!==a||asgC.n!==a.length){const m=new Map();for(const r of a){if(!r)continue;const k=String(r.jobItemId);const l=m.get(k);if(l)l.push(r);else m.set(k,[r]);}asgC={a,n:a.length,m};}
+    return asgC.m.get(String(stId))||[];
+  }
+  // Who is on an item: logged time, Streamtime assignments, to-dos on it, and people added here
+  function team(j,it){
+    const m=new Map();
+    const get=(k,p)=>{let e=m.get(k);if(!e){e={k,name:p.name||'Someone',initials:p.initials||'?',color:p.color||'#999',role:(people[k]&&people[k].role)||p.role||'',active:p.active!==false&&!p._archived,log:0,plan:0,st:'',src:{}};m.set(k,e);}return e;};
+    if(it._stId!=null){
+      const filed=new Set();
+      try{(_perfLT().byItem.get(it._stId)||[]).forEach(lt=>{
+        if(!lt.jobItemUser||lt.jobItemUser.jobItemId!==it._stId)return;const u=stUsersById[lt.userId];if(!u)return;
+        const e=get(u.key||'st_'+lt.userId,u);e.log+=lt.minutes||0;e.src.log=1;filed.add(e.k);
+      });}catch(e){}
+      asgFor(it._stId).forEach(a=>{
+        const u=stUsersById[a.userId];if(!u)return;
+        const e=get(u.key||'st_'+a.userId,u);e.src.asg=1;e.plan+=a.totalPlannedMinutes||0;e.st=(a.jobItemUserStatus&&a.jobItemUserStatus.name)||e.st;
+        if(!filed.has(e.k)&&a.totalLoggedMinutes){e.log+=a.totalLoggedMinutes;e.src.log=1;}
+      });
+    }
+    try{Object.keys(todoData||{}).forEach(pk=>{const pd=todoData[pk],p=people[pk];if(!pd||!p)return;Object.values(pd).forEach(wd=>{if(!wd)return;[1,2,3,4,5].forEach(d=>(wd[d]||[]).forEach(t=>{
+      if(t._fromST||t._loggedEntry)return; // counted from Streamtime's logged time above
+      const jm=t.jobId===j.id||(t.job&&String(t.job).match(/^(\d+)/)?.[1]===String(j.id));
+      if(!jm||!_taskMatchesItem(t,it,phases))return;
+      const e=get(pk,p),mins=Math.round((t.hours||0)*60);e.src.todo=1;if(t.done)e.log+=mins;else e.plan+=mins;
+    }));});});}catch(e){}
+    const x=xOf(j,it)||{};
+    (Array.isArray(x.team)?x.team:[]).forEach(k=>{const p=people[k];if(p)get(k,p).src.x=1;});
+    const off=new Set(Array.isArray(x.off)?x.off:[]);
+    const out=[...m.values()].filter(e=>!(off.has(e.k)&&!e.src.x&&!e.log&&!e.src.todo));
+    out.forEach(e=>{
+      const own=x.ps&&x.ps[e.k];
+      e.status=ST[own]?own:/complete/i.test(e.st)?'done':(e.log>0||/progress|play/i.test(e.st))?'ip':'open';
+      e.rm=!e.log&&!e.src.todo; // time logged or to-dos planned keep a person on the item
+    });
+    return out.sort((a,b)=>(b.log+b.plan)-(a.log+a.plan)||a.name.localeCompare(b.name));
+  }
+  const hrs=m=>{try{return formatHrs(m/60)||'0h';}catch(e){return Math.round(m/6)/10+'h';}};
+  const plan=m=>{try{return _stFmtH(m);}catch(e){return hrs(m);}};
+  const dateStr=d=>{try{return fmtDate(String(d).slice(0,10));}catch(e){return String(d).slice(0,10);}};
+
+  // ── The rows ──
+  function build(j,it,tr){
+    const ths=[...((tr.closest('table')||{}).tHead?.rows[0]?.cells||[])].map(t=>t.textContent.trim().toLowerCase());
+    const n=tr.children.length,id=E(it.id),nm=E(it.name||'item');
+    const edit=!ro(),stEdit=!stRo();
+    // one row: `main` goes in the Item column (over `span` columns), the rest follow the header
+    const line=(cls,main,o)=>{o=o||{};let h=`<tr class="fb35-sub ${cls}" data-item="${id}">`;
+      for(let i=0;i<n;i++){const t=ths[i]||'';
+        if(i===0)h+='<td class="fb35-g"></td>';
+        else if(i===1){const sp=Math.min(o.span||1,n-1);h+=`<td class="fb35-c"${sp>1?` colspan="${sp}"`:''}>${main}</td>`;i+=sp-1;}
+        else if(t==='hours')h+=`<td class="fb35-h">${o.hours||''}</td>`;
+        else if(t==='status')h+=`<td class="fb35-s">${o.status||''}</td>`;
+        else if(t==='rate'||t==='sell')h+='<td class="rl-money-hide"></td>';
+        else h+='<td></td>';}
+      return h+'</tr>';};
+    let h='',any=false;
+    // people
+    team(j,it).forEach(p=>{any=true;
+      const pn=E(p.name),k=E(p.k),s=ST[p.status];
+      const main=`<div class="fb35-n"><span class="fb35-av${p.active?'':' off'}" style="background:${E(p.color)};" aria-hidden="true">${E(p.initials)}</span><span class="fb35-nm"${p.active?'':' title="No longer active"'}>${pn}</span>${p.role?`<span class="fb35-rl">${E(p.role)}</span>`:''}${edit&&p.rm?`<button type="button" class="fb35-x" data-fb35="rm" data-id="${id}" data-k="${k}" data-fk="rm|${id}|${k}" aria-label="Remove ${pn} from ${nm}" title="Remove from this item"><i class="ti ti-x" aria-hidden="true"></i></button>`:''}</div>`;
+      const hours=(p.log||p.plan)?`<span title="Logged${p.plan?' / planned':''} on this item"><b>${p.log?hrs(p.log):'—'}</b>${p.plan?`<span class="i-sof"> / ${plan(p.plan)}</span>`:''}</span>`:'';
+      const status=stEdit?`<button type="button" class="i-badge ${s[1]} fb35-st" data-fb35="st" data-id="${id}" data-k="${k}" data-fk="st|${id}|${k}" title="Change ${pn}’s status on this item" aria-label="${pn} on ${nm}: ${s[0]}. Change status">${s[0]}</button>`:`<span class="i-badge ${s[1]}">${s[0]}</span>`;
+      h+=line('fb35-p',main,{hours,status});
+    });
+    // checklist: Streamtime's lines (ticked off there), then the ones added here
+    const stCk=Array.isArray(it.checklist)?it.checklist:[];
+    stCk.forEach(c=>{any=true;h+=line('fb35-ck'+(c.done?' done':''),`<div class="fb35-n"><span class="fb35-slot" title="Ticked off in Streamtime"><i class="ti ti-${c.done?'square-check':'square'}" aria-hidden="true"></i></span><span class="fb35-tx">${E(c.text)}</span><span class="fb35-sr">${c.done?' (done)':' (not done)'}</span></div>`,{span:2});});
+    if(!stCk.length&&it._subTotal){any=true;h+=line('fb35-ck',`<div class="fb35-n"><span class="fb35-slot"><i class="ti ti-list-check" aria-hidden="true"></i></span><span class="fb35-mut" title="The checklist lines themselves aren’t synced from Streamtime yet">${it._subDone||0} of ${it._subTotal} checklist items ticked off in Streamtime</span></div>`,{span:2});}
+    const x=xOf(j,it)||{};
+    (Array.isArray(x.ck)?x.ck:[]).forEach(c=>{any=true;
+      const t=E(c.text),ck=E(c.id);
+      h+=line('fb35-ck'+(c.done?' done':''),`<div class="fb35-n">${edit?`<button type="button" class="fb35-tick" role="checkbox" aria-checked="${!!c.done}" data-fb35="ck" data-id="${id}" data-k="${ck}" data-fk="ck|${id}|${ck}" aria-label="${t}"><i class="ti ti-${c.done?'square-check':'square'}" aria-hidden="true"></i></button>`:`<span class="fb35-slot"><i class="ti ti-${c.done?'square-check':'square'}" aria-hidden="true"></i></span>`}<span class="fb35-tx">${t}</span>${edit?`<button type="button" class="fb35-x" data-fb35="ckx" data-id="${id}" data-k="${ck}" aria-label="Remove checklist item ${t}" title="Remove"><i class="ti ti-x" aria-hidden="true"></i></button>`:`<span class="fb35-sr">${c.done?' (done)':' (not done)'}</span>`}</div>`,{span:2});
+    });
+    if(edit&&ADD.has(it.id))h+=line('fb35-ck fb35-add',`<div class="fb35-n"><span class="fb35-slot"><i class="ti ti-square" aria-hidden="true"></i></span><input type="text" class="fb35-ck-in" id="fb6ck-in-${id}" data-id="${id}" maxlength="200" autocomplete="off" placeholder="Checklist item, then Enter" aria-label="Add a checklist item to ${nm}"></div>`,{span:2});
+    // dates
+    if(it.startDate||it.dueDate){any=true;
+      let due='';
+      if(it.dueDate&&it.status!=='complete'){try{const today=_localISO();const days=Math.round((new Date(String(it.dueDate).slice(0,10)+'T12:00:00')-new Date(today+'T12:00:00'))/864e5);due=days<0?` <span class="fb35-over">${-days}d over</span>`:days===0?' <span class="fb35-mut">today</span>':` <span class="fb35-mut">${days}d to go</span>`;}catch(e){}}
+      const parts=[];if(it.startDate)parts.push(`<span class="fb35-mut">Starts</span> ${E(dateStr(it.startDate))}`);if(it.dueDate)parts.push(`<span class="fb35-mut">Due</span> ${E(dateStr(it.dueDate))}${due}`);
+      h+=line('fb35-d',`<div class="fb35-n"><span class="fb35-slot"><i class="ti ti-calendar" aria-hidden="true"></i></span><span class="fb35-tx">${parts.join('<span class="fb35-mut"> · </span>')}</span></div>`,{span:n-1});
+    }
+    // quick actions
+    let hasInfo=false;try{hasInfo=!!(window.fb30InfoOf&&window.fb30InfoOf(it).html);}catch(e){}
+    if(edit){
+      const b=(a,ic,l)=>`<button type="button" data-fb35="${a}" data-id="${id}" data-fk="${a}|${id}|"><i class="ti ${ic}" aria-hidden="true"></i>${l}</button>`;
+      const dot='<span class="dot" aria-hidden="true">·</span>';
+      h+=line('fb35-q',`<div class="fb35-qa" role="group" aria-label="Add to ${nm}">${b('member','ti-user-plus','Add team member')}${dot}${b('check','ti-list-check','Add checklist item')}${hasInfo?'':dot+b('note','ti-pencil','Add additional information')}</div>`,{span:n-1});
+    }else if(!any&&!hasInfo){
+      h+=line('fb35-e','<div class="fb35-n"><span class="fb35-mut">No team, checklist or notes on this item yet</span></div>',{span:n-1});
+    }
+    return h;
+  }
+  // Called by the plan (fb30's pass over the items): keeps an item's sub-rows right, and says
+  // which row the additional information goes after.
+  function rows(j,it,tr,open){
+    const base=tr.nextElementSibling&&tr.nextElementSibling.classList.contains('jb3-detail')?tr.nextElementSibling:tr;
+    const old=[];for(let r=base.nextElementSibling;r&&r.classList.contains('fb35-sub');r=r.nextElementSibling)old.push(r);
+    tr.classList.toggle('fb35-on',!!open);
+    if(open){const tb=tr.closest('table');if(tb)tb.classList.toggle('fb35-nogrip',!tr.children[0].firstElementChild);} // no drag handle (read-only): the first column is narrower
+    if(!open){old.forEach(r=>r.remove());tr._fb35=null;ADD.delete(it.id);return null;}
+    const html=build(j,it,tr);
+    if(tr._fb35===html&&old.length)return old[old.length-1];
+    const inp=$('fb6ck-in-'+it.id),val=inp?inp.value:'',foc=!!inp&&document.activeElement===inp;
+    old.forEach(r=>r.remove());
+    const tb=document.createElement('tbody');tb.innerHTML=html;
+    const fresh=[...tb.children];let last=base;
+    fresh.forEach(r=>{last.after(r);last=r;});
+    tr._fb35=html;
+    const inp2=$('fb6ck-in-'+it.id);if(inp2&&inp){inp2.value=val;if(foc)inp2.focus({preventScroll:true});}
+    return fresh.length?last:null;
+  }
+  function refresh(id){const j=job(),f=find(id),tr=$('item_'+id);if(!j||!f||!tr)return;rows(j,f.it,tr,!!$('jb3d_'+id));}
+  const focusKey=k=>setTimeout(()=>{try{const el=[...document.querySelectorAll('#phases-wrap [data-fk]')].find(e=>e.dataset.fk===k);if(el)el.focus({preventScroll:true});}catch(e){}},40);
+
+  // ── Actions ──
+  function removePerson(id,k){
+    const j=job(),f=find(id);if(!j||!f||ro())return;
+    const it=f.it,p=team(j,it).find(e=>e.k===k);if(!p||!p.rm)return;
+    const x=xOf(j,it,true);
+    const prev={team:Array.isArray(x.team)?x.team.slice():undefined,off:Array.isArray(x.off)?x.off.slice():undefined,ps:x.ps?Object.assign({},x.ps):undefined};
+    if(Array.isArray(x.team))x.team=x.team.filter(q=>q!==k);
+    if(p.src.asg)x.off=[...new Set([...(Array.isArray(x.off)?x.off:[]),k])];
+    if(x.ps)delete x.ps[k];
+    keep(j);
+    try{logActivity(j.id,MY_PERSON,'item_edit',`Removed <strong>${E(p.name)}</strong> from <strong>${E(it.name)}</strong>`);}catch(e){}
+    redraw();focusKey('member|'+id+'|');
+    undo(`${E(p.name)} removed from ${E(it.name)}`,()=>{const j2=job(),f2=find(id);if(!j2||!f2)return;const x2=xOf(j2,f2.it,true);['team','off','ps'].forEach(q=>{if(prev[q]===undefined)delete x2[q];else x2[q]=prev[q];});keep(j2);redraw();});
+  }
+  function cycleStatus(id,k){
+    const j=job(),f=find(id);if(!j||!f||stRo())return;
+    const it=f.it,p=team(j,it).find(e=>e.k===k);if(!p)return;
+    const x=xOf(j,it,true);x.ps=x.ps||{};x.ps[k]=NEXT[p.status]||'ip';
+    keep(j);
+    try{logActivity(j.id,MY_PERSON,'item_status',`<strong>${E(p.name)}</strong> on <strong>${E(it.name)}</strong> marked <strong>${ST[x.ps[k]][0].toLowerCase()}</strong>`);}catch(e){}
+    refresh(id);focusKey('st|'+id+'|'+k);
+  }
+  function addCheck(id){
+    if(ro()){toast('This job plan is read-only','info');return;}
+    if(!$('jb3d_'+id)&&typeof window._jb3ToggleItem==='function')window._jb3ToggleItem(id);
+    ADD.add(id);refresh(id);
+    const i=$('fb6ck-in-'+id);if(i){try{i.scrollIntoView({block:'nearest'});}catch(e){}i.focus({preventScroll:true});}
+  }
+  function commitCheck(inp,stay){
+    const id=inp.dataset.id,text=String(inp.value||'').replace(/\s+/g,' ').trim();
+    inp.value='';
+    if(!stay)ADD.delete(id);
+    if(text&&!ro()&&typeof window.fb6CkAdd==='function')window.fb6CkAdd(id,{value:text}); // one save, then the plan redraws
+    else if(!stay)refresh(id);
+  }
+  function act(a,id,k,btn){
+    if(a==='rm')return removePerson(id,k);
+    if(a==='st')return cycleStatus(id,k);
+    if(a==='check')return addCheck(id);
+    if(a==='note'){if(typeof window.fb30Edit==='function')window.fb30Edit(id,true);return;}
+    if(ro()){toast('This job plan is read-only','info');return;}
+    if(a==='ck'){if(typeof window.fb6CkToggle==='function'){window.fb6CkToggle(id,k);focusKey('ck|'+id+'|'+k);}return;}
+    if(a==='ckx'){if(typeof window.fb6CkDel==='function'){window.fb6CkDel(id,k);focusKey('check|'+id+'|');}return;}
+    if(a==='member'){const f=find(id);if(!f)return;try{ctxTarget={itemId:f.it.id,phId:f.ph.id};window._ctxRect=btn.getBoundingClientRect();ctxDo('member');}catch(e){console.warn('fb35 team',e);}}
+  }
+  document.addEventListener('click',e=>{
+    const t=e.target;if(!t||!t.closest)return;
+    const b=t.closest('[data-fb35]');
+    if(b){e.preventDefault();e.stopPropagation();act(b.dataset.fb35,b.dataset.id,b.dataset.k,b);return;}
+    if(t.closest('tr.fb35-sub'))e.stopPropagation(); // a click on a sub-row is not a click on the item
+  });
+  document.addEventListener('keydown',e=>{
+    const i=e.target;if(!i||!i.classList||!i.classList.contains('fb35-ck-in'))return;
+    if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(i.value.trim())commitCheck(i,true);}
+    else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();const id=i.dataset.id;i.value='';ADD.delete(id);refresh(id);focusKey('check|'+id+'|');}
+  },true);
+  // leaving the line saves what was typed (one write) and puts the line away
+  document.addEventListener('focusout',e=>{
+    const i=e.target;if(!i||!i.classList||!i.classList.contains('fb35-ck-in'))return;
+    setTimeout(()=>{if(!i.isConnected||document.activeElement===i)return;commitCheck(i,false);},0);
+  });
+  // the item menu's "Add checklist item" opens the same line
+  if(typeof window.fb6ItemDo==='function'){const _d=window.fb6ItemDo;window.fb6ItemDo=function(a,ph,item){if(a==='check'&&item){addCheck(item.id);return;}return _d.apply(this,arguments);};}
+
+  window.fb35={rows,team:it=>team(job(),it),refresh};
+  try{if(job()&&$('phases-wrap')&&$('phases-wrap').children.length)redraw();}catch(e){}
 })();
 </script>
 </body>
