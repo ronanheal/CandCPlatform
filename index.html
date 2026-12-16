@@ -18216,7 +18216,7 @@ function _fdSyncPhases(){
 // Issued platform invoices shaped like Streamtime ones (drafts and credit notes left out).
 function _fdIssuedNativeRows(){
   let rows=[];try{rows=_nativeInvoiceRows({});}catch(e){return[];}
-  return rows.filter(r=>!r._cn&&(r.invoiceStatus?.name||'')!=='Draft');
+  return rows.filter(r=>!r._cn&&!/^(Draft|Voided)$/.test(r.invoiceStatus?.name||''));
 }
 // Run fn with stInvoices temporarily extended by extra rows (synchronous renders only).
 function _fdWithInvoices(extra,fn,self,args){
@@ -34554,8 +34554,9 @@ button.fb7-big:hover,button.fb7-big[aria-expanded="true"]{background:color-mix(i
       pr+=row('expenses','Expenses',`<b class="${o?'over':''}">${$$(exp)}</b>${expPlan>0?` / ${$$(expPlan)}`:''}`,[[expPlan>0?pct(exp,expPlan):(exp>0?100:0),o?RED:SAND]]);
       const q=quotesOf(j);
       pr+=row('quote','Quotes',q.n?`<b>${$$(q.v)}</b> approved`:'None approved',[[q.n?100:0,SLATE]]);
-      const iv=invoicesOf(j);
+      const iv=window.fb34?fb34.sum(j):invoicesOf(j);
       pr+=row('invoices','Invoices',`<span data-fb32-inv>${window.fb32InvVal?window.fb32InvVal(j,iv):(iv.n?`<b>${$$(iv.v)}</b> issued`:'None issued')}</span>`,[[value>0?pct(iv.v,value):(iv.n?100:0),'var(--ink)']]);
+      if(window.fb34)pr+=fb34.listHTML(j,iv);
     }
     return`<div class="fb7-cards"><section class="fb7-card" aria-label="Key info"><h3 class="fb7-h">Key info</h3>${key}</section><section class="fb7-card" aria-label="Progress"><h3 class="fb7-h">Progress</h3>${pr}</section></div><div class="fb7-drawer" id="fb7-drawer"></div>`;
   }
@@ -35374,7 +35375,7 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
     const eT=`<table class="fb11-t"><thead><tr><th>Expense</th><th class="r">Cost</th><th class="r">Sell</th><th class="r">Invoiced</th><th class="r">Profit</th></tr></thead><tbody>${eRows||`<tr><td colspan="5" class="m">No expenses yet</td></tr>`}</tbody>
       <tfoot><tr><td>Total expenses</td><td class="r">${$0(p.expCost)}</td><td class="r">${$0(p.expSell)}</td><td class="r">${$0(exInv)}</td><td class="r${ep<0?' fb11-neg':''}">${$0(ep)}</td></tr></tfoot></table>`;
     const tot=Math.max(p.cost||0,1),w=n=>Math.max(0,Math.round((n||0)/tot*1000)/10);
-    const left=(p.plannedSell||0)-(p.revenue||0),inv=+j._stInvoiced||0;
+    const left=(p.plannedSell||0)-(p.revenue||0),inv=window.fb34?fb34.sum(j).v:+j._stInvoiced||0;
     const notes=['Profit here is on the work used so far: what it sold for, less what it cost. It does not count the part of the plan not yet used.'];
     if(est&&Math.abs(tp)<1&&p.loggedMins>0)notes.push('Time shows no profit because each hour is costed at the same rate it is charged at. It will show a real profit once the team have cost rates.');
     if(partial)notes.push('The team member rows cover the time entries Rosella has loaded. The totals cover all time on the job.');
@@ -35658,12 +35659,13 @@ td.fb9-ed-c{white-space:nowrap;width:1%;padding-right:0!important;}
         ${inp('name','Company name')}${inp('display','Display name for documents')}${inp('tax','Tax number','GST number')}${inp('reg','Registration number')}${inp('phone','Phone number','','','tel')}${inp('website','Website')}${inp('email','Email','','','email')}</div></div></div>
       <div class="sett-card"><div class="sett-card-hd">Company address</div><div class="sett-card-body"><div class="fb13-grid">
         ${inp('addr1','Address line 1','','w2')}${inp('addr2','Address line 2','','w2')}${inp('addr3','Address line 3','','w2')}${inp('city','City')}${inp('state','State or province')}${inp('post','Postcode')}${inp('country','Country')}</div></div></div>
+      ${window.fb34CoFootHTML?window.fb34CoFootHTML():''}
       <div class="sett-card"><div class="sett-card-hd">Formats and settings</div><div class="sett-card-body"><div class="fb13-grid">
         <div class="fb13-f"><label for="fb13-due">Default payment terms</label><select id="fb13-due" onchange="fb9SetDueRule(this.value)"${dis()}><option value="20th"${due==='20th'?' selected':''}>20th of the following month</option><option value="30d"${due==='30d'?' selected':''}>30 days after the issue date</option></select></div>
         <div class="fb13-f"><label>Paper, dates and numbers</label><input value="A4 · 8 Dec 2026 · 1,000.50" disabled></div></div></div></div>
       <div class="sett-card"><div class="sett-card-hd">Default messaging</div><div class="sett-card-body">
-        ${msg('quoteTerms','Quote terms and conditions')}${msg('invTerms','Invoice terms and conditions')}${msg('cnTerms','Credit note terms and conditions')}${msg('poTerms','Purchase order terms and conditions')}${msg('payDetails','Invoice payment details')}${msg('quoteMsg','Quote email message')}${msg('invMsg','Invoice email message')}${msg('poMsg','Purchase order email message')}
-        <div class="fb13-note">Invoice payment details and invoice terms print at the foot of invoices raised in Rosella. The other messages are stored ready for when documents are emailed from Rosella.</div></div></div>
+        ${msg('quoteTerms','Quote terms and conditions')}${window.fb34CoFootHTML?'':msg('invTerms','Invoice terms and conditions')}${msg('cnTerms','Credit note terms and conditions')}${msg('poTerms','Purchase order terms and conditions')}${window.fb34CoFootHTML?'':msg('payDetails','Invoice payment details')}${msg('quoteMsg','Quote email message')}${msg('invMsg','Invoice email message')}${msg('poMsg','Purchase order email message')}
+        <div class="fb13-note">${window.fb34CoFootHTML?'These messages':'Invoice payment details and invoice terms print at the foot of invoices raised in Rosella. The other messages'} are stored ready for when documents are emailed from Rosella.</div></div></div>
       <div class="sett-card"><div class="sett-card-hd">Reply-to addresses</div><div class="sett-card-body"><div class="fb13-grid">
         ${inp('replyInv','Invoices','Sender’s email address','','email')}${inp('replyQuote','Quotes','Sender’s email address','','email')}${inp('replyPo','Purchase orders','Sender’s email address','','email')}</div>
         <div class="fb13-note">Where replies to emailed documents go. Left blank, they go to whoever sent the email. The purchase order address also prints on purchase orders.</div></div></div>
@@ -36139,7 +36141,7 @@ body.dark .fb17-disp-pop{background:#1c1c1f;}
     j.invFx={from,to:cur,rate,num:String(j.invNum||'')};keep(j,['invFx','invLines','invSource','invTotal']);
     try{logActivity(j.id,MY_PERSON,'invoice_fx',`Invoice #${E(j.invNum)} converted from ${E(from)} to <strong>${E(cur)}</strong> at ${E(rate)}`);}catch(e){}
     renderInvoice(j);try{renderStats(j);}catch(e){}
-    toast(`Amounts converted to ${E(cur)}. “Create from…” brings back the ${E(from)} figures`,'success',4500);
+    toast(`Amounts converted to ${E(cur)}. “Replace the lines from…” under More brings back the ${E(from)} figures`,'success',4500);
   };
   wrapFn('renderInvoice',f=>function(j){
     const r=f.apply(this,arguments);
@@ -36557,7 +36559,7 @@ body.dark .fb17-disp-pop{background:#1c1c1f;}
   // ───────── Quotes: balance to invoice ─────────
   // Approved quote, less what the job has invoiced. With several approved quotes on a job the invoiced
   // money is taken off the earliest quote first.
-  const jobInvoiced=j=>{let n=+j._stInvoiced||0;const add=s=>{if(s&&/^(sent|paid)$/.test(String(s.invStatus||'')))n+=+s.invTotal||0;};add(j);(Array.isArray(j.invOthers)?j.invOthers:[]).forEach(add);return n;};
+  const jobInvoiced=j=>{if(window.fb34)return fb34.sum(j).v;let n=+j._stInvoiced||0;const add=s=>{if(s&&/^(sent|paid)$/.test(String(s.invStatus||'')))n+=+s.invTotal||0;};add(j);(Array.isArray(j.invOthers)?j.invOthers:[]).forEach(add);return n;};
   let BAL=null;
   window.fb18QtBal=function(qt,job,status,val){
     if(status!=='approved'||val==null||!job)return'<span class="m">—</span>';
@@ -36757,7 +36759,7 @@ body.dark .fb17-disp-pop{background:#1c1c1f;}
   // /api/jobedits (lib/jobedits.js). Newer change wins per job and field. Pulled when the app loads,
   // when the window regains focus and when Invoices or an invoice is opened (at most once a minute);
   // pushed a few seconds after a change. No background polling. Nothing goes to Streamtime or Xero.
-  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap','invAlloc','invIntro','invTerms','invAdj','invTaxOff','invMore','invBillTo'];
+  const SK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts','invOthers','invXero','invSentTo','invRefs','invShow','invFx','invKeys','invPlanSnap','invAlloc','invIntro','invTerms','invAdj','invTaxOff','invMore','invBillTo','invFoot','invVoid'];
   const LIVE=()=>{try{return typeof R5_PROD!=='undefined'&&!!R5_PROD&&money();}catch(e){return false;}};
   const hash=v=>{const s=JSON.stringify(v===undefined?null:v);let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h+':'+s.length;};
   const SKEY='cc_je_state';
@@ -37154,7 +37156,7 @@ body.printing .fb19-pt{display:inline!important;}
     return list.filter(s=>s.invStatus!=='voided'&&String(s.invNum)!==String(skip));
   }
   const exOf=s=>{if(Array.isArray(s.invLines)&&s.invLines.length)return _c2Totals(s.invLines,null).ex;if(s.invTotal!=null)return N(s.invTotal);try{return s.id?_c2InvTotals(s).ex:0;}catch(e){return 0;}};
-  function prevTotal(j,skip){return R((+j._stInvoiced||0)+earlier(j,skip).reduce((a,s)=>a+exOf(s),0));}
+  function prevTotal(j,skip){return R((window.fb34?fb34.sum(j).stV:+j._stInvoiced||0)+earlier(j,skip).reduce((a,s)=>a+exOf(s),0));}
   function prevByKey(j,skip){
     const amt={},full=new Set(),al=j.invAlloc||{},ks=j.invKeys||{};
     earlier(j,skip).forEach(s=>{const n=String(s.invNum),a=al[n];
@@ -37504,7 +37506,7 @@ body.printing .fb19-pt{display:inline!important;}
       ${OPTS.map(([h,list])=>`<h4>${h}</h4>${list.map(([k,l])=>`<label class="tg"><span>${l}</span><span class="fb19-sw"><input type="checkbox"${s[k]?' checked':''} onchange="fb19Show('${k}',this.checked)"><span></span></span></label>`).join('')}`).join('')}`;
   }
   function prevHTML(j){
-    const list=earlier(j,j.invNum);const st=+j._stInvoiced||0;if(!list.length&&!st)return'';
+    const list=earlier(j,j.invNum);const st=window.fb34?fb34.sum(j).stV:+j._stInvoiced||0;if(!list.length&&!st)return'';
     return`<div class="fb19-prev"><div class="hd">Previous invoices on this job</div>${st?`<div class="li"><span>Earlier invoices</span><span>${M(st)}</span></div>`:''}${list.map(s=>`<div class="li"><span>#${E(s.invNum)} <span class="m">${s.invIssueDate?E(fmtDate(s.invIssueDate)):''}</span></span><span>${M(exOf(s))}</span></div>`).join('')}</div>`;
   }
   function page(j){
@@ -40820,6 +40822,7 @@ window.fb28Panel=(function(){
   }
   function I(j){
     const m=memo(j);if(m.i)return m.i;
+    if(window.fb34){const s=fb34.sum(j);return m.i={draft:s.draftV,aw:s.aw,paid:s.paid,issued:s.v,all:s.draftV+s.v};}
     let draft=0,aw=0,paid=0;
     if(j._streamtime){const r=invIdx().get(j._stId)||{draft:0,await:0,paid:0};draft=r.draft;paid=+j._stPaid||r.paid;aw=+j._stAwaitingPayment||r.await;}
     let issued=j._streamtime?(+j._stInvoiced||aw+paid):0;
@@ -43552,7 +43555,7 @@ body.dark .fb22-bar{background:#3A3A40;}
 
   // ───────── Delete a draft invoice ─────────
   const IK=['invNum','invStatus','invLines','invSource','invPayments','invTotal','invIssueDate','invDueDate','invPaidDate','_c2PaidByPayments','creditNotes','splitInvoices','invCurrency','invNoGst','invDueManual','invAccounts'];
-  const PERNUM=['invAlloc','invKeys','invMore','invAdj','invTaxOff','invShow','invIntro','invTerms','invRefs','invSentTo','invXero','invBillTo'];
+  const PERNUM=['invAlloc','invKeys','invMore','invAdj','invTaxOff','invShow','invIntro','invTerms','invRefs','invSentTo','invXero','invBillTo','invFoot','invVoid'];
   function canDeleteDraft(j){
     return!!j&&!!j.invNum&&(!j.invStatus||j.invStatus==='draft')&&!(Array.isArray(j.invPayments)&&j.invPayments.length)&&!(Array.isArray(j.creditNotes)&&j.creditNotes.length)
       &&C('editJobs')&&fin()&&j.status!=='archived';
@@ -44228,7 +44231,7 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
   const isOpen=()=>{const m=$('inv-modal');return!!m&&m.classList.contains('on');};
   const st=j=>(j&&j.invStatus)||'draft';
   const canEdit=j=>!!j&&C('editJobs')&&C('viewFinancials')&&j.status!=='archived';
-  const editable=j=>canEdit(j);
+  const editable=j=>canEdit(j)&&st(j)!=='voided';
   const nOf=j=>String(j&&j.invNum||'');
   const totals=j=>{try{return _c2InvTotals(j);}catch(e){return{ex:0,gst:0,inc:0};}};
   const outstanding=j=>{try{return _fdOutstanding(j);}catch(e){try{return R(totals(j).inc-_c2Paid(j));}catch(x){return 0;}}};
@@ -44316,6 +44319,7 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
     else if(s==='sent')next=pdf+(ed?btn('send','ti-send','Send again',{title:'Write the email to the client'})+(outstanding(j)>0?btn('pay','ti-cash','Record payment',{pri:true,title:'Record money received against this invoice'}):''):'');
     else next=pdf;
     bar.querySelector('.fb33-strip').innerHTML=`${seg}<span class="fb31-cap" title="${E(cap.text)}">${E(cap.text)}</span>${cap.xero?`<span class="fb33-xero" title="Marked as entered in Xero">${XSVG}${E(cap.xero)}</span>`:''}<span class="fb31-sp"></span>${next}`;
+    try{window.fb34Chrome&&window.fb34Chrome(j,bar);}catch(e){console.warn('fb34 chrome',e);}
     const sd=mo.querySelector('.fb19-side');if(sd)sd.style.top=bar.offsetHeight+'px';
   }
 
@@ -44331,11 +44335,12 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
       if(MODE==='edit'&&s==='sent'){g.push(['send','ti-send','Send again']);if(out>0)g.push(['pay','ti-cash','Record payment']);}
       if(s==='draft'&&MODE==='edit'&&C('editJobPlan'))g.push(['send','ti-send','Send without reviewing']);
       if(issued&&out>0)g.push(['credit','ti-receipt-refund','Create credit note']);
-      if(s!=='paid')g.push(['source','ti-switch-horizontal','Replace the lines from…']);
+      if(s==='draft'||(s==='sent'&&MODE==='edit'))g.push(['source','ti-switch-horizontal','Replace the lines from…']);
       if(s!=='paid'&&document.querySelector('#inv-body .fb4-split-add'))g.push(['split','ti-percentage','Deposit or split invoice']);
       if(g.length){it.push({sep:1});g.forEach(x=>add(x[0],x[1],x[2]));}
       if(document.querySelector('#inv-body .fb32-deldraft')){it.push({sep:1});add('deldraft','ti-trash','Delete draft',{danger:1});}
     }
+    try{window.fb34Menu&&window.fb34Menu(j,it);}catch(e){console.warn('fb34 menu',e);}
     return it;
   }
   let MENU=null;
@@ -44395,6 +44400,7 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
     if(a==='source'){try{openC2InvSource(j.id);}catch(e){}return;}
     if(a==='split'){if(MODE!=='edit')setMode('edit');try{showSplitInvoiceForm(j.id);}catch(e){}const f=$('si-label');if(f){f.scrollIntoView({block:'center'});f.focus();}return;}
     if(a==='deldraft'){try{fb32DeleteDraft();}catch(e){}return;}
+    try{window.fb34Act&&window.fb34Act(a,t,j);}catch(e){console.warn('fb34 act',e);}
   }
   document.addEventListener('click',e=>{
     const t=e.target.closest&&e.target.closest('[data-fb33]');if(!t||t.disabled)return;
@@ -44481,6 +44487,7 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
         <div class="fb25b-fld"><label for="fb33-m-sub">Subject</label><input type="text" class="tm-field-sel" id="fb33-m-sub" value="${E(sub0)}" maxlength="200" autocomplete="off"></div>
         <div class="fb25b-fld"><label for="fb33-m-body">Message</label><textarea class="tm-field-sel" id="fb33-m-body" rows="8">${E(body0)}</textarea></div>
         <p class="fb25b-hint" id="fb33-m-st" role="status">${draft?'':E(capOf(j).text)}</p>`,
+      onClose:how=>{try{window.fb34SendClosed&&window.fb34SendClosed(j,n,how,MAILED);}catch(e){}},
       onOk:m=>{
         if(!draft)return;
         commit();
@@ -44490,7 +44497,7 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
         if(approve)try{logActivity(c.id,MY_PERSON,'invoice_approved',`Invoice #${E(n)} read over and approved`);}catch(e){}
         setStatus('sent');
       }});
-    const m=d.el,inp=m.querySelector('#fb33-m-to');
+    const m=d.el,inp=m.querySelector('#fb33-m-to');let MAILED=false;
     const draw=()=>{
       m.querySelector('#fb33-chips').innerHTML=chips();
       inp.placeholder=TO.length?'Add another address':'client@example.com';
@@ -44531,7 +44538,7 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
       const url='mailto:'+to.map(x=>encodeURIComponent(x).replace(/%40/g,'@')).join(',')+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(msg.replace(/\r?\n/g,'\r\n'));
       window._fb18LastMail=url;
       try{const a=document.createElement('a');a.href=url;a.style.display='none';document.body.appendChild(a);a.click();a.remove();}catch(err){}
-      const c=curJob();if(c&&c.id===j.id&&nOf(c)===n)noteSent(c,to,true);
+      const c=curJob();if(c&&c.id===j.id&&nOf(c)===n)noteSent(c,to,true);MAILED=true;
       const s2=m.querySelector('#fb33-m-st');
       if(s2)s2.textContent='Started in your mail app. '+(draft?'Attach the PDF and send it there, then choose Mark as sent here.':'Attach the PDF before you send.');
       if(draft){const ok=m.querySelector('.fb25b-ok,[data-ok]')||[...m.querySelectorAll('button')].find(x=>x.textContent.trim()===okLabel);if(ok)try{ok.focus();}catch(x){}}
@@ -44594,7 +44601,8 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
     if(!billOf(j).trim())warn.push('There is no contact or address under Billed to');
     if(!contacts(j).length)warn.push(`No contact with an email is saved for ${E(j.company||'this client')}, so you will type the address when you send`);
     if(j.invIssueDate&&j.invDueDate&&j.invDueDate<j.invIssueDate)warn.push('The due date is before the issue date');
-    if(document.querySelector('#inv-body .fb22-nofoot')||!document.querySelector('#inv-body .fb13-inv-foot'))warn.push('Bank details and terms are not set yet, so they will not print. <button type="button" class="fb19-link" onclick="fb22CoSettings()">Add them in Settings</button>');
+    {const ft=window.fb34Foot?window.fb34Foot(j):{pay:'x',terms:'x'},sh=(j.invShow||{})[nOf(j)]||{},np=!ft.pay.trim()&&sh.pay!==false,nt=!ft.terms.trim()&&sh.terms!==false;
+      if(np||nt)warn.push(`No ${np&&nt?'payment details or terms':np?'payment details':'terms'} on this invoice yet. <button type="button" class="fb19-link" data-fb33="edit" data-fb34foot>Type them at the foot</button>, or <button type="button" class="fb19-link" onclick="fb22CoSettings()">save them for every invoice in Settings</button>`);}
     return`<div class="fb33-check" role="region" aria-label="Read it over">
       <p class="t">Read it over</p><p class="s">This is the invoice as ${E(j.company||'the client')} will see it. Nothing goes out until you send it.</p>
       <dl><div><dt>Billed to</dt><dd>${E(j.company||'—')}</dd></div><div><dt>Total</dt><dd>${E(M(t.inc))} <small>${j.invNoGst?'no GST':'including GST'}</small></dd></div><div><dt>Issued</dt><dd>${E(fd(j.invIssueDate)||'—')}</dd></div><div><dt>Due</dt><dd>${E(fd(j.invDueDate)||'—')}</dd></div>${m.length?`<div><dt>Lines</dt><dd>${m.length}</dd></div>`:''}</dl>
@@ -44751,6 +44759,476 @@ body.dark .fb33-sendm .fb33-chip{background:#26262a;}
   };
 
   window.fb33={contacts,billOf,mode:()=>MODE,setMode,setStatus,send:a=>{const j=curJob();if(j)sendDialog(j,!!a);},pay:()=>{const j=curJob();if(j)return payDialog(j);}};
+})();
+</script>
+<style id="fb34-style">
+/* fb34 (Dec 2026): what a job has invoiced (read from the invoice records), payment details and terms on
+   the invoice, and void / delete with a reason. Rules under #inv-body also reach the printed copy. */
+
+/* ── the job page: the Invoices figure and each invoice under it ── */
+.fb34-x{display:inline-flex;margin-left:6px;vertical-align:-2px;cursor:help;}
+.fb34-il{margin:-2px 0 4px;}
+.fb34-il[hidden]{display:none;}
+.fb34-ir{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:calc(100% + 16px);min-height:28px;margin:0 -8px;padding:2px 32px 2px 8px;border-radius:8px;font:400 12.5px/1.3 var(--font);color:var(--muted);cursor:pointer;}
+.fb34-ir:hover{background:color-mix(in srgb,var(--ink) 5%,transparent);}
+.fb34-ir:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;}
+.fb34-ir .n{color:var(--ink-2,var(--ink));font-variant-numeric:tabular-nums;white-space:nowrap;}
+.fb34-ir .s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;}
+.fb34-ir .a{margin-left:auto;padding-left:8px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.fb34-ir .fb18-xero-on,.fb34-ir .fb6-xero-off{margin-left:-2px;}
+.fb34-ir.vd .a{color:var(--muted);text-decoration:line-through;}
+.fb34-ir.more{font-size:12px;}
+.fb34-ir.more:hover{color:var(--ink);}
+/* the Invoices tab */
+.fb34-t tr.vd td.amt{color:var(--muted);text-decoration:line-through;}
+.fb34-t tr.vd td:first-child{color:var(--muted);}
+.fb34-nt{margin-left:8px;font-size:12px;color:var(--muted);}
+.fb34-t .fb18-xero-on,.fb34-t .fb6-xero-off{vertical-align:-3px;}
+
+/* ── payment details and terms at the foot of the paper ── */
+#inv-body .fb20-paper .fb34-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 32px;margin-top:32px;padding-top:16px;border-top:1px solid var(--faint);font:400 12.5px/1.55 var(--font);color:var(--ink-2,var(--ink));white-space:normal;}
+#inv-body .fb34-foot .fb34-blk{margin:0;min-width:0;}
+#inv-body .fb34-foot .fb34-blk>b,#inv-body .fb34-foot .fb34-blk>label{display:block;margin:0 0 4px;font:500 12px/1.3 var(--font);color:var(--muted);}
+#inv-body .fb34-foot .fb34-tx,#inv-body .fb34-foot .fb34-blk>span{display:block;white-space:pre-line;overflow-wrap:anywhere;}
+#inv-modal .fb34-foot textarea.fb34-ft{display:block;width:calc(100% + 12px);box-sizing:border-box;margin:-2px -6px 0;padding:3px 5px;border:1px solid transparent;border-radius:6px;background:transparent;font:inherit;color:inherit;resize:none;field-sizing:content;min-height:48px;overflow:hidden;white-space:pre-wrap;}
+#inv-modal .fb34-foot textarea.fb34-ft::placeholder{color:var(--muted);opacity:.8;}
+#inv-modal .fb34-foot .fb34-empty textarea.fb34-ft{margin-top:2px;border-color:var(--border);border-style:dashed;}
+#inv-modal .fb34-foot textarea.fb34-ft:hover{border-color:var(--border);border-style:solid;}
+#inv-modal .fb34-foot textarea.fb34-ft:focus{border-color:var(--ink);border-style:solid;background:var(--white);color:var(--ink);outline:none;box-shadow:var(--ring);}
+body.dark #inv-modal .fb34-foot textarea.fb34-ft:focus{background:transparent;}
+#inv-modal .fb34-reset{display:block;margin:4px 0 0;font-size:12px;}
+#inv-modal .fb34-hint{grid-column:1/-1;margin:0;font-size:12px;line-height:1.5;color:var(--muted);}
+body.printing #print-area .fb34-empty,body.printing #print-area .fb34-hint,body.printing #print-area .fb34-reset{display:none!important;}
+@media print{#print-area .fb34-empty,#print-area .fb34-hint,#print-area .fb34-reset{display:none!important;}}
+@media (max-width:640px){#inv-modal .fb20-paper .fb34-foot{grid-template-columns:1fr;}}
+
+/* ── Settings → Company: the two fields beside where they print ── */
+.fb34-co{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start;}
+.fb34-co-f{display:flex;flex-direction:column;gap:14px;min-width:0;}
+.fb34-co-f .fb13-f textarea{min-height:112px;}
+.fb34-co-f .fb13-f textarea:focus{box-shadow:var(--ring);}
+.fb34-co-f .fb13-note{margin:0;}
+.fb34-ex{margin:0;min-width:0;}
+.fb34-ex figcaption{font:500 12px/1.3 var(--font);color:var(--muted);margin:0 0 5px;}
+.fb34-ex-p{padding:20px 24px 24px;background:var(--white);border:1px solid var(--border);border-radius:var(--r-ctl,10px);box-shadow:0 1px 2px rgba(46,36,20,.05),0 8px 24px rgba(46,36,20,.08);}
+body.dark .fb34-ex-p{background:#1c1c1f;box-shadow:none;}
+.fb34-ex-r{display:flex;align-items:center;justify-content:space-between;height:24px;border-bottom:1px solid var(--faint);}
+.fb34-ex-r span:empty{width:46%;height:6px;border-radius:3px;background:var(--faint);}
+.fb34-ex-r i{width:48px;height:6px;border-radius:3px;background:var(--faint);}
+.fb34-ex-r.tot{height:32px;border-bottom:0;font:600 12px/1 var(--display,var(--font));color:var(--ink);}
+.fb34-ex-r.tot i{background:var(--border-strong,var(--border));}
+.fb34-ex-ft{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:12px;padding-top:12px;border-top:1px solid var(--faint);font:400 11.5px/1.5 var(--font);color:var(--ink-2,var(--ink));}
+.fb34-ex-b b{display:block;margin:0 0 2px;font:500 11px/1.3 var(--font);color:var(--muted);}
+.fb34-ex-b div{white-space:pre-line;overflow-wrap:anywhere;}
+.fb34-ex-b div.ph{color:var(--muted);}
+@media (max-width:900px){.fb34-co{grid-template-columns:1fr;}}
+
+/* ── a voided invoice ── */
+#inv-body .fb20-paper.fb34-void{position:relative;}
+#inv-body .fb20-paper.fb34-void::after{content:"Void";position:absolute;left:50%;top:420px;transform:translate(-50%,-50%) rotate(-16deg);font:700 200px/1 var(--display,var(--font));letter-spacing:-.04em;color:var(--danger-ink);opacity:.06;pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+body.dark #inv-body .fb20-paper.fb34-void::after{color:#FF8A80;opacity:.09;}
+#inv-body .fb34-vband{display:flex;align-items:baseline;gap:12px;margin:0 0 28px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--danger-ink) 28%,transparent);border-radius:var(--r-ctl,10px);background:var(--danger-bg);color:var(--danger-ink);font:400 12.5px/1.45 var(--font);-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+#inv-body .fb34-vband b{font:700 15px/1.3 var(--display,var(--font));letter-spacing:-.01em;}
+body.dark #inv-body .fb34-vband{background:rgba(255,138,128,.10);border-color:rgba(255,138,128,.3);color:#FFB4AB;}
+#inv-body .fb34-void .fb20-tr.tot>*{color:var(--muted);text-decoration:line-through;}
+#inv-body .fb34-void .fb19-payd{display:none!important;}
+#inv-body .fb34-void .c2-pay-sum .out{color:var(--muted);text-decoration:line-through;}
+.fb25b-m.fb34-voidm{width:440px!important;}
+.fb34-voidm .fb34-rs{min-width:0;margin:16px 0 12px;padding:0;border:0;}
+.fb34-voidm .fb34-rs legend{padding:0;margin:0 0 4px;font:500 12px/1.3 var(--font);color:var(--muted);}
+.fb34-voidm .fb34-rs label{display:flex;align-items:center;gap:8px;min-height:32px;font:400 13px/1.3 var(--font);color:var(--ink);cursor:pointer;}
+.fb34-voidm .fb34-rs input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--ink);}
+.fb34-voidm .fb34-rs input:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+.fb34-voidm .fb34-opt{font-weight:400;}
+.fb34-voidm .fb34-xw{margin:12px 0 0;background:var(--warn-bg);border-color:transparent;}
+.fb34-voidm .fb34-xw i{color:var(--warn-ink);}
+.fb34-voidm .fb34-xw strong{font-weight:600;}
+.fb34-voidm .fb25b-msg+.fb25b-fld{margin-top:16px;}
+</style>
+<script id="fb34-script">
+// ═══ fb34 · Invoices: what a job has invoiced, bank details and terms, void and delete (Dec 2026) ═══
+// 1. One reading of a job's invoices (fb34.records / fb34.sum): the synced invoice records, the ones
+//    made in Rosella (the open one and the parked ones) and deposit invoices, de-duplicated by number,
+//    voided left out. The job's synced totals are only used when it has no issued record at all.
+//    The job page (Progress, the Invoices tab), the Jobs list columns and fb33Issued all read it.
+// 2. Payment details and terms: one card in Settings → Company with a live example, printed at the
+//    foot of the invoice, and typed over per invoice (job.invFoot[number] = {pay?, terms?, snap?}).
+// 3. The old "Lines from… / Create from…" bar is taken out of the invoice for good.
+// 4. Void (sent or paid invoices) with a reason, and Restore: job.invStatus = 'voided' and
+//    job.invVoid[number] = {reason, note, by, at, was}. Delete draft asks first and takes a reason.
+// Storage: invFoot and invVoid ride with the other per-invoice keys (_keepJobEdits, SHARED_KEYS in
+// lib/jobedits.js). Nothing is sent to Streamtime or Xero.
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const C=k=>{try{return typeof can!=='function'||!!can(k);}catch(e){return false;}};
+  const fin=()=>{try{return typeof _showMoney==='function'?!!_showMoney():C('viewFinancials');}catch(e){return false;}};
+  const curJob=()=>{try{return jobs.find(x=>x.id===activeJobId)||null;}catch(e){return null;}};
+  const R=n=>Math.round((+n||0)*100)/100;
+  const M=n=>{try{return _c2m2(n);}catch(e){return'$'+R(n).toFixed(2);}};
+  const M0=n=>'$'+Math.round(+n||0).toLocaleString('en-NZ');
+  const today=()=>{try{return _localISO();}catch(e){return new Date().toISOString().slice(0,10);}};
+  const day=iso=>String(iso||'').slice(0,10);
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fd=iso=>{const s=day(iso);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return'';return`${+s.slice(8)} ${MON[+s.slice(5,7)-1]} ${s.slice(0,4)}`;};
+  const fdShort=iso=>{const s=day(iso);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return'';return`${+s.slice(8)} ${MON[+s.slice(5,7)-1]}${s.slice(0,4)===today().slice(0,4)?'':' '+s.slice(0,4)}`;};
+  const isoOf=ms=>{try{return _localISO(new Date(ms));}catch(e){return'';}};
+  const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+  const nOf=j=>String(j&&j.invNum||'');
+  const isOpen=()=>{const m=$('inv-modal');return!!m&&m.classList.contains('on');};
+  const mode=()=>{try{return window.fb33?window.fb33.mode():'read';}catch(e){return'read';}};
+  const canEdit=j=>!!j&&C('editJobs')&&C('viewFinancials')&&j.status!=='archived';
+  const undoToast=(msg,fn)=>{if(typeof window.fb20Undo==='function')window.fb20Undo(msg,fn,'success');else toast(msg,'success');};
+  const who=k=>{try{return(people[k]&&people[k].name)||'';}catch(e){return'';}};
+  const me=()=>{try{return MY_PERSON||'';}catch(e){return'';}};
+  const coS=()=>{try{return window._co?window._co():{};}catch(e){return{};}};
+  const admin=()=>{try{return!!(AUTH&&AUTH.admin)||(typeof can==='function'&&can('manageWorkspace'));}catch(e){return true;}};
+  const XSVG='<svg class="fb6-xero" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#13B5EA"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
+  // ───────── 1 · A job's invoices, read from the invoice records ─────────
+  let IDX=null;
+  function stIdx(){
+    let a=[];try{a=Array.isArray(stInvoices)?stInvoices:[];}catch(e){}
+    if(IDX&&IDX.a===a&&IDX.n===a.length)return IDX;
+    const byId=new Map(),byNo=new Map(),put=(m,k,i)=>{const l=m.get(k);if(l)l.push(i);else m.set(k,[i]);};
+    a.forEach(i=>{if(!i||i._native)return;if(i.jobId!=null)put(byId,String(i.jobId),i);if(i.jobNumber!=null&&i.jobNumber!=='')put(byNo,String(i.jobNumber),i);});
+    return IDX={a,n:a.length,byId,byNo};
+  }
+  const stStatus=i=>{
+    const s=String((i.invoiceStatus&&i.invoiceStatus.name)||i.status||'').toLowerCase();
+    if(/void|delet/.test(s))return'voided';if(/draft/.test(s))return'draft';if(/paid/.test(s)&&!/await/.test(s))return'paid';
+    return i.dueDate&&day(i.dueDate)<today()?'overdue':'sent';
+  };
+  const realInv=v=>!!v&&!!v.invNum&&(!!v.invStatus||(Array.isArray(v.invLines)&&v.invLines.length>0)||(Array.isArray(v.invPayments)&&v.invPayments.length>0));
+  const arg=s=>E(JSON.stringify(String(s)));
+  function records(j){
+    const out=[];if(!j)return out;
+    const ix=stIdx(),seenRaw=new Set(),seenNum=new Set(),t=today();
+    [].concat((j._stId!=null&&ix.byId.get(String(j._stId)))||[],ix.byNo.get(String(j.id))||[]).forEach(i=>{
+      if(seenRaw.has(i))return;seenRaw.add(i);
+      const num=String(i.number||i.id||''),ex=+i.totalAmountExTax||0;seenNum.add(num.trim().toLowerCase());
+      out.push({src:'st',num,status:stStatus(i),ex,inc:i.totalAmountIncTax!=null?+i.totalAmountIncTax:R(ex*1.15),issue:day(i.sentDate||i.invoiceDate),due:day(i.dueDate),paid:day(i.paidDate),
+        xero:!!i.externalInvoiceId,xeroName:i.externalAccountingPlatformName||'Xero',raw:i,open:`openInvoiceDocPreview(${arg(i.id)})`});
+    });
+    // made in Rosella: the invoice that is open on the job, and the ones parked beside it
+    let mainIssued=false;
+    [j].concat(Array.isArray(j.invOthers)?j.invOthers:[]).forEach((v,k)=>{
+      if(!realInv(v))return;
+      const num=String(v.invNum),key=num.trim().toLowerCase();if(seenNum.has(key))return;seenNum.add(key);
+      let status=String(v.invStatus||'draft');if(!/^(draft|sent|paid|voided)$/.test(status))status='draft';
+      let ex=0,inc=0;
+      try{const tt=_c2InvTotals(k===0?j:{...j,...v,splitInvoices:v.splitInvoices||[],_fb6View:true});ex=+tt.ex||0;inc=+tt.inc||0;}catch(e){ex=+v.invTotal||0;inc=R(ex*1.15);}
+      if(k===0&&(status==='sent'||status==='paid'))mainIssued=true;
+      const due=day(v.invDueDate);
+      if(status==='sent'&&due&&due<t)status='overdue';
+      out.push({src:'ro',num,status,ex,inc,issue:day(v.invIssueDate),due,paid:status==='paid'?day(v.invPaidDate):'',
+        xero:!!(j.invXero||{})[num],xeroName:'Xero',mailed:(j.invSentTo||{})[num]||null,voided:(j.invVoid||{})[num]||null,
+        raw:{_native:true,_jobId:j.id,jobNumber:j.id,number:num,invoiceStatus:{name:status==='draft'?'Draft':status==='voided'?'Voided':status==='paid'?'Paid':'Awaiting Payment'}},
+        open:`openInvoiceForJob(${arg(j.id+'~'+num)})`});
+    });
+    // deposit and split invoices are parts of the job's invoice: they count until the whole invoice is issued
+    if(!mainIssued)(Array.isArray(j.splitInvoices)?j.splitInvoices:[]).forEach(si=>{
+      if(!si||!(+si.amount>0))return;const status=/^(sent|paid)$/.test(String(si.status))?si.status:'draft',ex=+si.amount||0;
+      out.push({src:'split',num:String(si.label||'Deposit'),status,ex,inc:R(ex*(j.invNoGst?1:1.15)),issue:day(si.date),due:'',paid:'',xero:false,raw:null,open:`openInvoiceForJob(${arg(j.id)})`});
+    });
+    out.sort((a,b)=>String(b.issue||'9').localeCompare(String(a.issue||'9')));
+    return out;
+  }
+  function sum(j){
+    const s={list:[],n:0,v:0,paid:0,aw:0,sentN:0,paidN:0,overN:0,overV:0,draftN:0,draftV:0,voidN:0,xeroN:0,stV:0,fallback:false};
+    if(!j)return s;
+    s.list=records(j);
+    s.list.forEach(r=>{
+      if(r.status==='voided'){s.voidN++;return;}
+      if(r.status==='draft'){s.draftN++;s.draftV+=r.ex;return;}
+      s.n++;s.v+=r.ex;if(r.src==='st')s.stV+=r.ex;if(r.xero)s.xeroN++;
+      if(r.status==='paid'){s.paidN++;s.paid+=r.ex;}else{s.sentN++;s.aw+=r.ex;if(r.status==='overdue'){s.overN++;s.overV+=r.ex;}}
+    });
+    // no issued record at all: the totals synced on the job are all there is to go on
+    const stv=+j._stInvoiced||0;
+    if(!s.n&&stv>0){s.fallback=true;s.v=stv;s.stV=stv;s.paid=Math.min(stv,+j._stPaid||0);s.aw=Math.max(0,stv-s.paid);}
+    ['v','paid','aw','overV','draftV','stV'].forEach(k=>{s[k]=R(s[k]);});
+    return s;
+  }
+  // "$4,200 sent", "$4,200 paid", "$4,200 sent · $1,800 paid · $1,300 draft", with the Xero mark
+  function line(j,s){
+    s=s||sum(j);const p=[];
+    if(s.fallback)p.push(`<b>${M0(s.v)}</b> ${s.aw>0?'issued':'paid'}`);
+    else{
+      if(s.sentN)p.push(s.overN===s.sentN?`<b class="over">${M0(s.aw)}</b> overdue`:`<b>${M0(s.aw)}</b> sent${s.overN?`, ${M0(s.overV)} overdue`:''}`);
+      if(s.paidN)p.push(`<b>${M0(s.paid)}</b> paid`);
+    }
+    if(s.draftN)p.push(`<b>${M0(s.draftV)}</b> ${s.draftN>1?`in ${s.draftN} drafts`:'draft'}`);
+    if(!p.length)return s.voidN?`None issued · ${s.voidN} voided`:'None issued';
+    const x=s.xeroN?`<span class="fb34-x" title="${s.xeroN===s.n?(s.n===1?'In Xero':'All in Xero'):`${s.xeroN} of ${s.n} in Xero`}" aria-label="${s.xeroN===s.n?'In Xero':`${s.xeroN} of ${s.n} in Xero`}">${XSVG}</span>`:'';
+    return p.join(' · ')+x;
+  }
+  const PILL={draft:['draft','Draft'],sent:['sent','Sent'],overdue:['overdue','Overdue'],paid:['paid','Paid'],voided:['voided','Voided']};
+  const pill=r=>{const p=PILL[r.status]||PILL.draft;return`<span class="inv-pill ${p[0]}">${p[1]}</span>`;};
+  function xero(r){
+    if(r.src==='split'||r.status==='draft'||r.status==='voided')return'';
+    if(r.xero){const t=r.src==='st'?`In ${r.xeroName||'Xero'}`:'Marked as entered in Xero';return`<span class="fb18-xero-on" title="${E(t)}" aria-label="${E(t)}">${XSVG}</span>`;}
+    // a synced invoice without Xero's id says nothing: we cannot tell
+    return r.src==='ro'?`<span class="fb6-xero-off" title="Not in Xero yet" aria-label="Not in Xero yet">${XSVG}</span>`:'';
+  }
+  const noteOf=r=>{
+    if(r.status==='voided')return r.voided&&r.voided.reason?E(r.voided.reason):'';
+    if(r.status==='paid')return r.paid?'paid '+fdShort(r.paid):'';
+    if(r.status==='sent'||r.status==='overdue')return r.due?'due '+fdShort(r.due):'';
+    if(r.status==='draft'&&r.mailed&&r.mailed.at)return'emailed '+fdShort(r.mailed.at)+', not marked as sent';
+    return'';
+  };
+  // under the Progress card's Invoices row: each invoice with where it is
+  function listHTML(j,s){
+    if(!fin())return'';
+    s=s||sum(j);const rows=s.list,max=4;
+    if(!rows.length)return'<div class="fb34-il" data-fb34-il hidden></div>';
+    const shown=rows.slice(0,rows.length>max?max-1:max),more=rows.length-shown.length;
+    return`<div class="fb34-il" data-fb34-il role="list" aria-label="Invoices on this job">${shown.map(r=>{const nt=noteOf(r);
+      return`<div role="listitem"><button type="button" class="fb34-ir${r.status==='voided'?' vd':''}" onclick="${r.open}" title="Open ${r.src==='split'?'the invoice':'invoice '+E(r.num)}"><span class="n">${E(r.num)}</span>${pill(r)}${xero(r)}${nt?`<span class="s">${nt}</span>`:''}<span class="a">${M0(r.ex)}</span></button></div>`;}).join('')}${more?`<div role="listitem"><button type="button" class="fb34-ir more" onclick="fb7Open('invoices')">${more} more on the Invoices tab</button></div>`:''}</div>`;
+  }
+  window.fb34={records,sum,line,listHTML};
+  // the figure fb32 keeps live on the job page, and what fb33 gave the job's other figures
+  window.fb32InvVal=function(j){
+    const s=sum(j);
+    setTimeout(()=>{try{const il=document.querySelector('#view-detail [data-fb34-il]'),c=curJob();if(il&&c&&c.id===j.id){const h=listHTML(c);if(il.outerHTML!==h)il.outerHTML=h;}}catch(e){}},0);
+    return line(j,s);
+  };
+  window.fb33Issued=function(j){
+    const s=sum(j),any=s.n>0||s.fallback;
+    return{v:s.v,paid:s.paid,aw:s.aw,n:s.n||(s.fallback?1:0),label:any?(s.aw>0?(s.overN&&s.overN===s.sentN?'Overdue':'Awaiting payment'):'Paid'):''};
+  };
+
+  // The job's Invoices tab: every record, with its status, the Xero mark and what it counts for
+  window.renderJobInvoicesTab=function(){
+    const el=$('dtab-invoices');if(!el)return;
+    const j=curJob();
+    if(!j||!fin()){el.innerHTML='';return;}
+    const s=sum(j),rows=s.list;
+    const canMake=j.status!=='archived'&&C('editJobs');
+    const head=[];
+    if(s.n||s.fallback)head.push(`${M(s.v)} issued ex GST`);
+    if(s.aw>0&&s.paid>0)head.push(`${M(s.paid)} paid`,`${M(s.aw)} to pay`);else if(s.paid>0)head.push('paid in full');else if(s.overN)head.push(`${M(s.overV)} overdue`);
+    if(s.draftN)head.push(`${M(s.draftV)} in ${plural(s.draftN,'draft')}`);
+    if(s.voidN)head.push(`${s.voidN} voided, not counted`);
+    const body=rows.length?`<table class="fb5-inv-t fb34-t"><thead><tr><th>Invoice</th><th>Status</th><th>Issued</th><th>Due</th><th>Paid</th><th class="r">Ex GST</th><th class="r">Inc GST</th></tr></thead><tbody>${rows.map(r=>{
+      const nt=r.status==='voided'||(r.status==='draft'&&r.mailed)?noteOf(r):'';
+      return`<tr tabindex="0" class="${r.status==='voided'?'vd':''}" onclick="${r.open}" onkeydown="if(event.key==='Enter')this.click()"><td>${E(r.num)}${r.src==='ro'?'<span class="st-tag" title="Made in Rosella">Rosella</span>':r.src==='split'?'<span class="st-tag" title="A deposit or part invoice on this job’s invoice">Deposit</span>':''}</td><td>${pill(r)}${xero(r)}${nt?`<span class="fb34-nt">${nt}</span>`:''}</td><td class="m">${r.status==='draft'?'—':(fd(r.issue)||'—')}</td><td class="m">${fd(r.due)||'—'}</td><td class="m">${fd(r.paid)||'—'}</td><td class="r amt">${M(r.ex)}</td><td class="r amt">${M(r.inc)}</td></tr>`;}).join('')}</tbody></table>`
+      :`<div class="fb5-inv-none">${s.fallback?`Streamtime shows ${M(s.v)} invoiced on this job. The invoices themselves appear here after the next sync.`:'No invoices on this job yet'}</div>`;
+    el.innerHTML=`<div class="fb5-inv-hd"><div><div class="fb5-inv-ttl">Invoices</div><div class="fb5-inv-sub">${head.length?head.join(' · '):'Draft, sent and paid invoices for this job'}</div></div>${canMake?`<button type="button" class="d-action primary" onclick="fb5NewInvoice()"><i class="ti ti-plus" aria-hidden="true" style="font-size:12px;"></i> New invoice</button>`:''}</div>
+      <div class="fb5-inv-card">${body}</div>
+      <div class="fb5-inv-note">Invoices from Streamtime update at the next sync. Invoices made in Rosella are shared with everyone who can see financials. Nothing is sent to Streamtime or Xero.</div>`;
+  };
+
+  // ───────── 2 · Payment details and terms ─────────
+  const clean=v=>String(v==null?'':v).replace(/\r\n?/g,'\n').replace(/[ \t]+$/gm,'').replace(/\s+$/,'').slice(0,6000);
+  const FK={pay:['payDetails','Payment details','Bank, account name and number, and the reference to quote'],terms:['invTerms','Terms and conditions','When payment is due and anything else the client agrees to']};
+  const footOwn=(j,k)=>{const o=((j.invFoot||{})[nOf(j)]||{})[k];return o==null?null:String(o);};
+  // the saved details: what Settings holds, or for an invoice that has gone out, what it went out with
+  const footSaved=(j,k)=>{const sn=((j.invFoot||{})[nOf(j)]||{}).snap,v=clean(coS()[FK[k][0]]);if(sn&&/^(sent|paid|voided)$/.test(String(j.invStatus||'')))return String(sn[k]||'');return v||(sn&&sn[k]?String(sn[k]):'');};
+  const footOf=(j,k)=>{const o=footOwn(j,k);return o==null?footSaved(j,k):o;};
+  function foot(j){const pay=footOf(j,'pay'),terms=footOf(j,'terms');return{pay,terms,any:!!(pay.trim()||terms.trim())};}
+  window.fb34Foot=foot;
+  function setFoot(j,k,val,quiet){
+    const n=nOf(j),was=footOwn(j,k),v=val==null?null:clean(val),next=(v==null||v===footSaved(j,k))?null:v;
+    if(next===was)return;
+    const all={...(j.invFoot||{})},o={...(all[n]||{})};
+    if(next==null)delete o[k];else o[k]=next;
+    if(Object.keys(o).length)all[n]=o;else delete all[n];
+    j.invFoot=all;try{_keepJobEdits(j,['invFoot']);}catch(e){}
+    if(isOpen())renderInvoice(j);
+    const name=FK[k][1];
+    if(!quiet)undoToast(next==null?`${name} use the saved details again`:`${name} changed on this invoice`,()=>{const c=curJob();if(c&&c.id===j.id&&nOf(c)===n)setFoot(c,k,was,true);});
+  }
+  // what printed when the invoice went out, so it reads the same in every browser afterwards
+  function snapFoot(j){
+    const n=nOf(j),c=coS(),sn={pay:clean(c.payDetails),terms:clean(c.invTerms)};if(!n||(!sn.pay&&!sn.terms))return;
+    const all={...(j.invFoot||{})},o={...(all[n]||{})};if(o.snap&&o.snap.pay===sn.pay&&o.snap.terms===sn.terms)return;
+    o.snap=sn;all[n]=o;j.invFoot=all;try{_keepJobEdits(j,['invFoot']);}catch(e){}
+  }
+  function footHTML(j,edit){
+    const blk=(k,cls)=>{
+      const txt=footOf(j,k),own=footOwn(j,k)!=null,[,label,ph]=FK[k],id='fb34-ft-'+k;
+      if(edit)return`<div class="${cls} fb34-blk${txt.trim()?'':' fb34-empty'}"><label for="${id}">${label}</label><textarea class="fb34-ft" id="${id}" data-fb34ft="${k}" rows="${Math.max(2,txt.split('\n').length)}" placeholder="${E(ph)}" spellcheck="false">${E(txt)}</textarea>${own?`<button type="button" class="fb19-link fb34-reset no-print" data-fb34reset="${k}">Use the saved details</button>`:''}</div>`;
+      return txt.trim()?`<div class="${cls} fb34-blk"><b>${label}</b><div class="fb34-tx">${E(txt)}</div></div>`:'';
+    };
+    const h=blk('pay','fb19-payd')+blk('terms','fb19-terms');
+    if(!h)return'';
+    const c=coS(),none=!clean(c.payDetails)&&!clean(c.invTerms);
+    return`<div class="fb13-inv-foot fb34-foot">${h}${edit&&none?`<p class="fb34-hint no-print">What you type here prints on this invoice only. ${admin()?'<button type="button" class="fb19-link" onclick="fb22CoSettings()">Save them for every invoice in Settings</button>':'An admin can save them for every invoice in Settings, under Company.'}</p>`:''}</div>`;
+  }
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.matches||!t.matches('#inv-body textarea[data-fb34ft]'))return;
+    const j=curJob();if(j&&canEdit(j))setFoot(j,t.dataset.fb34ft,t.value);
+  });
+  document.addEventListener('click',e=>{
+    if(e.target.closest&&e.target.closest('[data-fb34foot]')){setTimeout(()=>{const t=$('fb34-ft-pay');if(t){try{t.scrollIntoView({block:'center'});t.focus({preventScroll:true});}catch(x){}}},60);return;}
+    const b=e.target.closest&&e.target.closest('#inv-body [data-fb34reset]');if(!b)return;
+    const j=curJob();if(j&&canEdit(j))setFoot(j,b.dataset.fb34reset,null);
+  });
+
+  // Settings → Company: the two fields, and where they print
+  const exLines=v=>E(v);
+  function coFootHTML(){
+    const c=coS(),dis=admin()?'':' disabled';
+    const f=(k)=>{const[key,label,ph]=FK[k];return`<div class="fb13-f"><label for="fb34-co-${k}">${label}</label><textarea id="fb34-co-${k}" data-fb34co="${k}" rows="5" placeholder="${E(ph)}" spellcheck="false" aria-describedby="fb34-co-h"${dis}>${E(c[key]||'')}</textarea></div>`;};
+    const ex=(k)=>{const[key,label]=FK[k],v=clean(c[key]);return`<div class="fb34-ex-b" data-fb34ex="${k}"><b>${label}</b><div class="${v?'':'ph'}">${v?exLines(v):'Not set, so nothing prints here'}</div></div>`;};
+    return`<div class="sett-card" id="fb34-co-card"><div class="sett-card-hd">Invoice payment details and terms</div><div class="sett-card-body">
+      <div class="fb34-co"><div class="fb34-co-f">${f('pay')}${f('terms')}
+        <p class="fb13-note" id="fb34-co-h">These print at the foot of every invoice made in Rosella, and on its PDF. Either can be typed over, or switched off, on a single invoice.</p></div>
+        <figure class="fb34-ex" aria-label="Example of where these print"><figcaption>Where they print</figcaption>
+          <div class="fb34-ex-p" aria-hidden="true"><div class="fb34-ex-r"><span></span><i></i></div><div class="fb34-ex-r"><span></span><i></i></div><div class="fb34-ex-r tot"><span>Total due</span><i></i></div>
+            <div class="fb34-ex-ft">${ex('pay')}${ex('terms')}</div></div></figure></div></div></div>`;
+  }
+  window.fb34CoFootHTML=coFootHTML;
+  document.addEventListener('input',e=>{ // the example follows the typing; nothing is saved until you leave the field
+    const t=e.target;if(!t.matches||!t.matches('textarea[data-fb34co]'))return;
+    const b=document.querySelector(`#fb34-co-card [data-fb34ex="${t.dataset.fb34co}"]>div`);if(!b)return;
+    const v=clean(t.value);b.className=v?'':'ph';b.textContent=v||'Not set, so nothing prints here';
+  });
+  document.addEventListener('change',e=>{
+    const t=e.target;if(!t.matches||!t.matches('textarea[data-fb34co]'))return;
+    try{fb13Set(FK[t.dataset.fb34co][0],clean(t.value));}catch(x){}
+  });
+  wrapFn('fb22CoSettings',f=>function(){
+    const r=f.apply(this,arguments);
+    setTimeout(()=>{const c=$('fb34-co-card');if(!c)return;c.classList.remove('fb13-shut');try{c.scrollIntoView({block:'center'});}catch(e){}const t=c.querySelector('textarea:not([disabled])');if(t)try{t.focus({preventScroll:true});}catch(e){}},120);
+    return r;
+  });
+
+  // ───────── 4 · Void, restore, and delete with a reason ─────────
+  const REASONS=['Raised in error','Duplicate','Client cancelled','Replaced by a new invoice','Other'];
+  const voidOf=j=>(j&&j.invVoid||{})[nOf(j)]||null;
+  const isVoid=j=>!!j&&j.invStatus==='voided';
+  const refresh=j=>{try{if(isOpen())renderInvoice(j);}catch(e){}try{if(activeJobId===j.id)renderStats(j);}catch(e){}try{window.fb32Live&&fb32Live(j.id);}catch(e){}};
+  function doVoid(j,reason,note){
+    const n=nOf(j),was=j.invStatus==='paid'?'paid':'sent';
+    j.invVoid={...(j.invVoid||{}),[n]:{reason,note:note||'',by:me(),at:Date.now(),was}};
+    j.invStatus='voided';
+    try{_keepJobEdits(j,['invStatus','invVoid']);}catch(e){}
+    try{logActivity(j.id,me(),'invoice_voided',`Invoice #${E(n)} voided: <strong>${E(reason)}</strong>${note?` · ${E(note)}`:''}`);}catch(e){}
+    refresh(j);
+    undoToast(`Invoice #${E(n)} voided`,()=>{const c=curJob()||jobs.find(x=>x.id===j.id);if(c&&c.id===j.id&&nOf(c)===n)doRestore(c,true);});
+  }
+  function doRestore(j,quiet){
+    const n=nOf(j),v=voidOf(j);if(!isVoid(j))return;
+    const to=v&&v.was==='paid'?'paid':'sent',all={...(j.invVoid||{})};delete all[n];
+    j.invVoid=Object.keys(all).length?all:null;j.invStatus=to;
+    try{_keepJobEdits(j,['invStatus','invVoid']);}catch(e){}
+    try{logActivity(j.id,me(),'invoice_restored',`Invoice #${E(n)} restored as <strong>${to}</strong>`);}catch(e){}
+    refresh(j);
+    if(!quiet)toast(`Invoice #${E(n)} restored as ${to}`,'success');
+  }
+  function voidDialog(j){
+    if(!canEdit(j)||!/^(sent|paid)$/.test(String(j.invStatus||''))||typeof window.fb25bDialog!=='function')return;
+    const n=nOf(j);let t={inc:0};try{t=_c2InvTotals(j);}catch(e){}
+    let paid=0;try{paid=_c2Paid(j);}catch(e){}
+    const inX=!!(j.invXero||{})[n];
+    const d=window.fb25bDialog({id:'fb34-void',title:`Void invoice ${n}`,cls:'fb34-voidm',ok:'Void invoice',cancel:'Cancel',danger:true,focus:'#fb34-v-r0',select:false,
+      body:`<p class="fb25b-msg">Voiding keeps invoice ${E(n)} on the job, marked <strong>Voided</strong> and locked. Its ${E(M(t.inc))} stops counting in every total${paid>0?`, and the ${E(M(paid))} of payments recorded on it stop counting too`:''}. You can restore it later.</p>
+        ${inX?`<p class="fb31-how fb34-xw"><i class="ti ti-alert-triangle" aria-hidden="true"></i><span>This invoice is marked as in Xero. Rosella does not change Xero, so <strong>void it in Xero by hand as well</strong>.</span></p>`:''}
+        <fieldset class="fb34-rs" aria-describedby="fb34-v-h"><legend>Why is it being voided?</legend>${REASONS.map((r,i)=>`<label><input type="radio" name="fb34-v-r" id="fb34-v-r${i}" value="${E(r)}"><span>${E(r)}</span></label>`).join('')}</fieldset>
+        <div class="fb25b-fld"><label for="fb34-v-note">Note <span class="fb34-opt" id="fb34-v-opt">(optional)</span></label><input type="text" class="tm-field-sel" id="fb34-v-note" maxlength="140" autocomplete="off" placeholder="Anything the team should know"></div>
+        <p class="fb25b-hint" id="fb34-v-h">The reason, your name and the date are kept in the invoice’s History. Nothing is sent to Streamtime or Xero.</p>`,
+      onOk:m=>{
+        const r=m.querySelector('input[name="fb34-v-r"]:checked'),note=m.querySelector('#fb34-v-note').value.replace(/\s+/g,' ').trim();
+        if(!r){d.err('Choose a reason');m.querySelector('#fb34-v-r0').focus();return false;}
+        if(r.value==='Other'&&!note){d.err('Say why in the note');m.querySelector('#fb34-v-note').focus();return false;}
+        const c=curJob();if(!c||c.id!==j.id||nOf(c)!==n)return;
+        setTimeout(()=>doVoid(c,r.value,note),0);
+      }});
+    d.el.addEventListener('change',e=>{if(e.target.name==='fb34-v-r'){d.err('');const o=d.el.querySelector('#fb34-v-opt');if(o)o.textContent=e.target.value==='Other'?'(needed for Other)':'(optional)';}});
+    return d;
+  }
+  // Delete draft: ask first, with room for a reason that goes in the job's Activity
+  const delDraft=window.fb32DeleteDraft;
+  if(typeof delDraft==='function')window.fb32DeleteDraft=function(){
+    const j=curJob();if(!j)return;
+    const ok=!!j.invNum&&(!j.invStatus||j.invStatus==='draft')&&!(Array.isArray(j.invPayments)&&j.invPayments.length)&&!(Array.isArray(j.creditNotes)&&j.creditNotes.length)&&canEdit(j);
+    if(!ok||typeof window.fb25bDialog!=='function')return delDraft.apply(this,arguments);
+    const n=nOf(j);
+    window.fb25bDialog({id:'fb34-del',title:`Delete draft invoice ${n}`,cls:'fb34-voidm',ok:'Delete draft',cancel:'Cancel',danger:true,focus:'#fb34-d-why',select:false,
+      body:`<p class="fb25b-msg">The draft and its lines are removed from the job. It was never sent, so nothing else changes, and you can undo this straight afterwards.</p>
+        <div class="fb25b-fld"><label for="fb34-d-why">Reason <span class="fb34-opt">(optional)</span></label><input type="text" class="tm-field-sel" id="fb34-d-why" maxlength="140" autocomplete="off" list="fb34-d-l" placeholder="Such as raised in error"><datalist id="fb34-d-l">${REASONS.slice(0,4).map(r=>`<option value="${E(r)}">`).join('')}</datalist></div>
+        <p class="fb25b-hint">The reason is kept in the job’s Activity.</p>`,
+      onOk:m=>{
+        const why=m.querySelector('#fb34-d-why').value.replace(/\s+/g,' ').trim();
+        setTimeout(()=>{
+          const c=curJob();if(!c||c.id!==j.id||nOf(c)!==n)return;
+          delDraft.call(window);
+          if(why&&!c.invNum){const a=(c.activity||[])[0];if(a&&a.action==='invoice_deleted'){a.detail+=`: <strong>${E(why)}</strong>`;try{saveData();}catch(e){}}}
+        },0);
+      }});
+  };
+
+  // hooks the invoice sheet (fb33) calls
+  window.fb34Menu=function(j,it,ctx){
+    if(isVoid(j)){
+      const keep=it.filter(i=>i.act==='pdf');
+      it.length=0;keep.forEach(i=>it.push(i));
+      if(canEdit(j))it.push({sep:1},{act:'restore',icon:'ti-arrow-back-up',label:'Restore invoice',title:'Puts it back as it was before it was voided'});
+      return;
+    }
+    if(canEdit(j)&&/^(sent|paid)$/.test(String(j.invStatus||''))){it.push({sep:1},{act:'void',icon:'ti-ban',label:'Void invoice',danger:1,title:'Cancels this invoice and takes it out of every total. You give a reason'});}
+  };
+  window.fb34Act=function(a,t,j){
+    if(a==='void'){voidDialog(j);return true;}
+    if(a==='restore'){if(canEdit(j))doRestore(j);return true;}
+    return false;
+  };
+  window.fb34Chrome=function(j,bar){
+    if(!isVoid(j))return;
+    const v=voidOf(j)||{},strip=bar.querySelector('.fb33-strip');if(!strip)return;
+    const cap=[[who(v.by)?'By '+who(v.by):'',v.at?(who(v.by)?'on ':'On ')+fd(isoOf(v.at)):''].filter(Boolean).join(' '),v.reason?v.reason+(v.note?': '+v.note:''):'','Not counted in any total'].filter(Boolean).join(' · ');
+    strip.innerHTML=`<span class="inv-pill voided fb33-pill">Voided</span><span class="fb31-cap" title="${E(cap)}">${E(cap)}</span><span class="fb31-sp"></span><button type="button" class="fb19-btn" data-fb33="pdf" title="Prints with a Void mark across it"><i class="ti ti-download" aria-hidden="true"></i>Download PDF</button>${canEdit(j)?'<button type="button" class="fb19-btn" data-fb33="restore" title="Puts it back as it was before it was voided"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Restore</button>':''}`;
+  };
+  // a draft whose email was started but which was never marked as sent
+  window.fb34SendClosed=function(j,n,how,mailed){
+    if(how==='ok'||!mailed)return;
+    const c=curJob();if(!c||c.id!==j.id||nOf(c)!==n||(c.invStatus&&c.invStatus!=='draft'))return;
+    toast(`Invoice #${E(n)} is still a draft. Sent it from your mail app?<button type="button" class="fb20-undo" onclick="fb34MarkSent(this)">Mark as sent</button>`,'info',12000);
+  };
+  window.fb34MarkSent=function(b){
+    try{const t=b&&b.closest&&b.closest('.cc-toast,.toast');if(t)t.remove();}catch(e){}
+    try{if(window.fb33&&isOpen())window.fb33.setStatus('sent');}catch(e){}
+  };
+
+  // ───────── Every draw of the invoice ─────────
+  function decorate(j){
+    const b=$('inv-body');if(!b||!j)return;
+    const paper=b.querySelector('.fb20-paper');if(!paper)return;
+    // 3 · the old source bar: gone, in every state (Delete draft keeps its hidden button for the menu)
+    b.querySelectorAll('.c2-inv-bar').forEach(bar=>{[...bar.childNodes].forEach(c=>{if(!(c.nodeType===1&&c.classList.contains('fb32-deldraft')))c.remove();});bar.hidden=true;});
+    // 2 · payment details and terms close the page
+    const edit=mode()==='edit'&&!!b.querySelector('.fb19-sec [data-ed]')&&!isVoid(j);
+    paper.querySelectorAll('.fb13-inv-foot,.fb22-nofoot').forEach(x=>x.remove());
+    const fh=footHTML(j,edit);if(fh)paper.insertAdjacentHTML('beforeend',fh);
+    // 4 · a voided invoice says so on the paper, and on the printed copy
+    paper.classList.toggle('fb34-void',isVoid(j));
+    paper.querySelector('.fb34-vband')?.remove();
+    if(isVoid(j)){
+      const v=voidOf(j)||{},stat=paper.querySelector('.fb20-stat');if(stat)stat.textContent='';
+      paper.insertAdjacentHTML('afterbegin',`<div class="fb34-vband" role="note"><b>Void</b><span>This invoice was voided${v.at?' on '+fd(isoOf(v.at)):''} and is not payable.</span></div>`);
+    }
+  }
+  wrapFn('renderInvoice',f=>function(j){const r=f.apply(this,arguments);try{decorate(j);}catch(e){console.warn('fb34 invoice',e);}return r;});
+  // the details in force when it is first marked as sent are kept with the invoice
+  wrapFn('saveInvStatus',f=>function(){
+    const j=curJob(),was=j&&(j.invStatus||'draft');
+    const r=f.apply(this,arguments);
+    try{if(j&&was==='draft'&&j.invStatus==='sent')snapFoot(j);}catch(e){}
+    return r;
+  });
+  wrapFn('printInvoice',f=>function(){
+    const j=curJob();if(!j||!isVoid(j))return f.apply(this,arguments);
+    printElement($('inv-body'),`Void invoice ${j.invNum} — ${j.company}`);
+  });
+  // the hidden status select needs the value to hold it
+  try{const s=$('inv-status');if(s&&![...s.options].some(o=>o.value==='voided'))s.insertAdjacentHTML('beforeend','<option value="voided">Voided</option>');}catch(e){}
+
+  Object.assign(window.fb34,{foot,setFoot,voidDialog,restore:()=>{const j=curJob();if(j&&canEdit(j))doRestore(j);},isVoid});
 })();
 </script>
 </body>
