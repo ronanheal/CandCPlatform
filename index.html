@@ -2373,7 +2373,7 @@ body.dark .todo-view-toggle #focus-btn.on,body.dark .todo-view-toggle .tvt-btn.o
       <div id="view-detail" class="view hidden">
         <div class="detail-view">
           <div class="detail-head">
-            <button type="button" class="detail-back" onclick="navTo('jobs')"><i class="ti ti-arrow-left" style="font-size:12px"></i> Jobs</button>
+            <button type="button" class="detail-back" onclick="navTo('jobs')" title="Leave this job and go back to all jobs"><i class="ti ti-arrow-left" style="font-size:12px" aria-hidden="true"></i> All jobs</button>
             <div class="detail-title-row">
               <div class="dt-titleblock"><div class="dt-meta" id="d-meta-line"></div><div class="detail-title" id="d-title-text">—</div></div>
               <div class="detail-actions">
@@ -45495,6 +45495,553 @@ body.dark #inv-body .fb34-vband{background:rgba(255,138,128,.10);border-color:rg
   try{const s=$('inv-status');if(s&&![...s.options].some(o=>o.value==='voided'))s.insertAdjacentHTML('beforeend','<option value="voided">Voided</option>');}catch(e){}
 
   Object.assign(window.fb34,{foot,setFoot,voidDialog,restore:()=>{const j=curJob();if(j&&canEdit(j))doRestore(j);},isVoid});
+})();
+</script>
+<style id="fb36-style">
+/* Dec 2026 (fb36): one label picker that finds existing labels first; Activity shows changes, time on request; the job's tabs stay in reach */
+/* ── Label picker ── */
+.fb36-lp .fb4-pop-list{gap:1px;}
+.fb36-lp-opt{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;border-radius:8px;font-size:12.5px;color:var(--ink);cursor:pointer;user-select:none;flex:none;}
+.fb36-lp-opt.act{background:var(--off);}
+.fb36-lp:focus-within .fb36-lp-opt.act{box-shadow:inset 0 0 0 1px var(--border-strong,var(--border));}
+.fb36-lp-opt>.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb36-lp-opt mark{background:none;color:inherit;font-weight:600;}
+.fb36-lp-cb{width:14px;height:14px;flex:none;box-sizing:border-box;border:1.5px solid var(--border-strong,var(--muted));border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:var(--white);}
+.fb36-lp-cb i{font-size:11px;line-height:1;visibility:hidden;}
+.fb36-lp-opt[aria-selected="true"] .fb36-lp-cb{background:var(--ink);border-color:var(--ink);}
+.fb36-lp-opt[aria-selected="true"] .fb36-lp-cb i{visibility:visible;}
+.fb36-lp-single .fb36-lp-cb{display:none;}
+.fb36-lp-new{color:var(--ink-2,var(--ink));}
+.fb36-lp-new .nm b{font-weight:600;color:var(--ink);}
+.fb36-lp-hint{padding:4px 8px 6px;font-size:12px;color:var(--muted);flex:none;}
+.fb36-lp-hint b{color:var(--ink);font-weight:600;}
+.fb36-lp-sep{height:1px;margin:4px 8px;background:var(--border);flex:none;}
+.fb36-lp-none{padding:8px;font-size:12px;color:var(--muted);flex:none;}
+.fb36-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+/* ── Activity ── */
+.fb36-act-bar{display:flex;align-items:center;gap:12px;margin:0 0 14px;flex-wrap:wrap;}
+.fb36-act-bar .todo-view-toggle .tvt-btn small{font-size:11.5px;font-weight:500;color:var(--muted);margin-left:5px;font-variant-numeric:tabular-nums;}
+.fb36-act-bar .todo-view-toggle .tvt-btn:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.fb36-act-note{font-size:12px;color:var(--muted);}
+.fb36-act-note button{all:unset;cursor:pointer;color:var(--ink-2,var(--ink));text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--border-strong,var(--border));}
+.fb36-act-note button:hover{text-decoration-color:currentColor;}
+.fb36-act-note button:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:3px;}
+.fb36-grp-t{font-size:12px;line-height:1.5;color:var(--ink);}
+.fb36-grp-more{all:unset;cursor:pointer;margin-left:6px;font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--border);}
+.fb36-grp-more:hover{color:var(--ink);text-decoration-color:currentColor;}
+.fb36-grp-more:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:3px;}
+.fb36-grp-list{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--faint,var(--border));display:flex;flex-direction:column;gap:5px;}
+.fb36-grp-list li{display:flex;gap:10px;font-size:12px;line-height:1.5;color:var(--ink);}
+.fb36-grp-list time{flex:none;width:54px;color:var(--muted);font-variant-numeric:tabular-nums;}
+.fb36-act-empty{font-size:13px;color:var(--muted);margin-top:4px;}
+/* ── The job's tabs ── */
+.detail-tabs .d-tab:focus-visible{outline:2px solid var(--ink);outline-offset:-4px;border-radius:6px;}
+#view-detail #fb8-panel.fb36-under{top:var(--fb36-top,0px);background:var(--off);border-radius:0 0 var(--r-card,12px) var(--r-card,12px);animation:none;}
+#view-detail #fb8-panel.fb36-under:focus,#view-detail #fb8-panel.fb36-under:focus-visible{outline:none!important;}
+#fb8-panel.fb36-under .fb8-top{padding:12px 28px 12px 24px;gap:12px;}
+#dtab-activity .act-add-row textarea{background:var(--white);color:var(--ink);}
+#fb8-panel.fb36-under .fb8-job{display:none;}
+#fb8-panel.fb36-under .fb8-x{width:28px;height:28px;font-size:16px;color:var(--muted);}
+#fb8-panel.fb36-under .fb8-x:hover{color:var(--ink);}
+#fb8-panel.fb36-under .fb8-tabs{gap:2px;padding:3px;height:var(--ctl-h,32px);box-sizing:border-box;align-items:stretch;border-radius:var(--r-ctl,10px);background:color-mix(in srgb,var(--ink) 5%,var(--off));box-shadow:inset 0 1px 2px rgba(46,36,20,.06);}
+#fb8-panel.fb36-under .fb8-tab{font:500 12.5px/1 var(--font);display:inline-flex;align-items:center;padding:0 12px;border-radius:7px;color:var(--muted);}
+#fb8-panel.fb36-under .fb8-tab:hover{color:var(--ink);}
+#fb8-panel.fb36-under .fb8-tab[aria-selected="true"]{background:var(--white);color:var(--ink);font-weight:600;box-shadow:var(--e-1,0 1px 2px rgba(0,0,0,.06)),0 0 0 1px color-mix(in srgb,var(--border) 70%,transparent);}
+#fb8-panel.fb36-under .fb8-act{margin-left:auto;}
+</style>
+<script id="fb36-script">
+(function(){
+  const $=id=>document.getElementById(id);
+  const E=s=>typeof esc==='function'?esc(String(s==null?'':s)):String(s==null?'':s);
+  const C=k=>{try{return typeof can!=='function'||can(k);}catch(e){return true;}};
+  const wrapFn=(name,make)=>{let f;try{f=eval(name);}catch(e){return;}if(typeof f!=='function')return;const w=make(f);window[name]=w;try{eval(name+'=w');}catch(e){}};
+  const curJob=()=>(typeof jobs!=='undefined'&&jobs||[]).find(x=>x.id===activeJobId)||null;
+  const inDetail=()=>{const v=$('view-detail');return!!v&&!v.classList.contains('hidden');};
+
+  // ═══ 1 · Labels: one picker that finds what is already there before making something new ═══
+  const MON=['january','february','march','april','may','june','july','august','september','october','november','december'];
+  const ABBR={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,june:5,jul:6,july:6,aug:7,sep:8,sept:8,oct:9,nov:10,dec:11};
+  const words=s=>String(s||'').toLowerCase().replace(/[’']/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(' ').filter(Boolean)
+    .map(w=>{const a=w.replace(/\.$/,'');return ABBR[a]!=null?MON[ABBR[a]]:a;});
+  const norm=s=>words(s).join(' ');
+  const sing=w=>w.length>3&&/s$/.test(w)&&!/ss$/.test(w)?w.slice(0,-1):w;
+  const key=s=>words(s).map(sing).join('');
+  function lev(a,b,max){
+    if(Math.abs(a.length-b.length)>max)return max+1;
+    let prev=Array.from({length:b.length+1},(_,i)=>i);
+    for(let i=1;i<=a.length;i++){const cur=[i];let lo=i;
+      for(let j=1;j<=b.length;j++){cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));if(cur[j]<lo)lo=cur[j];}
+      if(lo>max)return max+1;prev=cur;}
+    return prev[b.length];
+  }
+  // How well a label answers what was typed (0 = not at all)
+  function score(name,q){
+    const qn=norm(q),ln=norm(name);if(!qn)return 1;
+    if(ln===qn)return 100;
+    if(key(name)===key(q))return 95;
+    if(ln.startsWith(qn))return 90;
+    const lw=ln.split(' ');
+    if(lw.some(w=>w.startsWith(qn)))return 80;
+    if(ln.includes(qn))return 70;
+    const qw=qn.split(' ');
+    const hit=t=>lw.some(w=>w.startsWith(t)||(t.length>=4&&w.includes(t))||(t.length>=5&&lev(t,w,t.length>7?2:1)<=(t.length>7?2:1)));
+    const n=qw.filter(hit).length;
+    if(n===qw.length)return 60;
+    if(n&&qw.filter(t=>t.length>=3&&!/^\d+$/.test(t)).every(hit))return 50;
+    const kq=key(q),kl=key(name);
+    if(kq.length>=4&&lev(kq,kl,2)<=2)return 45;
+    if(n)return 30;
+    return 0;
+  }
+  // A label close enough that a new one would likely be a variation on it
+  function nearOf(q){
+    const kq=key(q);if(!kq)return null;
+    let best=null,bd=9;
+    (globalLabels||[]).forEach(l=>{
+      const kl=key(l.name);if(!kl)return;
+      let d=kq===kl?0:(Math.min(kq.length,kl.length)>=4?lev(kq,kl,2):9);
+      if(d>2&&kl.length>=3&&(kq.startsWith(kl)||kl.startsWith(kq))&&Math.abs(kq.length-kl.length)<=3)d=2; // "Dec 26" vs "December"
+      if(d>2&&words(q).some(w=>MON.includes(w))&&words(l.name).some(w=>MON.includes(w)&&words(q).includes(w)))d=2;
+      if(d<=2&&d<bd){bd=d;best=l;}
+    });
+    return best;
+  }
+  const exactOf=q=>{const t=String(q||'').replace(/\s+/g,' ').trim().toLowerCase();return t?(globalLabels||[]).find(l=>l.name.toLowerCase()===t)||null:null;};
+  window.fb36LabelMatch={score,nearOf,exactOf,norm};
+  function hl(name,q){
+    const t=String(q||'').trim();if(!t)return E(name);
+    const i=name.toLowerCase().indexOf(t.toLowerCase());
+    if(i<0)return E(name);
+    return E(name.slice(0,i))+'<mark>'+E(name.slice(i,i+t.length))+'</mark>'+E(name.slice(i+t.length));
+  }
+
+  let LP=null; // the open picker
+  function lpClose(back){
+    if(!LP)return;const p=LP;LP=null;
+    document.removeEventListener('mousedown',p.outside,true);
+    window.removeEventListener('resize',p.place);
+    p.el.remove();
+    if(back&&p.anchor&&p.anchor.isConnected)try{p.anchor.focus({preventScroll:true});}catch(e){}
+    try{p.o.onClose&&p.o.onClose();}catch(e){}
+  }
+  window.fb36LabelPickerClose=lpClose;
+  // o: {anchor, title, selected:[names], single, onToggle(name,on), onPick(name), kind}
+  function lpOpen(o){
+    if(LP&&LP.o.kind&&LP.o.kind===o.kind){lpClose(true);return;}
+    lpClose();try{if(typeof closeLabelPicker==='function')closeLabelPicker();}catch(e){}
+    const el=document.createElement('div');
+    el.className='fb4-pop fb36-lp'+(o.single?' fb36-lp-single':'');el.id='label-picker';
+    el.setAttribute('role','dialog');el.setAttribute('aria-label',o.title||'Labels');
+    el.innerHTML=`<div class="fb4-pop-hd" aria-hidden="true">${E(o.title||'Labels')}</div>
+      <div class="fb4-pop-qw"><i class="ti ti-search" aria-hidden="true"></i><input class="fb4-pop-q" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="fb36-lp-list" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Find or create a label" aria-label="Find or create a label"></div>
+      <div class="fb4-pop-list" id="fb36-lp-list" role="listbox"${o.single?'':' aria-multiselectable="true"'} aria-label="Labels"></div>
+      <div class="fb36-sr" role="status" aria-live="polite"></div>`;
+    el.addEventListener('click',e=>e.stopPropagation());
+    el.addEventListener('mousedown',e=>{if(e.target.closest('[role=option]'))e.preventDefault();});
+    document.body.appendChild(el);
+    const inp=el.querySelector('input'),list=el.querySelector('.fb4-pop-list'),live=el.querySelector('[role=status]');
+    const sel=new Set(o.selected||[]),top=new Set(sel);
+    const st={opts:[],act:0};
+    const place=()=>{
+      const a=o.anchor;if(!a||!a.isConnected)return;
+      const r=a.getBoundingClientRect(),w=272;el.style.width=w+'px';
+      el.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+'px';
+      const below=window.innerHeight-r.bottom-16;
+      el.style.top=el.style.bottom='';
+      if(below>=260||below>=r.top){el.style.top=(r.bottom+6)+'px';el.style.maxHeight=Math.max(180,Math.min(420,below))+'px';}
+      else{el.style.bottom=(window.innerHeight-r.top+6)+'px';el.style.maxHeight=Math.max(180,Math.min(420,r.top-16))+'px';}
+    };
+    function draw(){
+      const raw=inp.value,q=raw.replace(/\s+/g,' ').trim();
+      const all=(globalLabels||[]).slice();
+      let rows,hint='',ex=null,near=null;
+      if(!q){
+        const az=all.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
+        rows=[...az.filter(l=>top.has(l.name)),...az.filter(l=>!top.has(l.name))];
+      }else{
+        ex=exactOf(q);
+        near=ex?null:nearOf(q);
+        rows=all.map(l=>({l,s:score(l.name,q)})).filter(x=>x.s>0||(near&&x.l===near))
+          .sort((a,b)=>(near&&a.l===near?-1:0)-(near&&b.l===near?-1:0)||b.s-a.s||a.l.name.localeCompare(b.l.name,undefined,{sensitivity:'base'})).map(x=>x.l);
+        if(near)hint=`Did you mean <b>${E(near.name)}</b>?`;
+      }
+      st.opts=rows.map(l=>({type:'l',name:l.name,color:l.color}));
+      const canNew=q&&!ex&&o.create!==false;
+      if(canNew)st.opts.push({type:'new',name:q,near});
+      st.act=st.opts.length?0:-1;
+      const sepAt=!q&&top.size&&top.size<rows.length?top.size:-1;
+      let h=hint?`<div class="fb36-lp-hint" id="fb36-lp-hint">${hint}</div>`:'';
+      st.opts.forEach((x,i)=>{
+        if(i===sepAt)h+='<div class="fb36-lp-sep" role="separator"></div>';
+        if(x.type==='new'){
+          if(i>0)h+='<div class="fb36-lp-sep" role="separator"></div>';
+          h+=`<div class="fb36-lp-opt fb36-lp-new" role="option" id="fb36-lp-o${i}" data-i="${i}" aria-selected="false"><span class="nm">Create label <b>“${E(x.name)}”</b></span></div>`;
+        }else{
+          const on=sel.has(x.name);
+          h+=`<div class="fb36-lp-opt" role="option" id="fb36-lp-o${i}" data-i="${i}" aria-selected="${o.single?'false':on}"><span class="fb36-lp-cb" aria-hidden="true"><i class="ti ti-check"></i></span><span class="fb4-pop-dot" style="background:${E(x.color||labelColor(x.name))}" aria-hidden="true"></span><span class="nm">${hl(x.name,q)}</span></div>`;
+        }
+      });
+      if(!st.opts.length)h+=`<div class="fb36-lp-none">${(globalLabels||[]).length?'No labels match':'No labels yet. Type a name to create one.'}</div>`;
+      list.innerHTML=h;
+      if(hint)inp.setAttribute('aria-describedby','fb36-lp-hint');else inp.removeAttribute('aria-describedby');
+      mark();
+      live.textContent=q?(rows.length?`${rows.length} label${rows.length===1?'':'s'} match${rows.length===1?'es':''}${near?`. Did you mean ${near.name}?`:''}`:'No labels match. Press Enter to create it.'):'';
+    }
+    function mark(){
+      list.querySelectorAll('.fb36-lp-opt').forEach(n=>n.classList.toggle('act',+n.dataset.i===st.act));
+      const a=list.querySelector(`[data-i="${st.act}"]`);
+      if(a){inp.setAttribute('aria-activedescendant',a.id);a.scrollIntoView({block:'nearest'});}else inp.removeAttribute('aria-activedescendant');
+    }
+    function choose(i){
+      const x=st.opts[i];if(!x)return;
+      let name=x.name;
+      if(x.type==='new'){
+        const l=addGlobalLabel(name);if(!l)return;name=l.name;
+        live.textContent=`Created ${name}`;
+      }
+      if(o.single){lpClose(true);try{o.onPick&&o.onPick(name);}catch(e){console.warn('fb36 label pick',e);}return;}
+      const on=x.type==='new'?true:!sel.has(name);
+      if(on)sel.add(name);else sel.delete(name);
+      try{o.onToggle&&o.onToggle(name,on);}catch(e){console.warn('fb36 label toggle',e);}
+      const typed=!!inp.value.trim();
+      if(typed){inp.value='';top.clear();sel.forEach(n=>top.add(n));}
+      draw();
+      if(!typed){const k=st.opts.findIndex(z=>z.name===name);if(k>=0){st.act=k;mark();}}
+      live.textContent=`${name} ${on?'added':'removed'}`;
+      inp.focus();place();
+    }
+    list.addEventListener('click',e=>{const n=e.target.closest('[role=option]');if(n)choose(+n.dataset.i);});
+    list.addEventListener('mousemove',e=>{const n=e.target.closest('[role=option]');if(n&&+n.dataset.i!==st.act){st.act=+n.dataset.i;mark();}});
+    inp.addEventListener('input',draw);
+    el.addEventListener('keydown',e=>{
+      const n=st.opts.length;
+      if(e.key==='ArrowDown'){e.preventDefault();if(n){st.act=(st.act+1)%n;mark();}}
+      else if(e.key==='ArrowUp'){e.preventDefault();if(n){st.act=(st.act-1+n)%n;mark();}}
+      else if(e.key==='Home'&&e.target!==inp){e.preventDefault();st.act=0;mark();}
+      else if(e.key==='End'&&e.target!==inp){e.preventDefault();st.act=n-1;mark();}
+      else if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(st.act>=0)choose(st.act);}
+      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();lpClose(true);}
+      else if(e.key==='Tab'){lpClose(false);}
+    });
+    const outside=e=>{if(!el.contains(e.target)&&!(o.anchor&&o.anchor.contains&&o.anchor.contains(e.target)))lpClose(false);};
+    LP={el,o,anchor:o.anchor,outside,place};
+    setTimeout(()=>{if(LP&&LP.el===el)document.addEventListener('mousedown',outside,true);},0);
+    window.addEventListener('resize',place);
+    if(o.anchor)o.anchor.setAttribute('aria-expanded','true');
+    const _oc=o.onClose;o.onClose=()=>{if(o.anchor)o.anchor.setAttribute('aria-expanded','false');_oc&&_oc();};
+    draw();place();inp.focus();
+    return LP;
+  }
+  window.fb36LabelPicker=lpOpen;
+  if(typeof closeLabelPicker==='function'){
+    const _cl=closeLabelPicker;
+    window.closeLabelPicker=closeLabelPicker=function(){if(LP){lpClose(false);return;}return _cl.apply(this,arguments);};
+  }
+  const logLabels=(j,add,rem)=>{try{if(add.length||rem.length)logActivity(j.id,MY_PERSON,'labels',[add.length?`Added label${add.length>1?'s':''} <strong>${add.map(E).join(', ')}</strong>`:'',rem.length?`Removed label${rem.length>1?'s':''} <strong>${rem.map(E).join(', ')}</strong>`:''].filter(Boolean).join(' · '));}catch(e){}};
+
+  // a · Job header: "+ Add label"
+  if(typeof openLabelPicker==='function'){
+    const _olp=openLabelPicker;
+    window.openLabelPicker=openLabelPicker=function(ev){
+      if(ev&&ev.stopPropagation)ev.stopPropagation();
+      if(!C('jobLabels'))return _olp.apply(this,arguments); // the guarded original says why
+      const btn=document.querySelector('#labels-row .label-add-btn');const j=curJob();if(!btn||!j)return;
+      if(!btn.hasAttribute('role')){btn.setAttribute('role','button');btn.tabIndex=0;btn.setAttribute('aria-haspopup','dialog');}
+      lpOpen({anchor:btn,kind:'hdr-'+j.id,title:'Labels on this job',selected:activeLabels||[],onToggle:(name,on)=>{
+        if(on){if(!activeLabels.includes(name))activeLabels.push(name);}else activeLabels=activeLabels.filter(x=>x!==name);
+        renderLabels();_persistActiveLabels();
+        try{if(typeof renderJobs==='function'&&$('view-jobs')&&!$('view-jobs').classList.contains('hidden'))renderJobs();}catch(e){}
+      }});
+    };
+  }
+  document.addEventListener('keydown',e=>{
+    if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('#labels-row .label-add-btn')){e.preventDefault();openLabelPicker(e);}
+  });
+
+  // b · Jobs and invoices lists: the tag button on a row
+  if(typeof window.fb4JobLabels==='function'){
+    window.fb4JobLabels=function(jobId,anchor,ev){
+      if(ev)ev.stopPropagation();
+      const j=jobs.find(x=>String(x.id)===String(jobId));if(!j||!anchor)return;
+      if(!C('jobLabels')){toast('Changing labels needs the “Job labels” permission','warn');return;}
+      const rowKey=String(j.id);
+      lpOpen({anchor,kind:'row-'+rowKey,title:`Labels on ${j.id}`,selected:j.labels||[],onToggle:(name,on)=>{
+        const was=[...(j.labels||[])];
+        j.labels=on?(was.includes(name)?was:[...was,name]):was.filter(n=>n!==name);
+        _keepJobEdits(j,['labels']);
+        logLabels(j,on?[name]:[],on?[]:[name]);
+        try{if(typeof activeJobId!=='undefined'&&activeJobId===j.id){activeLabels=[...j.labels];renderLabels();}}catch(e){}
+        try{const il=$('invoices-list');if(il&&il.offsetParent)renderInvoices();else renderJobs();}catch(e){}
+        // the list re-drew: hang the picker off the new button for this row
+        try{if(LP){const nb=[...document.querySelectorAll('.fb4-lbl-add')].find(b=>(b.getAttribute('onclick')||'').includes(`'${rowKey}'`));if(nb){LP.anchor=nb;LP.o.anchor=nb;}}}catch(e){}
+      }});
+    };
+  }
+
+  // c · Bulk bar: add one label to the ticked jobs
+  if(typeof bulkLabelJobs==='function'){
+    const _blj=bulkLabelJobs;
+    window.bulkLabelJobs=bulkLabelJobs=function(v){
+      if(v!=null&&v!=='')return _blj.apply(this,arguments);
+      if(!C('jobLabels'))return _blj.apply(this,arguments);
+      const ids=typeof getSelectedJobIds==='function'?getSelectedJobIds():[];if(!ids.length)return;
+      const ev=window.event;let anchor=ev&&ev.target&&ev.target.closest?ev.target.closest('button'):null;
+      if(!anchor||!anchor.isConnected)anchor=document.querySelector('#bulk-bar [onclick*="bulkLabelJobs"]');
+      if(!anchor)return _blj.apply(this,arguments);
+      lpOpen({anchor,kind:'bulk',single:true,title:`Add a label to ${ids.length} job${ids.length===1?'':'s'}`,selected:[],onPick:name=>bulkLabelJobs(name)});
+    };
+  }
+
+  // d · Settings → Labels: a near-duplicate asks first
+  if(typeof addSettLabel==='function'){
+    const _asl=addSettLabel;
+    window.addSettLabel=addSettLabel=function(){
+      const inp=$('sett-label-new');const v=(inp?.value||'').replace(/\s+/g,' ').trim();
+      if(!v||!C('masterSettings')||exactOf(v)||typeof fb25bDialog!=='function')return _asl.apply(this,arguments);
+      const near=nearOf(v);if(!near)return _asl.apply(this,arguments);
+      fb25bDialog({id:'fb36-near',title:'A similar label already exists',cls:'fb25b-sm',ok:`Create “${v}”`,cancel:`Keep ${near.name}`,focus:'cancel',
+        body:`<p class="fb25b-msg">There is already a label called <b>${E(near.name)}</b>. Jobs are easier to filter when they share one label, so use that unless “${E(v)}” means something different.</p>`,
+        onOk:()=>{_asl.call(window);},onClose:how=>{if(how!=='ok'&&inp){inp.value='';}}});
+    };
+  }
+
+  // ═══ 2 · Activity: changes and decisions first; logged time when asked for ═══
+  const AKEY='cc_fb36_act';
+  let actF=(()=>{try{const v=localStorage.getItem(AKEY);return v==='time'||v==='all'?v:'changes';}catch(e){return'changes';}})();
+  const open=new Set();
+  let showAll=false;
+  const TIME_ACTIONS=new Set(['time_log','task_add','task_status','task_reassign','task_edit','task_delete']);
+  const isTime=a=>!!a._st||TIME_ACTIONS.has(a.action);
+  const FAM=a=>{const x=String(a.action||'');
+    if(/^(item|phase|milestone)_/.test(x))return'plan';
+    if(/^(invoice|split_invoice|credit_note)/.test(x))return'invoices';
+    if(/^quote/.test(x))return'quote';
+    if(/^(expense|purchase_order)/.test(x))return'expenses';
+    if(/^contact/.test(x))return'contacts';
+    if(/^time_/.test(x))return'time';
+    return'job';};
+  const FAM_T={plan:'the job plan',invoices:'invoices',quote:'the quote',expenses:'expenses',contacts:'contacts',time:'logged time',job:'the job'};
+  const first=html=>{const m=String(html||'').match(/<strong>([\s\S]*?)<\/strong>/);return m?m[1].replace(/<[^>]+>/g,''):'';};
+  const tStr=ts=>{if(!ts)return'';const d=new Date(ts);let h=d.getHours();const ap=h<12?'am':'pm';h=h%12||12;return`${h}:${String(d.getMinutes()).padStart(2,'0')}${ap}`;};
+  const full=ts=>ts?new Date(ts).toLocaleString('en-NZ',{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  const isMoney=k=>k==='Plan value'||k==='Rate card';
+  const money=()=>{try{return _showMoney();}catch(e){return true;}};
+  function events(j){
+    const out=[];
+    (j.activity||[]).forEach(a=>out.push({ts:a.ts,personKey:a.by||a.personKey,subject:a.by&&a.personKey!==a.by?a.personKey:null,byName:a.byName,detail:a.detail,action:a.action,changes:a.changes,_comment:a.action==='comment',img:a.img||null}));
+    if(j._stId&&typeof _perfLT==='function'){
+      const showMoney=money();
+      (_perfLT().byStJob.get(j._stId)||[]).forEach(lt=>{
+        if((lt.job?.id||lt.jobId)!==j._stId)return;
+        const u=stUsersById[lt.userId];if(!u)return;
+        const ts=lt.date?new Date(lt.date.slice(0,10)+'T12:00:00').getTime():0;
+        const note=lt.notes||lt.scheduleNotes||'';
+        const item=lt.itemName?` on <strong>${E(lt.itemName)}</strong>`:'';
+        const billable=lt.job?.isBillable!==false;
+        const value=showMoney&&lt.totalExTax!=null?Math.round(lt.totalExTax):null;
+        out.push({ts,personKey:u.key,detail:`Logged <strong>${formatHrs((lt.minutes||0)/60)||'0h'}</strong>${item}${value?` — $${value.toLocaleString()}`:''}${note?` — ${E(note)}`:''}${billable?'':' <span class="fb36-act-note">· non-billable</span>'}`,_st:true,_noTime:true,action:'time_log'});
+      });
+    }
+    out.sort((a,b)=>b.ts-a.ts);
+    return out;
+  }
+  // Bursts: the same person changing the same part of the job within a few minutes reads as one line
+  function bursts(rows){
+    const out=[];let g=null;
+    rows.forEach(a=>{
+      const groupable=!a._comment&&a.action!=='attach'&&!a._st&&!(a.changes&&a.changes.length)&&!a.img;
+      const f=FAM(a);
+      if(groupable&&g&&g.personKey===a.personKey&&g.fam===f&&Math.abs(g.last-a.ts)<=5*60*1000){g.rows.push(a);g.last=a.ts;return;}
+      g=groupable?{group:true,personKey:a.personKey,byName:a.byName,fam:f,ts:a.ts,last:a.ts,rows:[a]}:null;
+      out.push(g||a);
+    });
+    return out.map(x=>x.group&&x.rows.length<3?x.rows:x).flat();
+  }
+  function who(a){const p=people[a.personKey]||{initials:'?',color:'#999',name:a.byName||a.personKey||'Someone'};return{p,name:a.byName||p.name};}
+  function rowHTML(a,showMoney){
+    const{p,name}=who(a);
+    const subj=a.subject&&people[a.subject]?` <span class="sep">·</span> for ${E(people[a.subject].name)}`:'';
+    const ch=(a.changes||[]).filter(c=>showMoney||!isMoney(c.f));
+    const chHTML=ch.length?`<ul class="jp-chg">${ch.map(c=>`<li><span class="k">${E(c.f)}</span><span><span class="${c.from==='none'?'a':'o'}">${E(c.from)}</span> <span class="a">→</span> <span class="v">${E(c.to)}</span></span></li>`).join('')}</ul>`:'';
+    return`<div class="act-row"><div class="act-dot ${a._comment?'comment':a._st?'st':'local'}"></div><div class="act-card">
+      <div class="jp-act-hd"><span class="act-av-xs" style="background:${E(p.color)};">${E(p.initials)}</span><b>${E(name)}</b>${subj}${a._noTime?'':`<span class="sep">·</span><time title="${E(full(a.ts))}">${tStr(a.ts)}</time>`}${a._st?'<span class="sep">·</span><span class="st-tag" style="margin-left:0;">Streamtime</span>':''}</div>
+      <div class="act-text">${a.detail||''}</div>${chHTML}${a.img?`<img class="act-img" src="${a.img}" onclick="_openActImg(this.src)" alt="Attached image">`:''}</div></div>`;
+  }
+  function groupHTML(g){
+    const{p,name}=who(g);const n=g.rows.length;const id=g.personKey+'~'+g.ts;const isOpen=open.has(id);
+    let t;
+    if(g.fam==='plan'){const items=new Set(g.rows.map(r=>first(r.detail)).filter(Boolean));t=items.size>1?`Changed ${items.size} items in the job plan`:items.size===1?`Made ${n} changes to <strong>${E([...items][0])}</strong>`:`Made ${n} changes to the job plan`;}
+    else t=`Made ${n} changes to ${FAM_T[g.fam]||'the job'}`;
+    const span=g.ts!==g.last?`${tStr(g.last)}–${tStr(g.ts)}`:tStr(g.ts);
+    return`<div class="act-row"><div class="act-dot local"></div><div class="act-card">
+      <div class="jp-act-hd"><span class="act-av-xs" style="background:${E(p.color)};">${E(p.initials)}</span><b>${E(name)}</b><span class="sep">·</span><time title="${E(full(g.last))} to ${E(full(g.ts))}">${span}</time></div>
+      <div class="fb36-grp-t">${t}<button type="button" class="fb36-grp-more" data-fb36g="${E(id)}" aria-expanded="${isOpen}">${isOpen?'Hide':`Show ${n}`}</button></div>
+      ${isOpen?`<ul class="fb36-grp-list">${g.rows.map(r=>`<li><time title="${E(full(r.ts))}">${tStr(r.ts)}</time><span>${r.detail||''}</span></li>`).join('')}</ul>`:''}</div></div>`;
+  }
+  const bucket=(ts,today,yest)=>{if(!ts)return'Undated';const d=new Date(ts);d.setHours(0,0,0,0);
+    if(+d===+today)return'Today';if(+d===+yest)return'Yesterday';const diff=Math.floor((today-d)/86400000);
+    if(diff<7&&diff>0)return d.toLocaleDateString('en-NZ',{weekday:'long'});
+    if(d.getFullYear()===today.getFullYear())return d.toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'long'});
+    return d.toLocaleDateString('en-NZ',{day:'numeric',month:'long',year:'numeric'});};
+  window.renderActivityTab=renderActivityTab=function(){
+    const el=$('dtab-activity');if(!el)return;
+    const j=curJob();if(!j){el.innerHTML='';return;}
+    const showMoney=money();
+    el.ondragover=ev=>{if(ev.dataTransfer?.types?.includes('Files')){ev.preventDefault();el.classList.add('file-drop-hi');}};
+    el.ondragleave=()=>el.classList.remove('file-drop-hi');
+    el.ondrop=ev=>{if(ev.dataTransfer?.files?.length){ev.preventDefault();el.classList.remove('file-drop-hi');_activityFileDrop(ev,j.id);}};
+    const all=events(j);
+    const time=all.filter(isTime),changes=all.filter(a=>!isTime(a));
+    const shown=actF==='time'?time:actF==='all'?all:changes;
+    const draft=$('act-comment-inp')?.value||'';
+    const composer=C('jobComments')?`<div class="act-add-row">
+      <textarea id="act-comment-inp" rows="1" aria-label="Add a note to this job" placeholder="Add a note for the team to reference later…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();addActivityComment('${E(j.id)}');}"></textarea>
+      <button class="d-action primary" onclick="addActivityComment('${E(j.id)}')"><i class="ti ti-send" style="font-size:12px;" aria-hidden="true"></i> Add</button></div>`:'';
+    const seg=[['changes','Changes',changes.length],['time','Time logged',time.length],['all','All',all.length]];
+    const note=actF==='changes'&&time.length?`<span class="fb36-act-note">${time.length} time entr${time.length===1?'y':'ies'} hidden. Hours per person are under Progress on the job plan.</span>`:'';
+    const bar=`<div class="fb36-act-bar"><div class="todo-view-toggle fb36-seg" role="group" aria-label="Show in activity">${seg.map(([k,l,n])=>`<button type="button" class="tvt-btn${actF===k?' on':''}" aria-pressed="${actF===k}" data-fb36f="${k}">${l}<small>${n}</small></button>`).join('')}</div>${note}</div>`;
+    let body='';
+    if(!shown.length){
+      body=`<div class="fb36-act-empty">${all.length?(actF==='time'?'No time logged on this job yet.':'No changes or notes yet. Logged time is under Time logged.'):'No activity yet on this job.'}</div>`;
+    }else{
+      const today=new Date();today.setHours(0,0,0,0);const yest=new Date(today);yest.setDate(today.getDate()-1);
+      const LIMIT=showAll?Infinity:400;
+      const list=shown.slice(0,LIMIT);
+      const buckets=[],map={};
+      list.forEach(a=>{const k=bucket(a.ts,today,yest);if(!map[k]){map[k]=[];buckets.push({k,rows:map[k]});}map[k].push(a);});
+      body=buckets.map(({k,rows})=>`<div class="act-date-hd">${k}</div><div class="act-timeline">${(actF==='time'?rows:bursts(rows)).map(x=>x.group?groupHTML(x):rowHTML(x,showMoney)).join('')}</div>`).join('');
+      if(shown.length>LIMIT)body+=`<button type="button" class="d-action" style="margin:12px 0 0 26px;" data-fb36more="1">Show ${shown.length-LIMIT} older</button>`;
+    }
+    el.innerHTML=composer+bar+body;
+    if(draft){const t=$('act-comment-inp');if(t)t.value=draft;}
+  };
+  window._jpActFilter=function(f){actF=f==='time'?'time':f==='all'?'all':'changes';try{localStorage.setItem(AKEY,actF);}catch(e){}renderActivityTab();};
+  // Capture on window: an older handler turns any "Time…" button in the feed into the Time panel
+  window.addEventListener('click',e=>{
+    const t=e.target.closest&&e.target.closest('#dtab-activity [data-fb36f],#dtab-activity [data-fb36g],#dtab-activity [data-fb36more]');if(!t)return;
+    e.stopPropagation();e.preventDefault();
+    if(t.dataset.fb36f){window._jpActFilter(t.dataset.fb36f);$('dtab-activity')?.querySelector(`[data-fb36f="${actF}"]`)?.focus();return;}
+    if(t.dataset.fb36g){const id=t.dataset.fb36g;if(open.has(id))open.delete(id);else open.add(id);renderActivityTab();
+      const b=[...document.querySelectorAll('#dtab-activity [data-fb36g]')].find(x=>x.dataset.fb36g===id);b&&b.focus();return;}
+    if(t.dataset.fb36more){showAll=true;renderActivityTab();showAll=false;}
+  },true);
+  wrapFn('openJobDetail',f=>function(){open.clear();return f.apply(this,arguments);});
+
+  // ═══ 3 · The job's tabs: always in view, marked, and the browser's Back steps through them ═══
+  const back=document.querySelector('#view-detail .detail-head .detail-back');
+  if(back&&!back.classList.contains('bd2-back-board')){back.innerHTML='<i class="ti ti-arrow-left" style="font-size:12px" aria-hidden="true"></i> All jobs';back.title='Leave this job and go back to all jobs';back._bd2Orig=back.innerHTML;}
+  const TABKEY=el=>{if(!el)return null;if(el.id==='dtab-exp-btn')return'expenses';const m=(el.getAttribute('onclick')||'').match(/switchDTab\(this,'(\w+)'\)/);return m?m[1]:null;};
+  const tabBtns=()=>[...document.querySelectorAll('#view-detail .detail-tabs .d-tab')].filter(b=>b.style.display!=='none'&&getComputedStyle(b).display!=='none');
+  const tabBtn=k=>[...document.querySelectorAll('#view-detail .detail-tabs .d-tab')].find(b=>TABKEY(b)===k);
+  function curTab(){
+    const p=$('dtab-plan');if(p&&p.style.display!=='none')return'plan';
+    for(const k of['quote','invoices','timeline','activity','progress']){const el=$('dtab-'+k);if(el&&!el.classList.contains('hidden')&&el.isConnected&&!el.closest('#fb8-panel'))return k;}
+    return'plan';
+  }
+  const panelKey=()=>{const p=$('fb8-panel');if(!p)return null;const on=p.querySelector('.fb8-tab[aria-selected="true"]');return on?on.dataset.t:'used';};
+  // tabs: real tabs for keyboard and screen readers
+  function ariaTabs(){
+    const strip=document.querySelector('#view-detail .detail-tabs');if(!strip)return;
+    strip.setAttribute('role','tablist');strip.setAttribute('aria-label','Job sections');
+    const pk=panelKey();
+    const cur=pk==='expenses'?'expenses':curTab();
+    tabBtns().forEach(b=>{
+      const k=TABKEY(b);b.setAttribute('role','tab');
+      const on=k===cur;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;
+    });
+  }
+  window.fb36SyncTabs=ariaTabs;
+  document.addEventListener('keydown',e=>{
+    const b=e.target.closest&&e.target.closest('#view-detail .detail-tabs .d-tab');if(!b)return;
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click();return;}
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'||e.key==='Home'||e.key==='End'){
+      e.preventDefault();const all=tabBtns(),i=all.indexOf(b);
+      const n=e.key==='Home'?all[0]:e.key==='End'?all[all.length-1]:all[(i+(e.key==='ArrowRight'?1:all.length-1))%all.length];
+      if(n){n.focus();}
+    }
+  });
+  // the panel (Total used, Time, Expenses…) opens under the tabs instead of over them
+  function panelTop(){
+    const v=$('view-detail'),t=v&&v.querySelector('.detail-tabs');if(!v||!t)return;
+    const top=Math.max(0,Math.round(t.getBoundingClientRect().bottom-v.getBoundingClientRect().top));
+    v.style.setProperty('--fb36-top',top+'px');
+  }
+  try{const hd=document.querySelector('#view-detail .detail-head');if(hd&&window.ResizeObserver)new ResizeObserver(()=>{if($('fb8-panel'))panelTop();}).observe(hd);}catch(e){}
+  window.addEventListener('resize',()=>{if($('fb8-panel'))panelTop();});
+  function dressPanel(){
+    const p=$('fb8-panel');if(!p)return;
+    panelTop();p.classList.add('fb36-under');p.setAttribute('aria-label','Job details');
+    const x=p.querySelector('.fb8-x');if(x){x.setAttribute('aria-label','Close and go back to '+(TABNAME[curTab()]||'the job'));x.title='Close (Esc)';}
+    const tl=p.querySelector('.fb8-tabs');if(tl)tl.setAttribute('aria-label','Details');
+  }
+  const TABNAME={plan:'Job plan',quote:'Quote',invoices:'Invoices',timeline:'Timeline',activity:'Activity',progress:'Job plan'};
+
+  // history: one entry per tab and per panel, without changing the address
+  let applying=0,quiet=0;
+  const S=()=>history.state&&history.state.fb36?history.state:null;
+  const visView=()=>{const v=[...document.querySelectorAll('.view')].find(x=>!x.classList.contains('hidden'));return v?v.id.replace(/^view-/,''):'dashboard';};
+  const jobState=()=>({fb36:1,job:activeJobId,tab:curTab(),panel:panelKey()});
+  const same=(a,b)=>!!a&&!!b&&a.job===b.job&&a.tab===b.tab&&(a.panel||null)===(b.panel||null)&&a.view===b.view;
+  function push(s){try{if(same(S(),s))return;history.pushState(s,'');}catch(e){}}
+  function replace(s){try{history.replaceState(s,'');}catch(e){}}
+  function base(){if(!S()){const v=visView();replace(v==='detail'&&activeJobId?jobState():{fb36:1,view:v});}}
+  wrapFn('openJobDetail',f=>function(id){
+    if(!applying)base();
+    quiet++;let r;try{r=f.apply(this,arguments);}finally{quiet--;}
+    try{ariaTabs();if(!applying&&inDetail()&&String(activeJobId)===String(id)){const s=S();if(s&&s.job===activeJobId)replace(jobState());else push(jobState());}}catch(e){}
+    return r;
+  });
+  wrapFn('switchDTab',f=>function(){
+    quiet++;let r;try{r=f.apply(this,arguments);}finally{quiet--;}
+    try{ariaTabs();if(!applying&&!quiet&&inDetail())push(jobState());}catch(e){}
+    return r;
+  });
+  wrapFn('navTo',f=>function(v){
+    const was=visView();
+    if(!applying)base();
+    quiet++;let r;try{r=f.apply(this,arguments);}finally{quiet--;}
+    try{const now=visView();if(!applying&&!quiet&&now!==was&&now!=='detail'&&now!=='locked')push({fb36:1,view:now});}catch(e){}
+    return r;
+  });
+  if(typeof window.fb8Open==='function'){
+    const _fo=window.fb8Open,_ft=window.fb8Tab,_fc=window.fb8Close;
+    window.fb8Open=function(){
+      const had=!!$('fb8-panel');if(!applying&&!had)base();
+      const r=_fo.apply(this,arguments);
+      try{dressPanel();ariaTabs();if(!applying&&inDetail()){if(had&&S()&&S().panel)replace(jobState());else push(jobState());}}catch(e){}
+      return r;
+    };
+    if(typeof _ft==='function')window.fb8Tab=function(){const r=_ft.apply(this,arguments);try{ariaTabs();if(!applying&&S()&&S().panel)replace(jobState());}catch(e){}return r;};
+    window.fb8Close=function(){
+      const had=!!$('fb8-panel');
+      const r=_fc.apply(this,arguments);
+      try{
+        ariaTabs();
+        // closed by hand (X or Esc): step back over the panel's history entry
+        if(had&&!applying&&!quiet){const s=S();if(s&&s.panel&&s.job===activeJobId)history.back();}
+      }catch(e){}
+      return r;
+    };
+  }
+  window.addEventListener('popstate',e=>{
+    const s=e.state;if(!s||!s.fb36)return;
+    applying++;
+    try{
+      if(LP)lpClose(false);
+      try{if($('inv-modal')?.classList.contains('on')&&typeof closeInvoice==='function')closeInvoice();}catch(x){}
+      if(s.job){
+        if(!jobs.some(x=>x.id===s.job)){navTo('jobs');return;}
+        if(!inDetail()||activeJobId!==s.job)openJobDetail(s.job);
+        const want=s.tab||'plan';
+        if(curTab()!==want){const b=tabBtn(want);if(b&&want!=='expenses')switchDTab(b,want);}
+        if(s.panel){if(panelKey()!==s.panel){if($('fb8-panel')&&window.fb8Tab)window.fb8Tab(s.panel);else window.fb8Open(s.panel);}}
+        else if($('fb8-panel'))window.fb8Close();
+        ariaTabs();
+      }else if(s.view&&visView()!==s.view){navTo(s.view);}
+    }catch(x){console.warn('fb36 back',x);}
+    finally{applying=Math.max(0,applying-1);}
+  });
+  if(inDetail())try{ariaTabs();}catch(e){}
 })();
 </script>
 </body>
